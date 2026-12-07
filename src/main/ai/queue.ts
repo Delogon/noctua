@@ -4,24 +4,59 @@ import { triageBudgetBlocked } from './providers/registry'
 import { runTriage, PROMPT_VERSION } from './triage'
 import { EVENT_CATEGORIES, runEventExtraction } from './events'
 import { applyRulesPostTriage } from './rules'
+import { maybeAutoJunk } from './threat-check'
 import { maybeNotify, updateBadge } from '../notifications'
+import { metrics } from '../diagnostics/metrics'
+import { runAsBackground } from './local-resource-gate'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 const MAX_ATTEMPTS = 5
+/**
+ * Two parallel jobs, for local and cloud models alike. Against a local model
+ * the nested requests (one System One call per triage question) are bounded by
+ * the local resource gate, which is what keeps them behind the foreground; a
+ * single job measured no faster against a serial mock (14 jobs in 3 s either
+ * way) and 25 % slower against a parallel one. Their requests run in the
+ * background lane (see local-resource-gate.ts).
+ */
 const CONCURRENCY = 2
 const POLL_INTERVAL_MS = 20_000
 const TRIAGE_WINDOW_DAYS = 30
-// Transiente Fehler (429/5xx/Netz) verbrennen keine Versuche; nach so vielen
-// in Folge pausiert die ganze Queue (Circuit Breaker) statt Jobs zu verbrauchen.
+// Transient errors (429/5xx/network) don't burn attempts; after this many
+// in a row the whole queue pauses (circuit breaker) instead of consuming jobs.
 const BREAKER_THRESHOLD = 5
 const BREAKER_PAUSE_MS = 5 * 60_000
 const TRANSIENT_BACKOFF_BASE_MS = 30_000
 const TRANSIENT_BACKOFF_MAX_MS = 10 * 60_000
 const PROMPT_VERSION_SETTING = 'ai.queuePromptVersion'
-// Termin-Extraktion (Job 'events'): nur Mails, die NACH diesem Zeitpunkt ankamen — beim ersten
-// Lauf mit Kalender-Konto gesetzt, damit nie das 30-Tage-Fenster rückwirkend bezahlt wird.
+// Appointment extraction (job 'events'): only mails that arrived AFTER this time — set on the
+// first run with a calendar account so the 30-day window is never paid for retroactively.
 const EVENTS_SINCE_SETTING = 'ai.eventsSince'
+
+/**
+ * Enqueue triage candidates (parameters: since, PROMPT_VERSION). Exported
+ * so the diagnostic benchmark measures the same query.
+ *
+ * Starts from the Inbox folders (CROSS JOIN fixes the loop order, with or
+ * without planner statistics) and seeks the date window in
+ * idx_msg_folder_date (the date expression must match the index), so a pass
+ * reads only the last 30 days instead of every message.
+ */
+export const TRIAGE_DISCOVERY_SQL = `INSERT OR IGNORE INTO ai_jobs (message_id, kind, status)
+  SELECT m.id, 'triage', 'pending'
+  FROM folders f
+  CROSS JOIN messages m ON m.folder_id = f.id
+  JOIN accounts a ON a.id = m.account_id
+  WHERE f.special_use = '\\Inbox'
+    AND coalesce(m.date, m.internal_date) >= ?
+    AND m.body_state = 'full'
+    AND a.ai_enabled = 1
+    AND NOT EXISTS (
+      SELECT 1 FROM ai_annotations an
+      WHERE an.message_id = m.id AND an.prompt_version = ?
+    )`
+export const TRIAGE_WINDOW_MS = TRIAGE_WINDOW_DAYS * 24 * 3600 * 1000
 
 const TRANSIENT_NET_CODES = new Set([
   'ECONNREFUSED',
@@ -50,8 +85,8 @@ function readRetryAfterMs(headers: unknown): number | null {
 }
 
 /**
- * Transient = Wiederholen lohnt sich, der Job selbst ist nicht schuld:
- * HTTP 408/429/5xx und Netzwerkfehler. Alles andere ist ein permanenter Fehler.
+ * Transient = retrying is worthwhile, the job itself is not at fault:
+ * HTTP 408/429/5xx and network errors. Everything else is a permanent error.
  */
 export function classifyAiError(error: unknown): {
   transient: boolean
@@ -82,9 +117,9 @@ export function classifyAiError(error: unknown): {
 }
 
 /**
- * AI-Job-Queue: entdeckt triage-fähige Nachrichten (idempotent über
- * UNIQUE(message_id, kind) — nie doppelt scannen) und arbeitet sie mit
- * begrenzter Parallelität ab. Hartes Budget-Gate vor jedem Request.
+ * AI job queue: discovers triage-eligible messages (idempotent via
+ * UNIQUE(message_id, kind) — never scan twice) and processes them with
+ * limited parallelism. Hard budget gate before every request.
  */
 export class AiQueue {
   private db: Database.Database | null = null
@@ -112,28 +147,38 @@ export class AiQueue {
     this.timer = null
   }
 
+  /** Read-only: a triage/events job is being processed right now. */
+  isBusy(): boolean {
+    return this.running > 0
+  }
+
   /**
-   * Ein Absturz mitten im Request lässt Jobs auf 'running' zurück, die nie
-   * wieder angefasst würden — beim Start zurück auf 'pending'.
+   * A crash mid-request leaves jobs in 'running' that would never
+   * be touched again — reset to 'pending' on startup.
    */
   recoverRunning(): number {
     if (!this.db) return 0
-    return this.db.prepare(`UPDATE ai_jobs SET status = 'pending' WHERE status = 'running'`).run()
-      .changes
+    const { changes } = this.db
+      .prepare(`UPDATE ai_jobs SET status = 'pending' WHERE status = 'running'`)
+      .run()
+    if (changes > 0) metrics.count('ai.queue.recovered', changes)
+    return changes
   }
 
-  /** Permanent gescheiterte Jobs (z. B. nach Prompt-/Modellwechsel) erneut versuchen. */
+  /** Retry permanently failed jobs (e.g. after a prompt/model change). */
   requeueFailed(): number {
     if (!this.db) return 0
-    return this.db
+    const { changes } = this.db
       .prepare(
         `UPDATE ai_jobs SET status = 'pending', attempts = 0, next_attempt_at = NULL
          WHERE status = 'error'`
       )
-      .run().changes
+      .run()
+    if (changes > 0) metrics.count('ai.queue.requeued', changes)
+    return changes
   }
 
-  /** Neue PROMPT_VERSION = neue Chance für Jobs, die am alten Prompt gescheitert sind. */
+  /** New PROMPT_VERSION = new chance for jobs that failed on the old prompt. */
   private requeueOnPromptChange(): void {
     const db = this.db!
     const row = db
@@ -146,7 +191,7 @@ export class AiQueue {
     ).run(PROMPT_VERSION_SETTING, String(PROMPT_VERSION))
   }
 
-  /** Discovery + Drain anstoßen (nach Ingest, Body-Store, App-Start). */
+  /** Kick off discovery + drain (after ingest, body store, app start). */
   kick(): void {
     if (!this.db) return
     this.discover()
@@ -154,29 +199,18 @@ export class AiQueue {
   }
 
   private discover(): void {
-    this.discoverEvents()
-    const since = Date.now() - TRIAGE_WINDOW_DAYS * 24 * 3600 * 1000
-    this.db!.prepare(
-      `INSERT OR IGNORE INTO ai_jobs (message_id, kind, status)
-       SELECT m.id, 'triage', 'pending'
-       FROM messages m
-       JOIN folders f ON f.id = m.folder_id
-       JOIN accounts a ON a.id = m.account_id
-       WHERE f.special_use = '\\Inbox'
-         AND m.body_state = 'full'
-         AND a.ai_enabled = 1
-         AND coalesce(m.date, m.internal_date, 0) >= ?
-         AND NOT EXISTS (
-           SELECT 1 FROM ai_annotations an
-           WHERE an.message_id = m.id AND an.prompt_version = ?
-         )`
-    ).run(since, PROMPT_VERSION)
+    metrics.time('ai.queue.discover', () => {
+      this.discoverEvents()
+      const since = Date.now() - TRIAGE_WINDOW_MS
+      const { changes } = this.db!.prepare(TRIAGE_DISCOVERY_SQL).run(since, PROMPT_VERSION)
+      if (changes > 0) metrics.count('ai.queue.discovered', changes)
+    })
   }
 
   /**
-   * Termin-Jobs nur für NEUE Mails (Ankunft nach ai.eventsSince), nur mit Kalender-Konto,
-   * nur für bereits getriagte Mails der Kategorien personal/work/other und ohne
-   * Einladungs-Teil (die hat die Einladungskarte). UNIQUE(message_id, kind) macht es idempotent.
+   * Appointment jobs only for NEW mails (arrival after ai.eventsSince), only with a calendar
+   * account, only for already triaged mails of the categories personal/work/other and without
+   * an invitation part (the invitation card covers those). UNIQUE(message_id, kind) makes it idempotent.
    */
   private discoverEvents(): void {
     const db = this.db!
@@ -194,29 +228,65 @@ export class AiQueue {
       ).run(EVENTS_SINCE_SETTING, String(since))
     }
     const categories = EVENT_CATEGORIES.map((c) => `'${c}'`).join(',')
-    db.prepare(
-      `INSERT OR IGNORE INTO ai_jobs (message_id, kind, status)
-       SELECT m.id, 'events', 'pending'
-       FROM messages m
-       JOIN folders f ON f.id = m.folder_id
-       JOIN accounts a ON a.id = m.account_id
-       JOIN ai_annotations an ON an.message_id = m.id
-       WHERE f.special_use = '\\Inbox'
-         AND m.body_state = 'full'
-         AND a.ai_enabled = 1
-         AND coalesce(m.internal_date, m.date, 0) >= ?
-         AND coalesce(an.user_override_category, an.category) IN (${categories})
-         AND NOT EXISTS (SELECT 1 FROM invitations i WHERE i.message_id = m.id)`
-    ).run(since)
+    const { changes } = db
+      .prepare(
+        `INSERT OR IGNORE INTO ai_jobs (message_id, kind, status)
+         SELECT m.id, 'events', 'pending'
+         FROM messages m
+         JOIN folders f ON f.id = m.folder_id
+         JOIN accounts a ON a.id = m.account_id
+         JOIN ai_annotations an ON an.message_id = m.id
+         WHERE f.special_use = '\\Inbox'
+           AND m.body_state = 'full'
+           AND a.ai_enabled = 1
+           AND coalesce(m.internal_date, m.date, 0) >= ?
+           AND coalesce(an.user_override_category, an.category) IN (${categories})
+           AND NOT EXISTS (SELECT 1 FROM invitations i WHERE i.message_id = m.id)`
+      )
+      .run(since)
+    if (changes > 0) metrics.count('ai.queue.discovered.events', changes)
+  }
+
+  /**
+   * True while the breaker pause still blocks new jobs. Expiry is detected
+   * here (and not by the next completed job), so the reported breaker state
+   * can never lag behind what drain() would do.
+   */
+  private breakerPaused(): boolean {
+    if (this.pausedUntil === 0) return false
+    if (Date.now() < this.pausedUntil) return true
+    this.pausedUntil = 0
+    metrics.count('ai.queue.breakerExpired')
+    return false
+  }
+
+  /**
+   * Publishes the breaker state as it is actually persisted in memory.
+   * With CONCURRENCY > 1 a job can finish successfully while another job has
+   * just tripped the breaker; the success path must therefore never reset the
+   * gauge to 0, or a paused queue would be reported as active.
+   */
+  private syncBreakerGauge(): void {
+    metrics.gauge('ai.queue.pausedUntilMs', this.breakerPaused() ? this.pausedUntil : 0)
   }
 
   private async drain(): Promise<void> {
     if (this.draining) return
     this.draining = true
+    metrics.gauge('ai.queue.concurrency', CONCURRENCY)
     try {
       while (this.running < CONCURRENCY) {
-        if (Date.now() < this.pausedUntil) break
-        if (triageBudgetBlocked(this.db!)) break
+        // Publishes the persisted breaker state (and detects expiry) before
+        // deciding, so the gauge can never disagree with what drain() does.
+        this.syncBreakerGauge()
+        if (this.pausedUntil !== 0) {
+          metrics.count('ai.queue.blocked.breaker')
+          break
+        }
+        if (triageBudgetBlocked(this.db!)) {
+          metrics.count('ai.queue.blocked.budget')
+          break
+        }
         const job = this.db!.prepare(
           `SELECT id, message_id, attempts, kind FROM ai_jobs
              WHERE kind IN ('triage', 'events') AND status = 'pending'
@@ -229,8 +299,13 @@ export class AiQueue {
 
         this.db!.prepare(`UPDATE ai_jobs SET status = 'running' WHERE id = ?`).run(job.id)
         this.running += 1
-        void this.processJob(job).finally(() => {
+        metrics.count('ai.job.started')
+        metrics.gauge('ai.queue.running', this.running)
+        // Background lane: every provider request of this job (triage, the
+        // nested System One calls, rules) yields to user-initiated requests.
+        void runAsBackground(() => this.processJob(job)).finally(() => {
           this.running -= 1
+          metrics.gauge('ai.queue.running', this.running)
           void this.drain()
         })
       }
@@ -246,10 +321,12 @@ export class AiQueue {
     kind?: 'triage' | 'events'
   }): Promise<void> {
     const db = this.db!
+    const endJob = metrics.span(`ai.job.${job.kind ?? 'triage'}`)
     try {
       if (job.kind === 'events') {
         const outcome = await runEventExtraction(db, job.message_id)
         if (outcome === 'skipped-no-client') {
+          metrics.count('ai.job.skippedNoClient')
           db.prepare(`UPDATE ai_jobs SET status = 'pending', next_attempt_at = ? WHERE id = ?`).run(
             Date.now() + 5 * 60_000,
             job.id
@@ -257,14 +334,18 @@ export class AiQueue {
           return
         }
         this.consecutiveTransient = 0
+        this.syncBreakerGauge()
         db.prepare(`UPDATE ai_jobs SET status = 'done', last_error = NULL WHERE id = ?`).run(job.id)
-        // Renderer lädt die Mail-Ansicht (Terminvorschläge) neu
+        metrics.count('ai.job.completed')
+        metrics.count('ai.job.events.completed')
+        // Renderer reloads the mail view (appointment suggestions)
         if (outcome === 'done') this.push('ai:annotated', { messageIds: [job.message_id] })
         return
       }
       const outcome = await runTriage(db, job.message_id)
       if (outcome === 'skipped-no-client') {
-        // Kein API-Key hinterlegt — Job zurücklegen, ohne attempts zu verbrennen.
+        // No API key stored — put the job back without burning attempts.
+        metrics.count('ai.job.skippedNoClient')
         db.prepare(`UPDATE ai_jobs SET status = 'pending', next_attempt_at = ? WHERE id = ?`).run(
           Date.now() + 5 * 60_000,
           job.id
@@ -272,10 +353,15 @@ export class AiQueue {
         return
       }
       this.consecutiveTransient = 0
+      this.syncBreakerGauge()
       db.prepare(`UPDATE ai_jobs SET status = 'done', last_error = NULL WHERE id = ?`).run(job.id)
+      if (outcome === 'skipped-missing') metrics.count('ai.job.skippedMissing')
+      metrics.count('ai.job.completed')
+      metrics.count('ai.job.triage.completed')
       try {
         await applyRulesPostTriage(db, job.message_id)
-        maybeNotify(job.message_id)
+        // Filtered-out spam doesn't trigger a notification
+        if (!maybeAutoJunk(db, job.message_id)) maybeNotify(job.message_id)
         updateBadge()
       } catch (error) {
         console.warn('[ai] post-triage hooks:', error)
@@ -285,9 +371,10 @@ export class AiQueue {
       const message = error instanceof Error ? error.message.slice(0, 500) : String(error)
       const { transient, retryAfterMs } = classifyAiError(error)
       if (transient) {
-        // Rate-Limit/Ausfall/Netz: Job zurücklegen ohne attempts zu verbrennen,
-        // Retry-After des Servers respektieren, bei Serie die Queue pausieren.
+        // Rate limit/outage/network: put the job back without burning attempts,
+        // respect the server's Retry-After, pause the queue on a streak.
         this.consecutiveTransient += 1
+        metrics.count('ai.job.retryTransient')
         const backoff = Math.min(
           TRANSIENT_BACKOFF_MAX_MS,
           TRANSIENT_BACKOFF_BASE_MS * 2 ** Math.min(this.consecutiveTransient, 6)
@@ -299,6 +386,8 @@ export class AiQueue {
         if (this.consecutiveTransient >= BREAKER_THRESHOLD) {
           this.pausedUntil = Date.now() + BREAKER_PAUSE_MS
           this.consecutiveTransient = 0
+          metrics.count('ai.queue.breakerTripped')
+          this.syncBreakerGauge()
           console.warn(`[ai] ${BREAKER_THRESHOLD} transiente Fehler in Folge — Queue pausiert`)
         }
         return
@@ -310,12 +399,16 @@ export class AiQueue {
           `UPDATE ai_jobs SET status = 'error', attempts = ?, last_error = ? WHERE id = ?`
         ).run(attempts, message, job.id)
         console.warn(`[ai] job ${job.id} failed permanently: ${message}`)
+        metrics.count('ai.job.failedPermanently')
       } else {
         const backoff = 30_000 * 2 ** attempts
+        metrics.count('ai.job.retryPermanent')
         db.prepare(
           `UPDATE ai_jobs SET status = 'pending', attempts = ?, last_error = ?, next_attempt_at = ? WHERE id = ?`
         ).run(attempts, message, Date.now() + backoff, job.id)
       }
+    } finally {
+      endJob()
     }
   }
 }

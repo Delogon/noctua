@@ -5,6 +5,7 @@ import { useThreads } from '@renderer/queries/threads'
 import { useAccounts } from '@renderer/queries/accounts'
 import { useDrafts } from '@renderer/queries/drafts'
 import { usePaper } from '@renderer/stores/paper'
+import { probeRender } from '@renderer/lib/render-probe'
 import { useT } from '@renderer/lib/i18n'
 import { useVoiceTag } from '@renderer/features/paper/useVoiceTag'
 import { removeDraft } from '@renderer/features/paper/draft-autosave'
@@ -14,7 +15,7 @@ import { RailAgenda } from '@renderer/features/calendar/RailAgenda'
 
 const RAIL_DRAFT_LIMIT = 5
 
-/** Zweite nicht-leere Zeile (nach der Anrede), sonst die erste. */
+/** Second non-empty line (after the greeting), otherwise the first. */
 function draftExcerptOf(text: string): string {
   return text.split('\n').filter((l) => l.trim())[1] ?? text.split('\n')[0] ?? ''
 }
@@ -35,11 +36,11 @@ function RailCard({ children }: { children: React.ReactNode }): React.JSX.Elemen
 }
 
 /**
- * Pose der Rail-Eule aus Composer-Zustand und Schlüssel-Status (Turn 4b):
- * Diktat → listen, Transkription/Entwurf → scan, kein Schlüssel → asleep,
- * sonst awake (blinzelt live).
+ * Pose of the rail owl from composer state and key status (Turn 4b):
+ * dictation → listen, transcription/draft → scan, no key → asleep,
+ * otherwise awake (blinks live).
  */
-// eslint-disable-next-line react-refresh/only-export-components -- Reine Hilfsfunktion, von Tests importiert
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper imported by tests
 export function railOwlPose(compMode: string, hasKey: boolean | undefined): OwlPose {
   if (compMode === 'listening') return 'listen'
   if (compMode === 'transcribing' || compMode === 'drafting') return 'scan'
@@ -48,13 +49,20 @@ export function railOwlPose(compMode: string, hasKey: boolean | undefined): OwlP
 }
 
 export function OwlRail(): React.JSX.Element {
+  // Perf measurement only: counts this rail render for the synthetic foreground
+  // harness (lib/render-probe.ts). A single boolean read, no-op for real users.
+  probeRender('rail')
   const t = useT()
-  const { comp, setView, setMbox, setSelThreadKey, setSelWaitingId, filter, mbox, resetComp } =
-    usePaper()
+  // Scoped subscriptions: the rail shows the live draft, so it re-renders on
+  // composer text on purpose — but no longer on every unrelated store change.
+  const comp = usePaper((s) => s.comp)
+  const filter = usePaper((s) => s.filter)
+  const mbox = usePaper((s) => s.mbox)
+  const folderId = usePaper((s) => s.folderId)
   const toastNow = usePaper((s) => s.toastNow)
   const tasks = useTasks('open')
   const followups = useFollowups()
-  const activeThreads = useThreads(filter, mbox)
+  const activeThreads = useThreads(filter, mbox, folderId)
   const inboxThreads = useThreads(filter, 'inbox')
   const accounts = useAccounts()
   const savedDrafts = useDrafts()
@@ -69,7 +77,7 @@ export function OwlRail(): React.JSX.Element {
     ? inboxThreads.data?.find((th) => th.threadKey === comp.threadKey)
     : undefined
 
-  // Live-Puffer zuerst, dahinter alle gespeicherten Entwürfe (jüngste zuerst).
+  // Live buffer first, followed by all saved drafts (newest first).
   const liveKey = comp.text.trim() ? comp.threadKey : null
   const railDrafts: RailDraft[] = []
   if (liveKey) {
@@ -97,15 +105,16 @@ export function OwlRail(): React.JSX.Element {
   }
 
   const openDraft = (threadKey: string): void => {
-    setMbox('inbox')
-    setView('inbox')
-    setSelThreadKey(threadKey)
+    const paper = usePaper.getState()
+    paper.setMbox('inbox')
+    paper.setView('inbox')
+    paper.setSelThreadKey(threadKey)
   }
 
   const deleteRailDraft = (d: RailDraft): void => {
-    // Erst den Puffer leeren (löst die Sicherung aus), dann löschen — die
-    // IPC-Reihenfolge stellt sicher, dass das Löschen zuletzt gewinnt.
-    if (usePaper.getState().comp.threadKey === d.threadKey) resetComp()
+    // First clear the buffer (triggers the save), then delete — the
+    // IPC order ensures the delete wins last.
+    if (usePaper.getState().comp.threadKey === d.threadKey) usePaper.getState().resetComp()
     removeDraft(d.threadKey)
     toastNow(t('toastDraftDeleted'))
   }
@@ -126,7 +135,7 @@ export function OwlRail(): React.JSX.Element {
 
   return (
     <div
-      className="flex w-[290px] flex-none flex-col gap-[11px] overflow-y-auto border-l border-ink"
+      className="flex w-full min-w-0 flex-col gap-[11px] overflow-y-auto border-l border-ink"
       style={{ background: 'var(--rail)', padding: '14px 15px 12px', boxSizing: 'border-box' }}
     >
       <div className="flex flex-none items-baseline gap-2">
@@ -224,7 +233,7 @@ export function OwlRail(): React.JSX.Element {
           </span>
           <button
             type="button"
-            onClick={() => setView('tasks')}
+            onClick={() => usePaper.getState().setView('tasks')}
             className="btn-bare ml-auto"
             style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}
           >
@@ -273,7 +282,7 @@ export function OwlRail(): React.JSX.Element {
           </span>
           <button
             type="button"
-            onClick={() => setView('waiting')}
+            onClick={() => usePaper.getState().setView('waiting')}
             className="btn-bare ml-auto"
             style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}
           >
@@ -291,8 +300,8 @@ export function OwlRail(): React.JSX.Element {
             <button
               type="button"
               onClick={() => {
-                setView('waiting')
-                setSelWaitingId(w.messageId)
+                usePaper.getState().setView('waiting')
+                usePaper.getState().setSelWaitingId(w.messageId)
               }}
               className="btn-bare flex-none"
               style={{
