@@ -19,6 +19,7 @@ import {
   textBeforeForwardedMessage
 } from '../mail/forwarded'
 import { logUsage } from './budget'
+import { runAsBackground } from './local-resource-gate'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
@@ -81,7 +82,18 @@ export class FollowupRadar {
     this.timer = null
   }
 
+  /** Read-only: a follow-up scan is running right now. */
+  isBusy(): boolean {
+    return this.scanning
+  }
+
+  /** One scan. Its provider requests run in the background lane: they never
+   *  get in front of a request the user is waiting for on the same local model. */
   async scan(): Promise<void> {
+    return runAsBackground(() => this.runScan())
+  }
+
+  private async runScan(): Promise<void> {
     if (this.scanning || !this.db) return
     this.scanning = true
     try {

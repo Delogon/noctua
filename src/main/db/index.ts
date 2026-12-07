@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { existsSync, statSync } from 'fs'
 import { join } from 'path'
+import { performance } from 'node:perf_hooks'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { runMigrations } from './migrate'
 import {
@@ -15,7 +16,19 @@ import {
 import { DB_KEY_FILENAME, loadOrCreateDbKey } from './key'
 import { configureCache, optimizeDb, stopDbMaintenance } from './optimize'
 
+export interface DbOpenTiming {
+  openTotalMs: number
+  migrateMs: number
+  migrated: boolean
+  migrationsApplied: number
+}
+
 let db: Database.Database | null = null
+let lastOpenTiming: DbOpenTiming | null = null
+
+export function getLastDbOpenTiming(): DbOpenTiming | null {
+  return lastOpenTiming
+}
 
 /**
  * Opens the SQLCipher-encrypted database (key from safeStorage) and
@@ -24,6 +37,11 @@ let db: Database.Database | null = null
  */
 export function openDb(): Database.Database {
   if (db) return db
+
+  const openStart = performance.now()
+  let migrateMs = 0
+  let migrated = false
+  let migrationsApplied = 0
 
   const userData = app.getPath('userData')
   const dbPath = join(userData, 'noctua.sqlite')
@@ -58,7 +76,11 @@ export function openDb(): Database.Database {
       opened.pragma('synchronous = NORMAL')
       opened.pragma('foreign_keys = ON')
       configureCache(opened)
+      const migrateStart = performance.now()
       ;({ from, to } = runMigrations(opened))
+      migrateMs = performance.now() - migrateStart
+      migrated = from !== to
+      migrationsApplied = Math.max(0, to - from)
     } catch (error) {
       // Downgrade guard/migration error: release the handle so the DB file
       // stays untouched; main/index.ts shows the error in a dialog and quits.
@@ -77,6 +99,12 @@ export function openDb(): Database.Database {
     process.umask(previousUmask)
   }
   restrictPermissions(dbPath)
+  lastOpenTiming = {
+    openTotalMs: performance.now() - openStart,
+    migrateMs,
+    migrated,
+    migrationsApplied
+  }
   return db
 }
 
@@ -105,6 +133,7 @@ export function closeDb(): void {
   }
   db?.close()
   db = null
+  lastOpenTiming = null
 }
 
 export function getSetting(key: string): string | null {

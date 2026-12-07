@@ -2410,6 +2410,78 @@ const table = {
     de: '{samples} Messpunkte · {n} frühere Sitzungen auf diesem Mac'
   },
 
+  // Performance budgets (same section, always on)
+  diagBudgetTitle: { en: 'Performance budgets', de: 'Leistungsbudgets' },
+  diagBudgetCap: {
+    en: 'Always measured, without the switch above — local only, nothing is sent. Cold = app process start, warm = new window while the app keeps running. p95 means: 95 of 100 cases were at least this fast.',
+    de: 'Immer gemessen, ohne den Schalter oben – nur lokal, nichts wird gesendet. Kalt = Start des Programms, warm = neues Fenster im laufenden Programm. p95 heißt: 95 von 100 Fällen waren mindestens so schnell.'
+  },
+  diagBudgetCold: {
+    en: 'Cold start to a usable inbox',
+    de: 'Kaltstart bis bedienbarer Posteingang'
+  },
+  diagBudgetWarm: {
+    en: 'Warm start to a usable inbox',
+    de: 'Warmstart bis bedienbarer Posteingang'
+  },
+  diagBudgetCached: {
+    en: 'Cached folder / cached email',
+    de: 'Ordner aus dem Cache / E-Mail aus dem Cache'
+  },
+  diagBudgetDelta: {
+    en: 'Extra time with AI and sync running',
+    de: 'Mehrzeit bei laufender KI und laufendem Sync'
+  },
+  diagBudgetLoop: {
+    en: 'Main event loop under background load',
+    de: 'Main-Event-Loop unter Hintergrundlast'
+  },
+  diagBudgetPass: { en: 'within budget', de: 'erfüllt' },
+  diagBudgetFail: { en: 'over budget', de: 'über Budget' },
+  diagBudgetInsufficient: { en: 'too few samples', de: 'zu wenig Messwerte' },
+  diagBudgetThreshold: { en: 'Budget', de: 'Budget' },
+  diagBudgetMeasured: { en: 'Measured', de: 'Gemessen' },
+  diagBudgetSamplesShort: { en: 'n={n}', de: 'n={n}' },
+  diagBudgetBaseline: { en: 'idle {ms}', de: 'Leerlauf {ms}' },
+  diagBudgetBreakdown: {
+    en: 'Slowest phases and operations',
+    de: 'Langsamste Phasen und Operationen'
+  },
+  diagBudgetBreakdownEmpty: {
+    en: 'No measurements yet — the numbers appear with the next startup or the next click.',
+    de: 'Noch keine Messwerte – die Zahlen erscheinen mit dem nächsten Start oder dem nächsten Klick.'
+  },
+  diagBudgetLaunchCold: { en: 'Cold launch', de: 'Kalter Start' },
+  diagBudgetLaunchWarm: { en: 'Warm launch', de: 'Warmer Start' },
+  diagBudgetCurrent: {
+    en: 'This launch: {class}, {launches} launches recorded',
+    de: 'Dieser Start: {class}, {launches} Starts erfasst'
+  },
+  diagBudgetNoLaunch: {
+    en: 'No launch recorded yet.',
+    de: 'Noch kein Start erfasst.'
+  },
+  diagBudgetActivity: {
+    en: '{idle} cached clicks while idle · {active} under AI/sync load · {windows} loop windows',
+    de: '{idle} Klicks im Leerlauf · {active} unter KI-/Sync-Last · {windows} Loop-Fenster'
+  },
+  diagPoolMainDbOpen: { en: 'Open database', de: 'Datenbank öffnen' },
+  diagPoolMainDbMigrate: { en: 'Database migration', de: 'Datenbank-Migration' },
+  diagPoolMainServicesInit: { en: 'Start services', de: 'Dienste starten' },
+  diagPoolMainWindowCreateToReadyToShow: {
+    en: 'Window until ready',
+    de: 'Fenster bis bereit'
+  },
+  diagPoolMainDidFinishLoad: { en: 'Page loaded', de: 'Seite geladen' },
+  diagPoolFolderNavCached: { en: 'Folder switch (cache)', de: 'Ordnerwechsel (Cache)' },
+  diagPoolFolderNavUncached: { en: 'Folder switch (server)', de: 'Ordnerwechsel (Server)' },
+  diagPoolThreadOpenCached: { en: 'Open email (cache)', de: 'E-Mail öffnen (Cache)' },
+  diagPoolThreadOpenUncached: { en: 'Open email (server)', de: 'E-Mail öffnen (Server)' },
+  diagPoolLoopWindowP99: {
+    en: 'Event loop window (p99)',
+    de: 'Event-Loop-Fenster (p99)'
+  },
+
   // Rules with AI condition
   ruleAiCondition: { en: 'AI condition', de: 'KI-Bedingung' },
   ruleAiNeedsModel: {

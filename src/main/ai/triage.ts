@@ -179,9 +179,11 @@ interface PromptBlocks {
 function buildPromptBlocks(
   db: Database.Database,
   row: TriageRow,
-  extraSignals: string[] = []
+  extraSignals: string[] = [],
+  /** Already converted body (text_plain or htmlToText) — avoids converting it again. */
+  convertedBody?: string
 ): PromptBlocks {
-  const fullBodyText = row.text_plain?.trim() || htmlToText(row.html_raw ?? '')
+  const fullBodyText = convertedBody ?? (row.text_plain?.trim() || htmlToText(row.html_raw ?? ''))
   const bodyText = sanitizeUntrusted(textBeforeForwardedMessage(row.subject, fullBodyText), 6000)
   const stats = db
     .prepare('SELECT sent_count FROM contact_stats WHERE account_id = ? AND addr = ?')
@@ -257,12 +259,7 @@ function buildPromptBlocks(
   }
 }
 
-function buildUserPrompt(
-  db: Database.Database,
-  row: TriageRow,
-  extraSignals: string[] = []
-): string {
-  const blocks = buildPromptBlocks(db, row, extraSignals)
+function userPromptFromBlocks(blocks: PromptBlocks): string {
   return [
     blocks.header,
     blocks.recipient,
@@ -273,6 +270,14 @@ function buildUserPrompt(
   ]
     .filter((line) => line !== null)
     .join('\n')
+}
+
+function buildUserPrompt(
+  db: Database.Database,
+  row: TriageRow,
+  extraSignals: string[] = []
+): string {
+  return userPromptFromBlocks(buildPromptBlocks(db, row, extraSignals))
 }
 
 export type TriageOutcome = 'done' | 'skipped-no-client' | 'skipped-missing'
@@ -460,9 +465,11 @@ async function runHybridTriage(
 ): Promise<TriageOutcome | null> {
   const fullBodyText = row.text_plain?.trim() || htmlToText(row.html_raw ?? '')
   const bodyText = textBeforeForwardedMessage(row.subject, fullBodyText)
-  const signals = computeMailSignals(loadThreatInput(db, messageId, row)!)
-  const userPrompt = buildUserPrompt(db, row)
-  const prompt = buildPromptBlocks(db, row)
+  const signals = computeMailSignals(loadThreatInput(db, messageId, row, fullBodyText)!)
+  // One prompt build: the body conversion and the sender lookups run once,
+  // not once per block (this runs on the main process for every mail).
+  const prompt = buildPromptBlocks(db, row, [], fullBodyText)
+  const userPrompt = userPromptFromBlocks(prompt)
   const security = signalStateBlock(signals).trim()
   const blocks: StateBlocks = {
     header: prompt.header,

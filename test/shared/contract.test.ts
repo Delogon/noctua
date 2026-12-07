@@ -417,4 +417,31 @@ describe('ipc-contract', () => {
     expect(INVOKE_CHANNELS.sort()).toEqual(Object.keys(invokeContract).sort())
     expect(PUSH_CHANNELS.sort()).toEqual(Object.keys(pushContract).sort())
   })
+
+  it('settings:getMany bleibt auf der Lesbarkeits-Allowlist (Startup-Batch)', () => {
+    const spec = invokeContract['settings:getMany']
+    expect(() =>
+      spec.input.parse({ keys: ['ui.layout', 'ui.theme', 'ui.language', 'noctua.onboarded'] })
+    ).not.toThrow()
+    // Secrets and internal keys stay unreachable, also inside a batch.
+    expect(() => spec.input.parse({ keys: ['google.clientSecret'] })).toThrow()
+    expect(() => spec.input.parse({ keys: ['ui.layout', 'google.clientId'] })).toThrow()
+    expect(() => spec.input.parse({ keys: [] })).toThrow()
+    expect(() => spec.input.parse({ keys: Array.from({ length: 25 }, () => 'ui.theme') })).toThrow()
+    expect(() =>
+      spec.output.parse({ values: { 'ui.layout': 'classic', 'ui.theme': null } })
+    ).not.toThrow()
+  })
+
+  it('startup:inboxUsable akzeptiert nur feste Gründe und meldet Annahme', () => {
+    const spec = invokeContract['startup:inboxUsable']
+    for (const reason of ['rows', 'empty', 'error', 'onboarding'] as const) {
+      expect(() => spec.input.parse({ reason })).not.toThrow()
+    }
+    expect(() => spec.input.parse({ reason: 'done' })).toThrow()
+    // No free text: the signal carries no mail, thread or path data.
+    expect(() => spec.input.parse({ reason: 'a@b.de' })).toThrow()
+    expect(() => spec.output.parse({ accepted: true })).not.toThrow()
+    expect(() => spec.output.parse({ accepted: false })).not.toThrow()
+  })
 })

@@ -84,7 +84,9 @@ export function loadThreatInput(
   row: Pick<
     ThreatRow,
     'account_id' | 'subject' | 'from_name' | 'from_addr' | 'reply_to' | 'text_plain' | 'html_raw'
-  > | null = null
+  > | null = null,
+  /** Already converted body text (avoids converting the HTML again). */
+  convertedText?: string
 ): MailSignalInput | null {
   const r = row ?? loadRow(db, messageId)
   if (!r) return null
@@ -113,7 +115,7 @@ export function loadThreatInput(
     replyToJson: r.reply_to,
     subject: r.subject,
     html: r.html_raw,
-    text: r.text_plain?.trim() || htmlToText(r.html_raw ?? ''),
+    text: convertedText ?? (r.text_plain?.trim() || htmlToText(r.html_raw ?? '')),
     attachments: attachments.map((a) => ({ filename: a.filename, mimeType: a.mime_type })),
     auth,
     serverSpamFlag,

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { invoke, onPush } from '@renderer/lib/ipc'
-import { initPanelPrefs, usePaper } from '@renderer/stores/paper'
+import { clearRendererDiagnostics, rendererDiagnostics } from '@renderer/lib/diagnostics'
+import { foregroundPerf } from '@renderer/lib/foreground-perf'
+import { loadStartupFrameSettings, usePaper } from '@renderer/stores/paper'
+import { reportStartupInboxUsable } from '@renderer/lib/startup-signal'
 import { initDraftAutosave } from '@renderer/features/paper/draft-autosave'
 import { onboardingBootDecision } from '@renderer/features/paper/onboarding-steps'
 import { useUiStore } from '@renderer/stores/ui'
@@ -105,7 +108,10 @@ function PanelGate(): React.JSX.Element {
 }
 
 function CenterSheet(): React.JSX.Element {
-  const { view, setSel } = usePaper()
+  // Scoped subscriptions: the center sheet re-renders on unrelated store
+  // changes otherwise (e.g. every composer keystroke while the list is open).
+  const view = usePaper((s) => s.view)
+  const setSel = usePaper((s) => s.setSel)
   const classic = usePaper((s) => s.layout === 'classic')
   return (
     <div className="flex min-w-0 flex-1 overflow-hidden" style={{ padding: '18px 20px' }}>
@@ -157,12 +163,30 @@ function App(): React.JSX.Element {
   )
 
   useEffect(() => {
-    initLanguage()
-    initPanelPrefs()
-    // Show onboarding on first launch, resume it after an interruption —
-    // only real pre-existing accounts (flow never ran) count as onboarded.
-    void invoke('settings:get', { key: 'noctua.onboarded' }).then(async (r) => {
-      if (r.value === '1') return
+    foregroundPerf.markReactMounted()
+  }, [])
+
+  useEffect(
+    () =>
+      onPush('diagnostics:request', ({ action }) => {
+        if (action === 'reset') {
+          clearRendererDiagnostics()
+          return
+        }
+        void invoke('diagnostics:reportRenderer', rendererDiagnostics()).catch(() => {})
+      }),
+    []
+  )
+
+  useEffect(() => {
+    void (async () => {
+      // One batch read for language + frame prefs + onboarding flag (one IPC,
+      // one store update) instead of nine separate settings:get round trips.
+      const values = await loadStartupFrameSettings(['noctua.onboarded'])
+      initLanguage(values['ui.language'])
+      // Show onboarding on first launch, resume it after an interruption —
+      // only real pre-existing accounts (flow never ran) count as onboarded.
+      if (values['noctua.onboarded'] === '1') return
       const [started, accs] = await Promise.all([
         invoke('settings:get', { key: 'noctua.onboardingStarted' }),
         invoke('accounts:list', undefined)
@@ -176,8 +200,11 @@ function App(): React.JSX.Element {
         void invoke('settings:set', { key: 'noctua.onboarded', value: '1' })
       } else if (decision === 'show' || decision === 'resume') {
         usePaper.getState().setOnboarding(true)
+        // Onboarding replaces the inbox: it is the usable startup surface, so
+        // the staged background engines start now instead of on the fallback.
+        reportStartupInboxUsable('onboarding')
       }
-    })
+    })()
   }, [])
 
   // Center the macOS traffic lights on the header of the active layout

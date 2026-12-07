@@ -117,6 +117,8 @@ import {
   assertSettingWritable
 } from '@shared/settings-keys'
 import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import { ensureStartupStage, reportInboxUsable } from '../startup/stages'
+import { metrics } from '../diagnostics/metrics'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 let pushFn: PushFn = () => {}
@@ -231,11 +233,28 @@ export const handlers: IpcHandlers = {
     return { ok: true }
   },
 
+  // Startup milestone (functional, not telemetry): releases the staged
+  // background starts. One-shot in main; extra signals are ignored there.
+  'startup:inboxUsable': ({ reason }) => {
+    metrics.count(`startup.renderer.inboxUsable.${reason}`)
+    return { accepted: reportInboxUsable() }
+  },
+
   // Allowlist enforced again here (not only in the zod schema): OAuth client
   // configuration and other secrets stay out of the renderer's reach.
   'settings:get': ({ key }) => {
     assertSettingReadable(key)
     return { value: getSetting(key) }
+  },
+
+  // Batch variant for the startup preferences: same allowlist, checked per key.
+  'settings:getMany': ({ keys }) => {
+    const values: Record<string, string | null> = {}
+    for (const key of keys) {
+      assertSettingReadable(key)
+      values[key] = getSetting(key)
+    }
+    return { values }
   },
 
   'settings:set': ({ key, value }) => {
@@ -597,6 +616,8 @@ export const handlers: IpcHandlers = {
   'calendar:scheduling:info': (input) => schedulingInfo(getDb(), input),
 
   'calendar:refresh': ({ accountId }) => {
+    // User-invoked: never wait for the startup inbox signal.
+    ensureStartupStage('calendar')
     calendarSync.refresh(accountId)
     return { ok: true }
   },
@@ -614,6 +635,9 @@ export const handlers: IpcHandlers = {
     let messages = getThreadMessages(db, threadKey)
     const missing = messages.filter((m) => m.bodyState === 'none')
     if (missing.length > 0) {
+      // Opening a thread with uncached bodies is user-invoked: the IMAP stage
+      // must run now, never after an inbox signal that already happened.
+      ensureStartupStage('network')
       await Promise.allSettled(missing.map((m) => syncEngine.fetchBody(m.id)))
       messages = getThreadMessages(db, threadKey)
     }
@@ -642,6 +666,9 @@ export const handlers: IpcHandlers = {
   },
 
   'messages:action': ({ messageIds, action }) => {
+    // User-invoked: the local action applies anyway (ops are persisted), but the
+    // staged IMAP stage is started now so the op leaves immediately.
+    ensureStartupStage('network')
     syncEngine.applyAction(messageIds, action)
     return { ok: true }
   },
@@ -649,6 +676,8 @@ export const handlers: IpcHandlers = {
   'search:semantic': ({ q, limit, accountId }) => searchSemantic(getDb(), { q, limit, accountId }),
 
   'sync:trigger': (input) => {
+    // User-invoked: never wait for the startup inbox signal.
+    ensureStartupStage('network')
     // Wakes disconnected connections AND immediately syncs connected accounts —
     // important for folders without IDLE (esp. spam), which otherwise wait for
     // the 10-minute poll. With accountId only one account (RETRY on error state, Design 3b).
@@ -693,6 +722,14 @@ export const handlers: IpcHandlers = {
   },
   'diagnostics:clear': () => {
     diagnostics.clear()
+    return { ok: true as const }
+  },
+  'diagnostics:reportRenderer': (renderer) => {
+    diagnostics.setRendererSnapshot(renderer)
+    return { ok: true as const }
+  },
+  'diagnostics:budgetSample': (sample) => {
+    diagnostics.recordBudgetSample(sample)
     return { ok: true as const }
   },
   'security:get': ({ messageId }) => ({ security: getMailSecurity(getDb(), messageId) }),
@@ -749,6 +786,8 @@ export const handlers: IpcHandlers = {
     setLocalOnly(localOnly)
     if (!localOnly) {
       // Restart what was paused: triage and embedding indexing
+      // (user-invoked: start the AI stage now instead of waiting for the signal)
+      ensureStartupStage('ai')
       aiQueue.kick()
       embeddingIndexer.kick()
     }

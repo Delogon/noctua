@@ -1,6 +1,16 @@
-import { describe, expect, it, vi } from 'vitest'
-import { ExtractorCache, type Extractor } from '@main/ai/embed-model'
+import { cpus } from 'node:os'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  EMBEDDING_MODEL,
+  ExtractorCache,
+  loadExtractor,
+  onnxIntraOpThreads,
+  type Extractor
+} from '@main/ai/embed-model'
 import { handleEmbedRequest } from '@main/ai/embed-worker'
+
+const pipeline = vi.hoisted(() => vi.fn())
+vi.mock('@huggingface/transformers', () => ({ env: {}, pipeline }))
 
 const fakeExtractor: Extractor = async (texts) => ({
   data: new Float32Array(texts.length * 768).map((_, i) => Math.floor(i / 768) + 1),
@@ -68,5 +78,52 @@ describe('embedding worker protocol', () => {
       })
     ).toEqual({ id: 3, vectors: [] })
     expect(extractor).not.toHaveBeenCalled()
+  })
+})
+
+describe('ONNX session options', () => {
+  afterEach(() => {
+    delete process.env.NOCTUA_EMBED_ONNX_THREADS
+  })
+
+  it('caps the intra-op threads at four or half the CPUs, whichever is smaller', () => {
+    expect(onnxIntraOpThreads(18)).toBe(4)
+    expect(onnxIntraOpThreads(8)).toBe(4)
+    expect(onnxIntraOpThreads(4)).toBe(2)
+    expect(onnxIntraOpThreads(1)).toBe(1)
+    expect(onnxIntraOpThreads(0)).toBe(1)
+    expect(onnxIntraOpThreads(cpus().length)).toBeGreaterThanOrEqual(1)
+  })
+
+  it('lets NOCTUA_EMBED_ONNX_THREADS override the cap for a measurement on the real model', () => {
+    process.env.NOCTUA_EMBED_ONNX_THREADS = '2'
+    expect(onnxIntraOpThreads(18)).toBe(2)
+    process.env.NOCTUA_EMBED_ONNX_THREADS = '12'
+    expect(onnxIntraOpThreads(8)).toBe(12)
+    // Invalid values fall back to the cap
+    process.env.NOCTUA_EMBED_ONNX_THREADS = '0'
+    expect(onnxIntraOpThreads(18)).toBe(4)
+    process.env.NOCTUA_EMBED_ONNX_THREADS = 'all'
+    expect(onnxIntraOpThreads(18)).toBe(4)
+  })
+
+  it('passes the thread options to the ONNX session and keeps the cache-only rule', async () => {
+    pipeline.mockResolvedValue(fakeExtractor)
+    await loadExtractor('/tmp/models', false)
+    expect(pipeline).toHaveBeenCalledWith(
+      'feature-extraction',
+      EMBEDDING_MODEL,
+      expect.objectContaining({
+        dtype: 'q8',
+        local_files_only: true,
+        session_options: { intraOpNumThreads: onnxIntraOpThreads(), interOpNumThreads: 1 }
+      })
+    )
+    await loadExtractor('/tmp/models', true)
+    expect(pipeline).toHaveBeenLastCalledWith(
+      'feature-extraction',
+      EMBEDDING_MODEL,
+      expect.objectContaining({ local_files_only: false })
+    )
   })
 })

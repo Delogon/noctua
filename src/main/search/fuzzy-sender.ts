@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { foldSharpS } from './fold'
 
@@ -31,9 +32,14 @@ export function boundedLevenshtein(a: string, b: string, max: number): number {
 
 /** Lowercase, fold ß→ss and strip diacritics — mirrors the FTS folding. */
 export function normalizeToken(raw: string): string {
-  return foldSharpS(raw.toLocaleLowerCase('de-DE'))
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
+  for (let i = 0; i < raw.length; i++) {
+    if (raw.charCodeAt(i) > 127) {
+      return foldSharpS(raw.toLocaleLowerCase('de-DE'))
+        .normalize('NFD')
+        .replace(/\p{M}+/gu, '')
+    }
+  }
+  return raw.toLowerCase()
 }
 
 export function allowedDistance(length: number): number {
@@ -85,57 +91,225 @@ interface SenderIndex {
   maxId: number
   builtAt: number
   senders: SenderRow[]
+  senderIndexByAddr: Map<string, number>
   tokensByLength: Map<number, Map<string, number[]>>
 }
 
+/**
+ * Covering scan of `idx_msg_from_addr_lower(lower(from_addr), from_name)`.
+ * Avoids `GROUP BY` on the expression index (which otherwise probes the
+ * encrypted `messages` table for every row) and streams contiguous groups in
+ * index order. Exported for the query-plan test.
+ */
+export const SENDER_SCAN_SQL = `SELECT lower(from_addr) AS addr, from_name AS name
+       FROM messages
+       WHERE lower(from_addr) > ''`
+
 const SENDER_INDEX_TTL_MS = 60_000
+const SENDER_SLICE_BUDGET_MS = 14
+const SENDER_CHUNK_SIZE = 4_096
 const senderIndexes = new WeakMap<Database.Database, SenderIndex>()
+const inflightBuilds = new WeakMap<Database.Database, Promise<SenderIndex>>()
+
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve))
+}
+
+function indexSenderTokens(
+  tokensByLength: Map<number, Map<string, number[]>>,
+  sender: SenderRow,
+  index: number
+): void {
+  for (const token of senderTokens(sender)) {
+    if (GENERIC_TOKENS.has(token)) continue
+    let byToken = tokensByLength.get(token.length)
+    if (!byToken) tokensByLength.set(token.length, (byToken = new Map()))
+    const owners = byToken.get(token)
+    if (owners) owners.push(index)
+    else byToken.set(token, [index])
+  }
+}
+
+function aggregateRawSenders(
+  rows: Array<[string, string | null]>,
+  from: number,
+  to: number,
+  senders: SenderRow[],
+  senderIndexByAddr: Map<string, number>
+): void {
+  let prevAddr = senders.length > 0 ? senders[senders.length - 1].addr : ''
+  let prevRow = senders.length > 0 ? senders[senders.length - 1] : null
+  for (let i = from; i < to; i++) {
+    const [addr, name] = rows[i]
+    if (prevRow !== null && addr === prevAddr) {
+      prevRow.weight += 1
+      if (name !== null && (prevRow.name === null || name > prevRow.name)) {
+        prevRow.name = name
+      }
+      continue
+    }
+    const existingIndex = senderIndexByAddr.get(addr)
+    if (existingIndex !== undefined) {
+      const existing = senders[existingIndex]
+      existing.weight += 1
+      if (name !== null && (existing.name === null || name > existing.name)) {
+        existing.name = name
+      }
+      prevAddr = addr
+      prevRow = existing
+    } else {
+      const next: SenderRow = { addr, name, weight: 1 }
+      senderIndexByAddr.set(addr, senders.length)
+      senders.push(next)
+      prevAddr = addr
+      prevRow = next
+    }
+  }
+}
+
+function tryIncrementalUpdate(
+  db: Database.Database,
+  cached: SenderIndex,
+  maxId: number
+): SenderIndex | null {
+  if (maxId < cached.maxId || maxId - cached.maxId > 1_000) return null
+  const delta = db
+    .prepare(
+      `SELECT lower(from_addr), from_name
+       FROM messages
+       WHERE id > ? AND id <= ? AND lower(from_addr) > ''`
+    )
+    .raw(true)
+    .all(cached.maxId, maxId) as Array<[string, string | null]>
+
+  // If any existing sender's max(from_name) changes, fall back to a full rebuild
+  // so no stale token from an older display name can linger.
+  const addedIndices: number[] = []
+  for (let i = 0; i < delta.length; i++) {
+    const [addr, name] = delta[i]
+    const existingIndex = cached.senderIndexByAddr.get(addr)
+    if (existingIndex !== undefined) {
+      const existing = cached.senders[existingIndex]
+      if (name !== null && (existing.name === null || name > existing.name)) {
+        return null
+      }
+    }
+  }
+  for (let i = 0; i < delta.length; i++) {
+    const [addr, name] = delta[i]
+    const existingIndex = cached.senderIndexByAddr.get(addr)
+    if (existingIndex !== undefined) {
+      const existing = cached.senders[existingIndex]
+      existing.weight += 1
+      if (name !== null && (existing.name === null || name > existing.name)) {
+        existing.name = name
+      }
+    } else {
+      const nextIndex = cached.senders.length
+      const next: SenderRow = { addr, name, weight: 1 }
+      cached.senderIndexByAddr.set(addr, nextIndex)
+      cached.senders.push(next)
+      addedIndices.push(nextIndex)
+    }
+  }
+  for (const idx of addedIndices) {
+    indexSenderTokens(cached.tokensByLength, cached.senders[idx], idx)
+  }
+  cached.maxId = maxId
+  return cached
+}
 
 function senderIndex(db: Database.Database): SenderIndex {
   const maxId = (db.prepare('SELECT max(id) FROM messages').pluck().get() as number | null) ?? 0
+  const now = Date.now()
   const cached = senderIndexes.get(db)
-  if (cached && cached.maxId === maxId && Date.now() - cached.builtAt < SENDER_INDEX_TTL_MS) {
-    return cached
+  if (cached && now - cached.builtAt < SENDER_INDEX_TTL_MS) {
+    if (cached.maxId === maxId) return cached
+    const updated = tryIncrementalUpdate(db, cached, maxId)
+    if (updated) return updated
   }
-  const senders = db
-    .prepare(
-      `SELECT lower(from_addr) AS addr, max(from_name) AS name, count(*) AS weight
-       FROM messages
-       WHERE from_addr IS NOT NULL AND from_addr <> ''
-       GROUP BY lower(from_addr)`
-    )
-    .all() as SenderRow[]
+  const rawRows = db.prepare(SENDER_SCAN_SQL).raw(true).all() as Array<[string, string | null]>
+  const senders: SenderRow[] = []
+  const senderIndexByAddr = new Map<string, number>()
+  aggregateRawSenders(rawRows, 0, rawRows.length, senders, senderIndexByAddr)
   const tokensByLength = new Map<number, Map<string, number[]>>()
-  senders.forEach((sender, index) => {
-    for (const token of senderTokens(sender)) {
-      if (GENERIC_TOKENS.has(token)) continue
-      let byToken = tokensByLength.get(token.length)
-      if (!byToken) tokensByLength.set(token.length, (byToken = new Map()))
-      const owners = byToken.get(token)
-      if (owners) owners.push(index)
-      else byToken.set(token, [index])
-    }
-  })
-  const index: SenderIndex = { maxId, builtAt: Date.now(), senders, tokensByLength }
+  for (let i = 0; i < senders.length; i++) {
+    indexSenderTokens(tokensByLength, senders[i], i)
+  }
+  const index: SenderIndex = { maxId, builtAt: now, senders, senderIndexByAddr, tokensByLength }
   senderIndexes.set(db, index)
   return index
 }
 
-/**
- * Match query terms against all known senders. Returns the best few sender
- * addresses, closest edit distance first, message count as tie-breaker.
- */
-export function fuzzySenderMatches(
-  db: Database.Database,
-  terms: string[],
-  maxResults = 3
-): FuzzySenderMatch[] {
-  const candidates = terms
-    .map(normalizeToken)
-    .filter((term) => term.length >= 4 && !GENERIC_TOKENS.has(term))
-  if (candidates.length === 0) return []
+async function senderIndexAsync(db: Database.Database): Promise<SenderIndex> {
+  const maxId = (db.prepare('SELECT max(id) FROM messages').pluck().get() as number | null) ?? 0
+  const now = Date.now()
+  const cached = senderIndexes.get(db)
+  if (cached && now - cached.builtAt < SENDER_INDEX_TTL_MS) {
+    if (cached.maxId === maxId) return cached
+    const updated = tryIncrementalUpdate(db, cached, maxId)
+    if (updated) return updated
+  }
+  const inflight = inflightBuilds.get(db)
+  if (inflight) {
+    const built = await inflight
+    if (built.maxId >= maxId && Date.now() - built.builtAt < SENDER_INDEX_TTL_MS) return built
+  }
 
-  const { senders, tokensByLength } = senderIndex(db)
+  const build = (async (): Promise<SenderIndex> => {
+    let sliceStart = performance.now()
+    const rawRows = db.prepare(SENDER_SCAN_SQL).raw(true).all() as Array<[string, string | null]>
+    const senders: SenderRow[] = []
+    const senderIndexByAddr = new Map<string, number>()
+    for (let pos = 0; pos < rawRows.length; pos += SENDER_CHUNK_SIZE) {
+      if (performance.now() - sliceStart >= SENDER_SLICE_BUDGET_MS) {
+        await yieldToEventLoop()
+        sliceStart = performance.now()
+      }
+      aggregateRawSenders(
+        rawRows,
+        pos,
+        Math.min(rawRows.length, pos + SENDER_CHUNK_SIZE),
+        senders,
+        senderIndexByAddr
+      )
+    }
+    const tokensByLength = new Map<number, Map<string, number[]>>()
+    for (let pos = 0; pos < senders.length; pos += SENDER_CHUNK_SIZE) {
+      if (performance.now() - sliceStart >= SENDER_SLICE_BUDGET_MS) {
+        await yieldToEventLoop()
+        sliceStart = performance.now()
+      }
+      const end = Math.min(senders.length, pos + SENDER_CHUNK_SIZE)
+      for (let i = pos; i < end; i++) {
+        indexSenderTokens(tokensByLength, senders[i], i)
+      }
+    }
+    const index: SenderIndex = {
+      maxId,
+      builtAt: Date.now(),
+      senders,
+      senderIndexByAddr,
+      tokensByLength
+    }
+    senderIndexes.set(db, index)
+    return index
+  })()
+
+  inflightBuilds.set(db, build)
+  try {
+    return await build
+  } finally {
+    if (inflightBuilds.get(db) === build) inflightBuilds.delete(db)
+  }
+}
+
+function matchAgainstSenderIndex(
+  index: SenderIndex,
+  candidates: string[],
+  maxResults: number
+): FuzzySenderMatch[] {
+  const { senders, tokensByLength } = index
   // Best distance per sender; each distinct token is compared once, and only
   // tokens whose length is within the edit budget
   const best = new Map<number, number>()
@@ -154,10 +328,10 @@ export function fuzzySenderMatches(
   }
 
   return [...best.entries()]
-    .map(([index, distance]) => ({
-      addr: senders[index].addr,
+    .map(([i, distance]) => ({
+      addr: senders[i].addr,
       distance,
-      weight: senders[index].weight
+      weight: senders[i].weight
     }))
     .sort(
       (a, b) =>
@@ -168,14 +342,30 @@ export function fuzzySenderMatches(
     .slice(0, maxResults)
 }
 
-/** Newest messages of the matched senders — a ranked list for search fusion. */
-export function fuzzySenderMessageIds(
+function senderCandidates(terms: string[]): string[] {
+  return terms.map(normalizeToken).filter((term) => term.length >= 4 && !GENERIC_TOKENS.has(term))
+}
+
+/**
+ * Match query terms against all known senders. Returns the best few sender
+ * addresses, closest edit distance first, message count as tie-breaker.
+ */
+export function fuzzySenderMatches(
   db: Database.Database,
   terms: string[],
+  maxResults = 3
+): FuzzySenderMatch[] {
+  const candidates = senderCandidates(terms)
+  if (candidates.length === 0) return []
+  return matchAgainstSenderIndex(senderIndex(db), candidates, maxResults)
+}
+
+function querySenderMessageIds(
+  db: Database.Database,
+  matched: FuzzySenderMatch[],
   limit: number,
   accountId?: number
 ): number[] {
-  const matched = fuzzySenderMatches(db, terms)
   if (matched.length === 0) return []
   const placeholders = matched.map(() => '?').join(', ')
   return (
@@ -195,6 +385,32 @@ export function fuzzySenderMessageIds(
       id: number
     }>
   ).map((row) => row.id)
+}
+
+/** Newest messages of the matched senders — a ranked list for search fusion. */
+export function fuzzySenderMessageIds(
+  db: Database.Database,
+  terms: string[],
+  limit: number,
+  accountId?: number
+): number[] {
+  return querySenderMessageIds(db, fuzzySenderMatches(db, terms), limit, accountId)
+}
+
+/**
+ * Async variant for foreground search: warms the sender token index in
+ * time-sliced JS chunks with zero open DB cursors across event-loop yields.
+ */
+export async function fuzzySenderMessageIdsAsync(
+  db: Database.Database,
+  terms: string[],
+  limit: number,
+  accountId?: number
+): Promise<number[]> {
+  const candidates = senderCandidates(terms)
+  if (candidates.length === 0) return []
+  const index = await senderIndexAsync(db)
+  return querySenderMessageIds(db, matchAgainstSenderIndex(index, candidates, 3), limit, accountId)
 }
 
 /** Newest thread keys of the matched senders — for the owl retrieval basket. */

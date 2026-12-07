@@ -14,8 +14,12 @@ import { createRoot } from 'react-dom/client'
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { startLongTaskObserver } from './lib/diagnostics'
+import { foregroundPerf, registerQueryCacheProbe } from './lib/foreground-perf'
+import { configureBudgetReporting } from './lib/perf-budget'
 
 startLongTaskObserver()
+configureBudgetReporting()
+foregroundPerf.markBoot()
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -27,6 +31,11 @@ const queryClient = new QueryClient({
       refetchOnWindowFocus: false
     }
   }
+})
+
+registerQueryCacheProbe((queryKey) => {
+  const state = queryClient.getQueryState(queryKey)
+  return state?.status === 'success' && state.data !== undefined
 })
 
 createRoot(document.getElementById('root')!).render(

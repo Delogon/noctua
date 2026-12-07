@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { cleanupSearchOrphans } from '../mail/ingest'
+import { markContactStatsDirtyForFolder } from '../db/repos/contacts'
 
 /**
  * Resets a folder after a UIDVALIDITY change — ATOMICALLY in one
@@ -44,5 +45,6 @@ export function resetFolderForUidValidity(
        WHERE id = ?`
     ).run(newUidValidity, folderId)
     db.prepare(DISCARD_UNSTAMPED_OPS_SQL).run(folderId, folderId)
+    markContactStatsDirtyForFolder(db, folderId)
   })()
 }

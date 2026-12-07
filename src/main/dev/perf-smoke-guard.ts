@@ -1,0 +1,105 @@
+import { realpathSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
+
+/**
+ * Only these NOCTUA_* environment variables are permitted inside an isolated
+ * perf-smoke run. Any inherited credential/test env vars (e.g.
+ * NOCTUA_SEED_GMAIL_USER/PASS, NOCTUA_SEED_OPENROUTER_KEY, NOCTUA_TEST_SELF_SEND)
+ * are scrubbed by the launcher and rejected before openDb() / Keychain access.
+ */
+export const PERF_SMOKE_ALLOWED_NOCTUA_ENV = new Set([
+  'NOCTUA_DEV',
+  'NOCTUA_DEMO_SEED',
+  'NOCTUA_DEMO_LANG',
+  'NOCTUA_DEMO_LOCAL_ONLY',
+  'NOCTUA_PERF_SMOKE',
+  'NOCTUA_PERF_SMOKE_USER_DATA_DIR',
+  'NOCTUA_PERF_SMOKE_OUT',
+  'NOCTUA_PERF_SMOKE_RECOVERY_MS',
+  'NOCTUA_PERF_SMOKE_THREADS',
+  'NOCTUA_PERF_STARTUP_WORKLOAD_MS',
+  'NOCTUA_PERF_SMOKE_CONTENTION'
+])
+
+/**
+ * Config namespace of the integrated foreground/background contention run
+ * (NOCTUA_PERF_SMOKE_CONTENTION_*: durations, dataset size, stub latencies,
+ * opt-in real-model cache dir, report path). Every key in this namespace is a
+ * deliberate synthetic measurement knob set by scripts/perf-smoke.mjs after
+ * scrubbing; nothing else may enter the isolated process.
+ */
+export const PERF_SMOKE_CONTENTION_ENV_PREFIX = 'NOCTUA_PERF_SMOKE_CONTENTION'
+
+function canonicalPath(pathStr: string): string {
+  try {
+    return realpathSync(pathStr)
+  } catch {
+    return resolve(pathStr)
+  }
+}
+
+export interface PerfSmokeIsolationInput {
+  env: Record<string, string | undefined>
+  actualUserDataDir: string
+  platform: NodeJS.Platform
+  hasMockKeychain: boolean
+}
+
+/**
+ * Verifies BEFORE openDb() / Keychain / seedFromEnv() that an isolated
+ * perf-smoke launch is strictly bound to its scratch userData directory,
+ * synthetic demo mode, scrubbed NOCTUA_* env, and mock keychain on macOS.
+ */
+export function assertPerfSmokeIsolation(input: PerfSmokeIsolationInput): void {
+  if (input.env.NOCTUA_DEMO_SEED !== '1') {
+    throw new Error('perf-smoke requires NOCTUA_DEMO_SEED=1 (synthetic demo data only)')
+  }
+
+  const unexpectedNoctuaKeys = Object.keys(input.env).filter(
+    (key) =>
+      key.startsWith('NOCTUA_') &&
+      input.env[key] !== undefined &&
+      !PERF_SMOKE_ALLOWED_NOCTUA_ENV.has(key) &&
+      !key.startsWith(PERF_SMOKE_CONTENTION_ENV_PREFIX)
+  )
+  if (unexpectedNoctuaKeys.length > 0) {
+    throw new Error(
+      `perf-smoke refused unexpected inherited NOCTUA_* env vars: ${unexpectedNoctuaKeys.sort().join(', ')}`
+    )
+  }
+
+  const expectedDir = input.env.NOCTUA_PERF_SMOKE_USER_DATA_DIR
+  if (!expectedDir || !isAbsolute(expectedDir)) {
+    throw new Error('perf-smoke requires an absolute NOCTUA_PERF_SMOKE_USER_DATA_DIR')
+  }
+  if (!input.actualUserDataDir || !isAbsolute(input.actualUserDataDir)) {
+    throw new Error('perf-smoke could not resolve an absolute Electron userData path')
+  }
+
+  const expectedCanonical = canonicalPath(expectedDir)
+  const actualCanonical = canonicalPath(input.actualUserDataDir)
+  if (actualCanonical !== expectedCanonical) {
+    throw new Error(
+      `perf-smoke userData mismatch: Electron resolved "${actualCanonical}", expected scratch profile "${expectedCanonical}"`
+    )
+  }
+
+  if (input.platform === 'darwin' && !input.hasMockKeychain) {
+    throw new Error('perf-smoke on macOS requires --use-mock-keychain (no real Keychain access)')
+  }
+}
+
+/** Scrubs inherited NOCTUA_* and ELECTRON_RENDERER_URL vars from an env object. */
+export function buildScrubbedSmokeEnv(
+  baseEnv: Record<string, string | undefined>,
+  smokeVars: Record<string, string>
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (value === undefined) continue
+    if (key.startsWith('NOCTUA_')) continue
+    if (key === 'ELECTRON_RENDERER_URL') continue
+    out[key] = value
+  }
+  return { ...out, ...smokeVars }
+}

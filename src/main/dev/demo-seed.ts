@@ -377,6 +377,79 @@ function demoMails(now: number): DemoMail[] {
   ]
 }
 
+/**
+ * Dev-only synthetic inbox volume for the isolated foreground perf harness
+ * (NOCTUA_PERF_SMOKE=1 + NOCTUA_PERF_SMOKE_THREADS=N, see scripts/perf-smoke.mjs).
+ *
+ * Rows only: every value is generated, no network, no real address, no account
+ * credential. Its purpose is a mailbox of the size the renderer really lists
+ * (`threads:list` limit is 300), with the same row-shape variety as real mail:
+ * some rows carry an AI summary line, some are unread, some have a subject only,
+ * so variable row heights are exercised instead of one uniform row.
+ */
+function seedPerfSmokeInboxVolume(
+  db: Database.Database,
+  accountId: number,
+  inboxFolderId: number,
+  now: number,
+  count: number,
+  insAnn: Database.Statement
+): number {
+  const senders = [
+    ['Weekly Dispatch', 'news@perf-synthetic.example'],
+    ['Marta Lindqvist', 'marta@perf-synthetic.example'],
+    ['GitHub', 'notifications@perf-synthetic.example'],
+    ['ParcelHub', 'orders@perf-synthetic.example'],
+    ['Jonas Weber', 'jonas@perf-synthetic.example'],
+    ['Acme Billing', 'billing@perf-synthetic.example']
+  ] as const
+  let inserted = 0
+  let uid = 1000
+  for (let i = 0; i < count; i++) {
+    const [fromName, fromAddr] = senders[i % senders.length]
+    const date = now - (i + 1) * 90_000
+    const threadSuffix = `perf-${i}`
+    const env: EnvelopeData = {
+      uid: uid++,
+      gmMsgid: null,
+      gmThrid: null,
+      messageId: `<${threadSuffix}@perf-synthetic.example>`,
+      inReplyTo: null,
+      references: [],
+      subject: `Synthetic mailbox item ${i + 1} about rollout ${threadSuffix}`,
+      fromAddr,
+      fromName,
+      to: [{ name: 'Nora Brandt', address: DEMO_EMAIL }],
+      cc: [],
+      replyTo: [],
+      date,
+      internalDate: date,
+      size: 4000,
+      flags: new Set(i % 4 === 0 ? [] : ['\\Seen']),
+      hasAttachments: i % 7 === 0,
+      listUnsubscribe: false,
+      listUnsubscribeUrl: null,
+      listUnsubscribePost: false
+    }
+    const res = upsertEnvelope(db, accountId, inboxFolderId, env)
+    if (!res) continue
+    inserted += 1
+    // Every third row has an AI summary line (taller row), like real triaged mail.
+    if (i % 3 === 0) {
+      insAnn.run(
+        res.messageId,
+        'work',
+        (i % 5) + 1,
+        `Synthetic summary for item ${i + 1}: rollout status unchanged.`,
+        JSON.stringify([]),
+        i % 2,
+        now
+      )
+    }
+  }
+  return inserted
+}
+
 async function seedMail(db: Database.Database, now: number): Promise<number> {
   const color = ACCOUNT_COLORS[0]
   const acc = Number(
@@ -458,6 +531,13 @@ async function seedMail(db: Database.Database, now: number): Promise<number> {
         m.ai.needsReply ? 1 : 0,
         now
       )
+    }
+  }
+  // Isolated perf harness only: a mailbox of the size the renderer really lists.
+  if (process.env.NOCTUA_PERF_SMOKE === '1') {
+    const extra = Math.max(0, Math.min(2000, Number(process.env.NOCTUA_PERF_SMOKE_THREADS ?? 0)))
+    if (extra > 0) {
+      seedPerfSmokeInboxVolume(db, acc, folderIds.inbox, now, extra, insAnn)
     }
   }
   return acc

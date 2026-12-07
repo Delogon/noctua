@@ -1,21 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { randomBytes } from 'node:crypto'
-import type Database from 'better-sqlite3-multiple-ciphers'
 import { describe, expect, it } from 'vitest'
-import { runMigrations } from '@main/db/migrate'
-import { __setTestDb } from '@main/db'
-import { loadVecExtension, openEncrypted } from '@main/db/encryption'
-import { applyFlagUpdates, storeBody, upsertEnvelope } from '@main/mail/ingest'
+import { applyFlagUpdates } from '@main/mail/ingest'
 import { listFolders, listThreads, mboxCounts } from '@main/db/repos/threads'
 import { metrics } from '@main/diagnostics/metrics'
 import { instrumentDb } from '@main/diagnostics/db-profiler'
 import { runBenchmark } from '@main/diagnostics/benchmark'
-import { configureCache, optimizeDb } from '@main/db/optimize'
 import { collectDatasetStats } from '@main/diagnostics/dataset'
-import { makeEnvelope } from '../helpers/db'
+import { seedLargeMailbox } from './large-mailbox-fixture'
 
 // Benchmark with a synthetic large mailbox — reproduces „gets slow with large
 // mailboxes" without a real account. Runs only on request:
@@ -24,104 +18,12 @@ import { makeEnvelope } from '../helpers/db'
 //
 // As in the app, the DB is SQLCipher-encrypted, WAL, on disk. Result
 // (JSON) in NOCTUA_PERF_OUT or test/local/out/large-mailbox-<n>.json.
+// The mailbox itself comes from test/local/large-mailbox-fixture.ts (shared
+// with the search profile, so both measure the same data).
 
 const enabled = process.env.NOCTUA_PERF_BENCH === '1'
 const localDescribe = enabled ? describe : describe.skip
 const TOTAL = Number(process.env.NOCTUA_PERF_MESSAGES ?? 20_000)
-
-function rng(seed: number): () => number {
-  let s = seed >>> 0
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0
-    return s / 2 ** 32
-  }
-}
-
-const WORDS =
-  'rechnung angebot termin projekt meeting bericht update frage antwort danke bitte woche montag freitag kunde team release budget planung vertrag lieferung'.split(
-    ' '
-  )
-
-function sentence(r: () => number, n: number): string {
-  return Array.from({ length: n }, () => WORDS[Math.floor(r() * WORDS.length)]).join(' ')
-}
-
-/** Mailbox with threads (avg ~2.5 mails), 2000 senders, HTML bodies, annotations. */
-function seed(db: Database.Database, total: number): void {
-  const r = rng(42)
-  const now = Date.now()
-  db.prepare(
-    `INSERT INTO accounts (email, provider, credential_type, imap_host, imap_port, smtp_host,
-       smtp_port, color, created_at, account_name)
-     VALUES ('owner@example.org', 'imap', 'password', 'imap.test', 993, 'smtp.test', 465, '#000', ?, 'Bench')`
-  ).run(now - 400 * 86_400_000)
-  const acc = (db.prepare('SELECT id FROM accounts').get() as { id: number }).id
-  const folder = (path: string, special: string | null): number =>
-    Number(
-      db
-        .prepare(`INSERT INTO folders (account_id, path, special_use) VALUES (?, ?, ?)`)
-        .run(acc, path, special).lastInsertRowid
-    )
-  const inbox = folder('INBOX', '\\Inbox')
-  const sent = folder('Sent', '\\Sent')
-  const archive = folder('Archive', '\\Archive')
-  const junk = folder('Junk', '\\Junk')
-  const annotate = db.prepare(
-    `INSERT OR IGNORE INTO ai_annotations (message_id, category, priority, summary, action_items_json,
-       needs_reply, confidence, model, prompt_version, created_at)
-     VALUES (?, 'work', 3, 'Kurzfassung', '[]', 0, 0.8, 'bench', 6, ?)`
-  )
-  const threadRoots: string[] = []
-  const tx = db.transaction((from: number, to: number) => {
-    for (let i = from; i < to; i++) {
-      const roll = r()
-      const folderId = roll < 0.7 ? inbox : roll < 0.85 ? sent : roll < 0.98 ? archive : junk
-      const reply = threadRoots.length > 0 && r() < 0.6
-      const parent = reply
-        ? threadRoots[Math.floor(r() * Math.min(threadRoots.length, 4000))]
-        : null
-      const msgId = `<bench-${i}@example.org>`
-      const sender = `sender${Math.floor(r() * 2000)}@firma${Math.floor(r() * 300)}.example`
-      const date = now - Math.floor(r() * 365 * 86_400_000)
-      const res = upsertEnvelope(
-        db,
-        acc,
-        folderId,
-        makeEnvelope({
-          uid: i + 1,
-          messageId: msgId,
-          inReplyTo: parent,
-          references: parent ? [parent] : [],
-          subject: `${reply ? 'Re: ' : ''}${sentence(r, 4)}`,
-          fromAddr: folderId === sent ? 'owner@example.org' : sender,
-          fromName: 'Absender Name',
-          to: [{ name: null, address: folderId === sent ? sender : 'owner@example.org' }],
-          date
-        })
-      )
-      if (!res) continue
-      if (!reply) threadRoots.unshift(msgId)
-      const text = Array.from({ length: 6 }, () => sentence(r, 14)).join('. ')
-      storeBody(db, res.messageId, {
-        messageId: msgId,
-        inReplyTo: parent,
-        references: [],
-        subject: null,
-        from: null,
-        to: [],
-        cc: [],
-        replyTo: [],
-        date,
-        text: r() < 0.5 ? text : null,
-        html: `<html><body><table><tr><td><p>${text}</p><p>${text}</p><a href="https://x.example/a">Link</a></td></tr></table></body></html>`,
-        snippet: text.slice(0, 120),
-        attachments: []
-      })
-      if (folderId === inbox && r() < 0.6) annotate.run(res.messageId, now)
-    }
-  })
-  for (let i = 0; i < total; i += 2000) tx(i, Math.min(total, i + 2000))
-}
 
 function timeIt(fn: () => unknown, runs = 3): { medianMs: number; maxMs: number } {
   const times: number[] = []
@@ -151,7 +53,7 @@ localDescribe('Großpostfach-Benchmark (synthetisch, lokal)', () => {
         __setTestDb(db)
 
         const seedStart = performance.now()
-        seed(db, TOTAL)
+        seedLargeMailbox(db, TOTAL)
         const seedMs = Math.round(performance.now() - seedStart)
         // Like the app a minute after startup: planner statistics in place.
         // Checkpoint the seed's WAL first so only the analysis is timed.
