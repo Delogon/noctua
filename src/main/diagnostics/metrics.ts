@@ -6,6 +6,7 @@ import {
   type Histogram,
   type TimingSummary
 } from '@shared/histogram'
+import { budgetTap } from './budgets'
 
 export { BUCKETS_MS, percentile, type TimingSummary } from '@shared/histogram'
 
@@ -99,6 +100,9 @@ export class Metrics {
   private slow: SlowEvent[] = []
 
   record(name: string, ms: number, meta?: Meta): void {
+    // Always-on budget aggregates first: the budget view in Settings must have
+    // evidence even when the detailed diagnostics (this store) are switched off.
+    if (Number.isFinite(ms)) budgetTap(name, ms)
     if (!this.enabled || !Number.isFinite(ms)) return
     let h = this.timings.get(name)
     if (!h) {

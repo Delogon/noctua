@@ -6,6 +6,8 @@ import type {
   Recipient
 } from '@shared/types'
 import { invoke, onPush } from '@renderer/lib/ipc'
+import { foregroundPerf } from '@renderer/lib/foreground-perf'
+import { probeRender } from '@renderer/lib/render-probe'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useThread, useThreads } from '@renderer/queries/threads'
 import { useAccounts } from '@renderer/queries/accounts'
@@ -32,6 +34,7 @@ import {
   appendTranscriptionHtml,
   type ComposerActivity
 } from '@renderer/features/composer/composer-state'
+import { draftActivity, useDraftThinking } from '@renderer/features/composer/draft-thinking'
 import { MessageAttachments } from '@renderer/features/paper/MessageAttachments'
 import { InvitationCards } from '@renderer/features/paper/InvitationCard'
 import { MailSecurityBanner } from '@renderer/features/paper/MailSecurityBanner'
@@ -582,7 +585,12 @@ function MessageBox({
 }
 
 export function EmailSheet(): React.JSX.Element {
+  // Perf measurement only: counts this sheet render for the synthetic foreground
+  // harness (lib/render-probe.ts). A single boolean read, no-op for real users.
+  probeRender('sheet')
   const t = useT()
+  // Which draft is waiting on a local model's reasoning (before any early return)
+  const thinkingDraftId = useDraftThinking((state) => state.draftId)
   const lang = useI18n((s) => s.lang)
   const queryClient = useQueryClient()
   const {
@@ -609,6 +617,30 @@ export function EmailSheet(): React.JSX.Element {
   const listItem = found ?? (selThreadKey ? undefined : threads.data?.[0])
   const threadKey = selThreadKey ?? listItem?.threadKey ?? null
   const messages = useThread(threadKey)
+  const msgStatus = messages.status
+  const msgIsFetching = messages.isFetching
+  const msgHasItems = (messages.data?.length ?? 0) > 0
+  const threadOpenToken = foregroundPerf.activeThreadOpenId()
+
+  useEffect(() => {
+    return foregroundPerf.observeStartupThread({
+      hasThreadKey: threadKey !== null,
+      status: msgStatus,
+      isFetching: msgIsFetching,
+      hasMessages: msgHasItems,
+      selThreadKey
+    })
+  }, [threadKey, msgStatus, msgIsFetching, msgHasItems, selThreadKey])
+
+  useEffect(() => {
+    return foregroundPerf.observeThreadOpen({
+      threadKey,
+      status: msgStatus,
+      isFetching: msgIsFetching,
+      hasMessages: msgHasItems
+    })
+  }, [threadKey, msgStatus, msgIsFetching, msgHasItems, selThreadKey, threadOpenToken])
+
   const accountId = listItem?.accountId ?? messages.data?.[0]?.accountId ?? null
   const account = accounts.data?.find((a) => a.id === accountId)
   // All own addresses (multiple accounts!) — they drop out of CC on ALL.
@@ -717,6 +749,11 @@ export function EmailSheet(): React.JSX.Element {
       onPush('ai:draftChunk', (payload) => {
         const { comp: c, setComp: set } = usePaper.getState()
         if (payload.draftId !== c.draftId) return
+        // A local thinking model reports progress before the first token
+        if (payload.thinking) useDraftThinking.getState().mark(payload.draftId)
+        if (payload.error || payload.chunk || payload.done) {
+          useDraftThinking.getState().clear(payload.draftId)
+        }
         if (payload.error) {
           const restoredText = c.originalText
           set({
@@ -1373,7 +1410,7 @@ export function EmailSheet(): React.JSX.Element {
   const composerActivity: ComposerActivity = !compHere
     ? 'idle'
     : comp.mode === 'drafting'
-      ? 'generating'
+      ? draftActivity(thinkingDraftId)
       : comp.mode === 'ready'
         ? 'idle'
         : comp.mode

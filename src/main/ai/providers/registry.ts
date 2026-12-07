@@ -8,6 +8,12 @@ import { OPENROUTER_DEFAULT_MODELS } from '../openrouter'
 import { createChatCompletionsClient } from './chat-completions'
 import { createResponsesClient } from './responses'
 import {
+  localModelResource,
+  localLlmPolicy,
+  withLocalResource,
+  type ProviderKind
+} from '../local-resource-gate'
+import {
   OPENROUTER_PROFILE_ID,
   type AiProfile,
   type AiTask,
@@ -272,6 +278,43 @@ function buildClient(profile: AiProfile, apiKey: string | null): LlmClient {
 
 const clientCache = new Map<string, { signature: string; client: LlmClient }>()
 
+/**
+ * Client of a local model server: every complete/stream/transcribe passes the
+ * local resource gate first (foreground first; background work one request at
+ * a time and never in the last free slot — see local-resource-gate.ts). The
+ * adapter itself is unchanged, and an abort signal passed by the caller also
+ * cancels the wait for a slot.
+ */
+function gateLocalClient(client: LlmClient, resource: string, apiStyle: ApiStyle): LlmClient {
+  const kind: ProviderKind = apiStyle === 'responses' ? 'responses' : 'chat'
+  const transcribe = client.transcribe?.bind(client)
+  const gated = <T>(
+    requestKind: ProviderKind,
+    signal: AbortSignal | undefined,
+    run: () => Promise<T>
+  ): Promise<T> =>
+    withLocalResource({
+      resource,
+      policy: localLlmPolicy(),
+      label: 'llm',
+      kind: requestKind,
+      signal,
+      run
+    })
+  return {
+    complete: (req, opts) => gated(kind, opts?.signal, () => client.complete(req, opts)),
+    stream: (req, onDelta, opts) =>
+      gated(kind, opts?.signal, () => client.stream(req, onDelta, opts)),
+    listModels: () => client.listModels(),
+    ...(transcribe
+      ? {
+          transcribe: (audioBase64: string, format: 'wav' | 'mp3', model: string) =>
+            gated('transcribe', undefined, () => transcribe(audioBase64, format, model))
+        }
+      : {})
+  }
+}
+
 /** Cache the client per profile+key; changes to URL/style/key rebuild it. */
 export function getClient(profile: AiProfile): LlmClient {
   const apiKey = getSecret(profileSecretKey(profile))
@@ -279,8 +322,12 @@ export function getClient(profile: AiProfile): LlmClient {
   const cached = clientCache.get(profile.id)
   if (cached && cached.signature === signature) return cached.client
   const client = buildClient(profile, apiKey)
-  clientCache.set(profile.id, { signature, client })
-  return client
+  // Local model servers only; the OpenRouter cloud API is never a local resource.
+  const resource =
+    profile.preset === 'openrouter' ? null : localModelResource(profile.baseUrl, profile.isLocal)
+  const served = resource ? gateLocalClient(client, resource, profile.apiStyle) : client
+  clientCache.set(profile.id, { signature, client: served })
+  return served
 }
 
 /** Why a task can't run right now — null if it runs. */

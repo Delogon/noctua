@@ -11,7 +11,13 @@ import {
   type EnvelopeData
 } from '../mail/ingest'
 import { isReauthError } from '../auth/reauth'
-import { rebuildContactStats } from '../db/repos/contacts'
+import {
+  ensureContactStatsSynced,
+  extractSentAddresses,
+  markContactStatsCleanIfEmpty,
+  markContactStatsDirty,
+  reconcileContactStatsDelta
+} from '../db/repos/contacts'
 import { applyRules } from '../ai/rules'
 import {
   storeMessageHeaderDetails,
@@ -332,15 +338,14 @@ export class AccountSyncer {
     this.events.onState('syncing', null)
     const folders = await this.syncFolderList()
     this.folders = folders
+    markContactStatsCleanIfEmpty(this.db, this.account.id)
     for (const folder of folders) {
       if (folder.sync_mode !== 'full') continue
       await this.enqueue(() => this.syncFolder(folder))
-      if (folder.special_use === '\\Sent') {
-        metrics.time('db.contacts.rebuildStats', () =>
-          rebuildContactStats(this.db, this.account.id)
-        )
-      }
     }
+    await metrics.timeAsync('db.contacts.ensureSynced', () =>
+      ensureContactStatsSynced(this.db, this.account.id)
+    )
     const inbox = folders.find((f) => f.special_use === '\\Inbox')
     // Start IDLE first; the progressive body backfill must not block new mails
     // for minutes.
@@ -404,13 +409,7 @@ export class AccountSyncer {
   resyncSpecialUse(specialUse: string): Promise<void> {
     const folder = this.folders.find((f) => f.special_use === specialUse)
     if (!folder || !this.cmd) return Promise.resolve()
-    return this.enqueueFolderSync(folder).then(() => {
-      if (specialUse === '\\Sent') {
-        metrics.time('db.contacts.rebuildStats', () =>
-          rebuildContactStats(this.db, this.account.id)
-        )
-      }
-    })
+    return this.enqueueFolderSync(folder)
   }
 
   /**
@@ -482,6 +481,14 @@ export class AccountSyncer {
   private async syncFolderList(): Promise<FolderRow[]> {
     const list = await this.cmd!.list()
     const rows: FolderRow[] = []
+    const prevSpecialUses = new Map(
+      (
+        this.db
+          .prepare('SELECT path, special_use FROM folders WHERE account_id = ?')
+          .all(this.account.id) as Array<{ path: string; special_use: string | null }>
+      ).map((row) => [row.path, row.special_use])
+    )
+    let contactRelevantRoleChanged = false
     const upsert = this.db.prepare(
       `INSERT INTO folders (account_id, path, special_use, sync_mode, delimiter)
        VALUES (?, ?, ?, ?, ?)
@@ -501,6 +508,18 @@ export class AccountSyncer {
     const specialUses = inferSpecialUses(list)
     list.forEach((box, i) => {
       const specialUse = specialUses[i]
+      if (prevSpecialUses.has(box.path)) {
+        const prev = prevSpecialUses.get(box.path) ?? null
+        if (
+          prev !== specialUse &&
+          (prev === '\\Inbox' ||
+            prev === '\\Sent' ||
+            specialUse === '\\Inbox' ||
+            specialUse === '\\Sent')
+        ) {
+          contactRelevantRoleChanged = true
+        }
+      }
       let syncMode = 'off'
       // Sync Junk fully: the SPAM folder filter needs the envelopes.
       // Triage/embeddings/badge stay limited to \Inbox — spam costs nothing.
@@ -526,11 +545,13 @@ export class AccountSyncer {
         ) as FolderRow
       )
     })
+    if (contactRelevantRoleChanged) markContactStatsDirty(this.db, this.account.id)
     return rows
   }
 
   private async syncFolder(folder: FolderRow): Promise<void> {
     const endSpan = metrics.span('sync.folder')
+    let uidValidityReset = false
     const lock = await this.cmd!.getMailboxLock(folder.path)
     try {
       const mailbox = this.cmd!.mailbox
@@ -541,6 +562,7 @@ export class AccountSyncer {
         console.warn(`[sync:${this.account.email}] UIDVALIDITY changed for ${folder.path} — reset`)
         // Atomic (REL-3): delete + new UIDVALIDITY + cursor reset in one transaction
         resetFolderForUidValidity(this.db, folder.id, uidValidity)
+        uidValidityReset = true
         folder.uidvalidity = uidValidity
         folder.uidnext = null
         folder.envelope_backfill_since = null
@@ -573,6 +595,11 @@ export class AccountSyncer {
       lock.release()
       endSpan()
     }
+    if (uidValidityReset) {
+      await metrics.timeAsync('db.contacts.ensureSynced', () =>
+        ensureContactStatsSynced(this.db, this.account.id)
+      )
+    }
   }
 
   private fetchOptions(): {
@@ -599,25 +626,134 @@ export class AccountSyncer {
 
   private ingestBatch(folder: FolderRow, messages: FetchMessageObject[]): string[] {
     const threadKeys = new Set<string>()
+    const selectExisting = this.db.prepare(
+      'SELECT from_addr, from_name, to_json, date, internal_date FROM messages WHERE folder_id = ? AND uid = ?'
+    )
+    const inboxAddrs = new Set<string>()
+    const sentAddrs = new Set<string>()
+    const displayNameAddrs = new Set<string>()
+    let inboxMayDecrease = false
+    let sentChanged = false
+
     // Per-message savepoint: one poison message is skipped instead of rolling
     // back the batch — otherwise UIDNEXT never advances and the folder stalls.
-    const ingestOne = this.db.transaction((msg: FetchMessageObject) =>
-      upsertEnvelope(this.db, this.account.id, folder.id, toEnvelopeData(msg))
-    )
+    const ingestOne = this.db.transaction((msg: FetchMessageObject) => {
+      const prev = selectExisting.get(folder.id, msg.uid) as
+        | {
+            from_addr: string | null
+            from_name: string | null
+            to_json: string | null
+            date: number | null
+            internal_date: number | null
+          }
+        | undefined
+      const env = toEnvelopeData(msg)
+      const result = upsertEnvelope(this.db, this.account.id, folder.id, env)
+      if (!result) return null
+      return { result, prev, env }
+    })
     const tx = this.db.transaction(() => {
       for (const msg of messages) {
         try {
-          const result = ingestOne(msg)
-          if (result) threadKeys.add(result.threadKey)
+          const outcome = ingestOne(msg)
+          if (!outcome) continue
+          const { result, prev, env } = outcome
+          threadKeys.add(result.threadKey)
+
+          const nextToJson = JSON.stringify(env.to)
+          const sameContactFields =
+            prev !== undefined &&
+            prev.from_addr === env.fromAddr &&
+            prev.from_name === env.fromName &&
+            prev.to_json === nextToJson &&
+            prev.date === env.date &&
+            prev.internal_date === env.internalDate
+          if (sameContactFields) continue
+
+          if (prev?.from_addr !== null && prev?.from_addr !== undefined) {
+            displayNameAddrs.add(prev.from_addr)
+          }
+          if (env.fromAddr !== null) {
+            displayNameAddrs.add(env.fromAddr)
+          }
+
+          if (folder.special_use === '\\Inbox') {
+            if (prev?.from_addr !== null && prev?.from_addr !== undefined) {
+              inboxAddrs.add(prev.from_addr)
+            }
+            if (env.fromAddr !== null) {
+              inboxAddrs.add(env.fromAddr)
+            }
+            if (
+              prev !== undefined &&
+              (prev.from_addr !== env.fromAddr || (env.date ?? 0) < (prev.date ?? 0))
+            ) {
+              inboxMayDecrease = true
+            }
+          } else if (folder.special_use === '\\Sent') {
+            sentChanged = true
+            if (prev?.to_json) {
+              for (const addr of extractSentAddresses(prev.to_json)) sentAddrs.add(addr)
+            }
+            for (const recipient of env.to) sentAddrs.add(recipient.address)
+          }
         } catch (error) {
           console.warn(`[sync:${this.account.email}] envelope uid ${msg.uid} skipped:`, error)
           metrics.count('sync.envelopesSkipped', 1)
         }
       }
+
+      if (inboxAddrs.size > 0 || sentAddrs.size > 0 || displayNameAddrs.size > 0 || sentChanged) {
+        metrics.time('db.contacts.reconcileDelta', () =>
+          reconcileContactStatsDelta(this.db, this.account.id, {
+            inboxAddrs,
+            sentAddrs,
+            displayNameAddrs,
+            inboxMayDecrease,
+            drainOptimisticSent: sentChanged
+          })
+        )
+      }
     })
     metrics.time('sync.ingestBatch', tx, { messages: messages.length })
     metrics.count('sync.envelopesIngested', messages.length)
     return [...threadKeys]
+  }
+
+  private deleteVanishedMessages(folder: FolderRow, uids: number[]): void {
+    if (uids.length === 0) return
+    const placeholders = uids.map(() => '?').join(',')
+    this.db.transaction(() => {
+      const rows = this.db
+        .prepare(
+          `SELECT from_addr, to_json FROM messages WHERE folder_id = ? AND uid IN (${placeholders})`
+        )
+        .all(folder.id, ...uids) as Array<{ from_addr: string | null; to_json: string | null }>
+      deleteByUids(this.db, folder.id, uids)
+
+      const inboxAddrs = new Set<string>()
+      const sentAddrs = new Set<string>()
+      const displayNameAddrs = new Set<string>()
+      for (const row of rows) {
+        if (row.from_addr !== null) {
+          displayNameAddrs.add(row.from_addr)
+          if (folder.special_use === '\\Inbox') inboxAddrs.add(row.from_addr)
+        }
+        if (folder.special_use === '\\Sent') {
+          for (const addr of extractSentAddresses(row.to_json)) sentAddrs.add(addr)
+        }
+      }
+      if (inboxAddrs.size > 0 || sentAddrs.size > 0 || displayNameAddrs.size > 0) {
+        metrics.time('db.contacts.reconcileDelta', () =>
+          reconcileContactStatsDelta(this.db, this.account.id, {
+            inboxAddrs,
+            sentAddrs,
+            displayNameAddrs,
+            inboxMayDecrease: inboxAddrs.size > 0
+          })
+        )
+      }
+    })()
   }
 
   private async backfillFolder(folder: FolderRow): Promise<void> {
@@ -700,7 +836,7 @@ export class AccountSyncer {
     // Only real changes count: an unchanged window must not refresh ~500 threads
     const changedThreads = applyFlagUpdates(this.db, folder.id, updates)
     const vanished = known.filter((k) => !serverUids.has(k.uid)).map((k) => k.uid)
-    if (vanished.length > 0) deleteByUids(this.db, folder.id, vanished)
+    if (vanished.length > 0) this.deleteVanishedMessages(folder, vanished)
     endFlags({
       uids: serverUids.size,
       changedThreads: changedThreads.length,

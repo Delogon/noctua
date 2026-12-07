@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { InboxFilterId } from '@renderer/features/paper/inbox-filters'
 import { PANE_LIMITS, clampPaneWidth, type PaneId } from '@renderer/features/paper/pane-layout'
+import { foregroundPerf } from '@renderer/lib/foreground-perf'
 import { invoke } from '@renderer/lib/ipc'
 import { toast } from './toast'
 
@@ -159,9 +160,27 @@ function commitArchive(): void {
 
 export const usePaper = create<PaperState>((set) => ({
   view: 'inbox',
-  setView: (view) => set({ view }),
+  setView: (view) =>
+    set((s) => {
+      if (s.view !== view) {
+        if (view !== 'inbox') foregroundPerf.cancelThreadOpen()
+        if (view !== 'inbox' && view !== 'compose') {
+          foregroundPerf.cancelFolderNav()
+          foregroundPerf.abortStartupInbox('cancelled')
+        }
+      }
+      return { view }
+    }),
   selThreadKey: null,
-  setSelThreadKey: (selThreadKey) => set({ selThreadKey }),
+  setSelThreadKey: (selThreadKey) =>
+    set((s) => {
+      if (selThreadKey === null) {
+        foregroundPerf.cancelThreadOpen()
+      } else if (!s.onboarding && !(s.selThreadKey === selThreadKey && s.view === 'inbox')) {
+        foregroundPerf.beginThreadOpen(selThreadKey)
+      }
+      return { selThreadKey }
+    }),
   selWaitingId: null,
   setSelWaitingId: (selWaitingId) => set({ selWaitingId }),
   selTaskId: null,
@@ -173,12 +192,42 @@ export const usePaper = create<PaperState>((set) => ({
   setSel: 'accounts',
   setSetSel: (setSel) => set({ setSel }),
   mbox: 'inbox',
-  setMbox: (mbox) => set({ mbox, folderId: null, selThreadKey: null }),
+  setMbox: (mbox) =>
+    set((s) => {
+      const changed = s.mbox !== mbox || s.folderId !== null
+      if (changed && !s.onboarding && s.showList && (s.view === 'inbox' || s.view === 'compose')) {
+        foregroundPerf.beginFolderNav({ accountId: s.filter, mbox, folderId: null })
+      } else if (changed) {
+        foregroundPerf.cancelThreadOpen()
+        foregroundPerf.abortStartupInbox('cancelled')
+      }
+      return { mbox, folderId: null, selThreadKey: null }
+    }),
   filter: null,
-  setFilter: (filter) => set({ filter, folderId: null, selThreadKey: null }),
+  setFilter: (filter) =>
+    set((s) => {
+      const changed = s.filter !== filter || s.folderId !== null
+      if (changed && !s.onboarding && s.showList && (s.view === 'inbox' || s.view === 'compose')) {
+        foregroundPerf.beginFolderNav({ accountId: filter, mbox: s.mbox, folderId: null })
+      } else if (changed) {
+        foregroundPerf.cancelThreadOpen()
+        foregroundPerf.abortStartupInbox('cancelled')
+      }
+      return { filter, folderId: null, selThreadKey: null }
+    }),
   folderId: null,
   openFolder: ({ accountId, mbox, folderId }) =>
-    set({ filter: accountId, mbox, folderId, selThreadKey: null, view: 'inbox' }),
+    set((s) => {
+      const listWasVisible = s.view === 'inbox' || s.view === 'compose'
+      const sameTarget = s.filter === accountId && s.mbox === mbox && s.folderId === folderId
+      if (!s.onboarding && s.showList && (!sameTarget || !listWasVisible)) {
+        foregroundPerf.beginFolderNav({ accountId, mbox, folderId })
+      } else if (!sameTarget) {
+        foregroundPerf.cancelThreadOpen()
+        foregroundPerf.abortStartupInbox('cancelled')
+      }
+      return { filter: accountId, mbox, folderId, selThreadKey: null, view: 'inbox' }
+    }),
   layout: 'letterpress',
   setLayout: (layout) => {
     void invoke('settings:set', { key: 'ui.layout', value: layout })
@@ -235,10 +284,21 @@ export const usePaper = create<PaperState>((set) => ({
     void invoke('settings:set', { key: 'mail.showFolders', value: showFolders ? '1' : '0' }).then(
       () => invoke('sync:trigger', undefined).catch(() => {})
     )
-    set((s) => ({
-      showFolders,
-      ...(showFolders || s.folderId === null ? {} : { folderId: null, selThreadKey: null })
-    }))
+    set((s) => {
+      const leavingCustomFolder = !showFolders && s.folderId !== null
+      if (leavingCustomFolder) {
+        if (!s.onboarding && s.showList && (s.view === 'inbox' || s.view === 'compose')) {
+          foregroundPerf.beginFolderNav({ accountId: s.filter, mbox: s.mbox, folderId: null })
+        } else {
+          foregroundPerf.cancelThreadOpen()
+          foregroundPerf.abortStartupInbox('cancelled')
+        }
+      }
+      return {
+        showFolders,
+        ...(leavingCustomFolder ? { folderId: null, selThreadKey: null } : {})
+      }
+    })
   },
   inboxFilters: new Set<InboxFilterId>(),
   toggleInboxFilter: (id) =>
@@ -258,6 +318,10 @@ export const usePaper = create<PaperState>((set) => ({
   toggleList: () =>
     set((s) => {
       const next = !s.showList
+      if (!next) {
+        foregroundPerf.cancelFolderNav()
+        foregroundPerf.abortStartupInbox('cancelled')
+      }
       void invoke('settings:set', { key: 'ui.showList', value: next ? '1' : '0' })
       return { showList: next }
     }),
@@ -272,7 +336,15 @@ export const usePaper = create<PaperState>((set) => ({
   helpOpen: false,
   setHelpOpen: (helpOpen) => set({ helpOpen }),
   onboarding: false,
-  setOnboarding: (onboarding) => set({ onboarding }),
+  setOnboarding: (onboarding) =>
+    set(() => {
+      if (onboarding) {
+        foregroundPerf.abortStartupInbox('onboarding')
+        foregroundPerf.cancelFolderNav()
+        foregroundPerf.cancelThreadOpen()
+      }
+      return { onboarding }
+    }),
   toastNow: (msg, durationMs) => {
     toast.info(msg, durationMs !== undefined ? { durationMs } : {})
   },
@@ -308,37 +380,73 @@ export const usePaper = create<PaperState>((set) => ({
     })
 }))
 
-/** Load the sidebar states remembered at startup. */
-export function initPanelPrefs(): void {
-  void invoke('settings:get', { key: 'ui.showList' }).then((r) => {
-    if (r.value === '0') usePaper.setState({ showList: false })
-  })
-  void invoke('settings:get', { key: 'ui.showRail' }).then((r) => {
-    if (r.value === '0') usePaper.setState({ showRail: false })
-  })
-  void invoke('settings:get', { key: 'ui.layout' }).then((r) => {
-    if (r.value === 'classic') usePaper.setState({ layout: 'classic' })
-  })
-  void invoke('settings:get', { key: 'mail.showFolders' }).then((r) => {
-    if (r.value === '1') usePaper.setState({ showFolders: true })
-  })
-  void invoke('settings:get', { key: 'ui.theme' }).then((r) => {
-    if (r.value === 'dark') usePaper.setState({ theme: 'dark' })
-  })
-  void invoke('settings:get', { key: 'ui.showFolderPane' }).then((r) => {
-    if (r.value === '0') usePaper.setState({ showFolderPane: false })
-  })
-  void invoke('settings:get', { key: 'ui.paneWidths' }).then((r) => {
-    if (!r.value) return
+/**
+ * Setting keys the startup frame needs before the first paint. Read in ONE IPC
+ * (`settings:getMany`, same allowlist per key) instead of seven separate
+ * `settings:get` round trips that each re-render the frame on their own.
+ */
+export const STARTUP_FRAME_SETTING_KEYS = [
+  'ui.showList',
+  'ui.showRail',
+  'ui.layout',
+  'mail.showFolders',
+  'ui.theme',
+  'ui.showFolderPane',
+  'ui.paneWidths',
+  'ui.language'
+] as const
+
+export type StartupFrameSettings = Partial<Record<string, string | null>>
+
+/**
+ * Applies the remembered frame preferences from one batch read in a single
+ * Zustand update (one render). Defaults stay untouched for missing values, so
+ * layout/locale/pane defaults are identical to the previous per-key reads.
+ */
+export function applyStartupFrameSettings(values: StartupFrameSettings): void {
+  const patch: Record<string, unknown> = {}
+  if (values['ui.showList'] === '0') {
+    foregroundPerf.cancelFolderNav()
+    foregroundPerf.abortStartupInbox('cancelled')
+    patch.showList = false
+  }
+  if (values['ui.showRail'] === '0') patch.showRail = false
+  if (values['ui.layout'] === 'classic') patch.layout = 'classic'
+  if (values['mail.showFolders'] === '1') patch.showFolders = true
+  if (values['ui.theme'] === 'dark') patch.theme = 'dark'
+  if (values['ui.showFolderPane'] === '0') patch.showFolderPane = false
+  const rawWidths = values['ui.paneWidths']
+  if (rawWidths) {
     try {
-      const saved = JSON.parse(r.value) as Partial<Record<PaneId, unknown>>
+      const saved = JSON.parse(rawWidths) as Partial<Record<PaneId, unknown>>
       const widths = { ...usePaper.getState().paneWidths }
       for (const id of ['folders', 'list', 'rail'] as const) {
         if (typeof saved[id] === 'number') widths[id] = clampPaneWidth(id, saved[id])
       }
-      usePaper.setState({ paneWidths: widths })
+      patch.paneWidths = widths
     } catch {
       // broken value: keep default widths
     }
-  })
+  }
+  if (Object.keys(patch).length > 0) usePaper.setState(patch)
+}
+
+/**
+ * Reads the startup frame settings in one IPC and applies them atomically.
+ * Used by the app bootstrap (which batches its own additional keys in the same
+ * call) and by tests.
+ */
+export async function loadStartupFrameSettings(
+  extraKeys: readonly string[] = []
+): Promise<StartupFrameSettings> {
+  try {
+    const { values } = await invoke('settings:getMany', {
+      keys: [...STARTUP_FRAME_SETTING_KEYS, ...extraKeys]
+    })
+    applyStartupFrameSettings(values)
+    return values
+  } catch (error) {
+    console.warn('[startup] frame settings could not be read:', error)
+    return {}
+  }
 }

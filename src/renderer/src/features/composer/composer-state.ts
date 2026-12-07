@@ -1,4 +1,11 @@
-export type ComposerActivity = 'idle' | 'listening' | 'transcribing' | 'generating' | 'sending'
+export type ComposerActivity =
+  | 'idle'
+  | 'listening'
+  | 'transcribing'
+  /** A local thinking model is reasoning before the first token (ai.localThinking). */
+  | 'thinking'
+  | 'generating'
+  | 'sending'
 
 export type ComposerShortcut = 'send' | 'dictate' | 'generate' | 'format' | 'replyScope' | 'cancel'
 

@@ -7,6 +7,7 @@ import { cleanupSearchOrphans, refreshMessageSearchIndex } from '../mail/ingest'
 import { isLocalOnly } from '../privacy'
 import { metrics } from '../diagnostics/metrics'
 import { EMBEDDING_MODEL, ExtractorCache, runExtractor, type EmbedPrefix } from './embed-model'
+import { EMBED_POLICY, withLocalResource, type AiLane } from './local-resource-gate'
 
 export { EMBEDDING_MODEL }
 const BATCH = 8
@@ -14,8 +15,14 @@ const SCAN_LIMIT = 48
 const POLL_INTERVAL_MS = 60_000
 /** Pause between batches on battery: the index is not worth draining it. */
 const BATTERY_PAUSE_MS = 2_000
-/** Startup maintenance (orphans, legacy states) after the window is up. */
-const MAINTENANCE_DELAY_MS = 5_000
+/**
+ * Startup grace: no indexing and no maintenance scans until this long after
+ * start(). The staged startup calls start() once the inbox is usable — exactly
+ * when the user opens the first thread — so arriving mail, the poll or any
+ * other caller of kick() only gets remembered until the grace has passed.
+ * The grace is enforced here, not by the callers.
+ */
+export const STARTUP_GRACE_MS = 30_000
 /** The orphan reconciliation scans FTS and vector tables completely. */
 const ORPHAN_CLEANUP_INTERVAL_MS = 6 * 60 * 60_000
 
@@ -87,25 +94,86 @@ export function setEmbedBackend(next: EmbedBackend | null): void {
   backend = next ? Promise.resolve(next) : null
 }
 
-async function embed(
+/** Pause between batches on AC. 0 = none (NOCTUA_EMBED_AC_PAUSE_MS sets one). */
+function acPauseMs(): number {
+  const raw = Number(process.env.NOCTUA_EMBED_AC_PAUSE_MS ?? 0)
+  return Number.isFinite(raw) && raw > 0 ? raw : 0
+}
+
+/**
+ * Unload the embedding worker after this long without any embedding request
+ * (indexing or search): frees the model's memory (~280 MB) at the price of a
+ * cold model load on the next search. Off by default (0): the trade-off needs
+ * a measured cold-load time on the real model. NOCTUA_EMBED_IDLE_UNLOAD_MS sets it.
+ */
+function idleUnloadMs(): number {
+  const raw = Number(process.env.NOCTUA_EMBED_IDLE_UNLOAD_MS ?? 0)
+  return Number.isFinite(raw) && raw > 0 ? raw : 0
+}
+
+let embedInFlight = 0
+// Global performance (not node:perf_hooks): the same clock the test suite can fake.
+let lastEmbedAt = performance.now()
+let idleTimer: NodeJS.Timeout | null = null
+
+function touchEmbed(): void {
+  lastEmbedAt = performance.now()
+  if (idleTimer === null && idleUnloadMs() > 0) {
+    idleTimer = setInterval(unloadIdleBackend, 30_000)
+    idleTimer.unref?.()
+  }
+}
+
+function unloadIdleBackend(): void {
+  if (!backend || embedInFlight > 0) return
+  if (performance.now() - lastEmbedAt < idleUnloadMs()) return
+  const current = backend
+  // The next embed() selects the backend again and re-spawns the worker lazily.
+  backend = null
+  metrics.count('ai.embed.unloadedIdle')
+  void current.then((b) => b.stop?.())
+}
+
+/**
+ * One embedding request through the local resource gate. Exported for the
+ * scheduling tests; callers use embedQuery() or the indexer.
+ */
+export async function embed(
   texts: string[],
   prefix: EmbedPrefix,
-  allowDownload = !isLocalOnly()
+  allowDownload = !isLocalOnly(),
+  /** Query embeddings are what the user waits for (search, chat); passages are background indexing. */
+  lane: AiLane = prefix === 'query' ? 'foreground' : 'background'
 ): Promise<Float32Array[]> {
-  if (!allowDownload && !isEmbeddingModelCached()) throw new EmbeddingModelUnavailableError()
-  const current = await selectBackend()
+  embedInFlight += 1
+  touchEmbed()
   try {
-    return await current.embed(texts, prefix, allowDownload)
-  } catch (error) {
-    // The worker died (or never started): keep search working in-process
-    if (error instanceof Error && error.name === 'EmbedWorkerUnavailableError') {
-      console.warn('[embeddings] worker failed, embedding in-process:', error.message)
-      current.stop?.()
-      const fallback = new InProcessEmbedder()
-      backend = Promise.resolve(fallback)
-      return fallback.embed(texts, prefix, allowDownload)
-    }
-    throw error
+    if (!allowDownload && !isEmbeddingModelCached()) throw new EmbeddingModelUnavailableError()
+    const current = await selectBackend()
+    return await withLocalResource({
+      resource: 'embed',
+      policy: EMBED_POLICY,
+      label: 'embed',
+      kind: 'embed',
+      lane,
+      run: async () => {
+        try {
+          return await current.embed(texts, prefix, allowDownload)
+        } catch (error) {
+          // The worker died (or never started): keep search working in-process
+          if (error instanceof Error && error.name === 'EmbedWorkerUnavailableError') {
+            console.warn('[embeddings] worker failed, embedding in-process:', error.message)
+            current.stop?.()
+            const fallback = new InProcessEmbedder()
+            backend = Promise.resolve(fallback)
+            return fallback.embed(texts, prefix, allowDownload)
+          }
+          throw error
+        }
+      }
+    })
+  } finally {
+    embedInFlight -= 1
   }
 }
 
@@ -193,23 +261,36 @@ export class EmbeddingIndexer {
   private db: Database.Database | null = null
   private timer: NodeJS.Timeout | null = null
   private startupTimer: NodeJS.Timeout | null = null
-  private maintenanceTimer: NodeJS.Timeout | null = null
   private running = false
   private reconciled = false
   private modelState: EmbeddingModelState = 'not_loaded'
   private modelError: string | null = null
   private lastOrphanCleanup = 0
+  /** Set by start(): the startup grace counts from here (null = never started). */
+  private startedAt: number | null = null
+  private kickPending = false
 
   init(db: Database.Database): void {
     this.db = db
   }
 
+  /** True while the startup grace after start() is running. */
+  private inStartupGrace(): boolean {
+    return this.startedAt !== null && Date.now() - this.startedAt < STARTUP_GRACE_MS
+  }
+
   /**
-   * Orphan cleanup and the legacy state backfill: full scans, so they run
-   * shortly after startup (start) instead of before the window is usable.
+   * Orphan cleanup and the legacy state backfill: full synchronous scans of
+   * the main process, so they never run during the startup grace. Scheduled
+   * once at the end of the grace (before the first indexing pass).
    */
   maintain(): void {
     if (!this.db) return
+    if (this.inStartupGrace()) {
+      // The end of the grace runs it anyway; a direct early call is just dropped.
+      metrics.count('ai.embed.maintenanceDeferred')
+      return
+    }
     const cleaned = metrics.time('ai.embed.cleanupOrphans', () => cleanupSearchOrphans(this.db!))
     this.lastOrphanCleanup = Date.now()
     if (cleaned.fts + cleaned.vectors + cleaned.states > 0) {
@@ -236,26 +317,38 @@ export class EmbeddingIndexer {
         console.warn('[embeddings] reindex:', error)
       }
     }
-    this.maintenanceTimer = setTimeout(() => {
-      this.maintenanceTimer = null
+    this.startedAt = Date.now()
+    this.kickPending = false
+    // End of the grace: maintenance first, then the first indexing pass
+    this.startupTimer = setTimeout(() => {
+      this.startupTimer = null
       this.maintain()
-    }, MAINTENANCE_DELAY_MS)
-    this.startupTimer = setTimeout(() => this.kick(), 30_000)
+      this.kickPending = false
+      this.kick()
+    }, STARTUP_GRACE_MS)
     this.timer = setInterval(() => this.kick(), POLL_INTERVAL_MS)
   }
 
   stop(): void {
     if (this.timer) clearInterval(this.timer)
     if (this.startupTimer) clearTimeout(this.startupTimer)
-    if (this.maintenanceTimer) clearTimeout(this.maintenanceTimer)
+    if (idleTimer) clearInterval(idleTimer)
     this.timer = null
     this.startupTimer = null
-    this.maintenanceTimer = null
+    idleTimer = null
+    // A stopped indexer has no grace: nothing would ever release a deferred kick.
+    this.startedAt = null
+    this.kickPending = false
     void backend?.then((current) => current.stop?.())
   }
 
   isReady(): boolean {
     return this.modelState === 'ready'
+  }
+
+  /** Read-only: an indexing batch is running right now (no database work). */
+  isBusy(): boolean {
+    return this.running
   }
 
   /** True local state; counts only current vectors of the active model. */
@@ -308,17 +401,32 @@ export class EmbeddingIndexer {
     }
   }
 
+  /**
+   * Index pending messages. During the startup grace after start() the call
+   * is only remembered: indexing begins when the grace ends, whatever called
+   * kick() — arriving mail, the poll, an explicit caller. An indexer that was
+   * never started (tests, tools) indexes at once.
+   */
   kick(): void {
     if (!this.db || this.running) return
+    if (this.inStartupGrace()) {
+      if (!this.kickPending) metrics.count('ai.embed.kickDeferred')
+      this.kickPending = true
+      return
+    }
     this.running = true
+    metrics.gauge('ai.embed.running', 1)
     void this.drain()
       .catch((error) => {
         this.modelState = 'error'
         this.modelError = error instanceof Error ? error.message : String(error)
+        if (error instanceof EmbeddingModelUnavailableError) metrics.count('ai.embed.unavailable')
+        else metrics.count('ai.embed.errors')
         console.warn('[embeddings]', this.modelError)
       })
       .finally(() => {
         this.running = false
+        metrics.gauge('ai.embed.running', 0)
       })
   }
 
@@ -331,7 +439,8 @@ export class EmbeddingIndexer {
     this.modelState = 'loading'
     this.modelError = null
     try {
-      await embed([], 'passage', true)
+      // User-initiated: never wait behind the background index
+      await embed([], 'passage', true, 'foreground')
       this.modelState = 'ready'
     } catch (error) {
       this.modelState = 'error'
@@ -359,6 +468,7 @@ export class EmbeddingIndexer {
       )
       .all() as Array<{ id: number }>
     if (missing.length === 0) return
+    metrics.count('ai.embed.statesBackfilled', missing.length)
     this.db.transaction(() => {
       missing.forEach(({ id }) => refreshMessageSearchIndex(this.db!, id))
     })()
@@ -392,20 +502,29 @@ export class EmbeddingIndexer {
              AND NOT EXISTS (SELECT 1 FROM message_vecs v WHERE v.rowid = message_id)`
         )
         .run().changes
-      if (cleared > 0) console.log(`[embeddings] ${cleared} verwaiste Staende zurueckgesetzt`)
+      if (cleared > 0) {
+        metrics.count('ai.embed.reconciledCleared', cleared)
+        console.log(`[embeddings] ${cleared} verwaiste Staende zurueckgesetzt`)
+      }
     } catch (error) {
       console.warn('[embeddings] reconcile:', error)
     }
   }
 
   private pendingRows(): IndexRow[] {
-    return this.db!.prepare(PENDING_ROWS_SQL).all(SCAN_LIMIT) as IndexRow[]
+    const rows = metrics.time(
+      'ai.embed.pendingQuery',
+      () => this.db!.prepare(PENDING_ROWS_SQL).all(SCAN_LIMIT) as IndexRow[]
+    )
+    metrics.gauge('ai.embed.lastScanRows', rows.length)
+    return rows
   }
 
   private async drain(): Promise<void> {
     // Local only: without a cached model no automatic download — search
     // then runs via FTS only until the user explicitly loads the model.
     if (isLocalOnly() && !isEmbeddingModelCached()) {
+      metrics.count('ai.embed.skippedUnavailable')
       if (this.modelState !== 'loading') this.modelState = 'not_loaded'
       return
     }
@@ -446,20 +565,30 @@ export class EmbeddingIndexer {
         })
         metrics.count('ai.embed.messages', batch.length)
         this.modelState = 'ready'
+        let written = 0
+        let skippedStale = 0
         const tx = this.db!.transaction(() => {
           batch.forEach((row, index) => {
             const current = currentHash.get(row.id) as { content_hash: string } | undefined
             // Body might have changed during model inference.
-            if (!current || current.content_hash !== row.content_hash) return
+            if (!current || current.content_hash !== row.content_hash) {
+              skippedStale += 1
+              return
+            }
             remove.run(BigInt(row.id))
             insert.run(BigInt(row.id), toBlob(vectors[index]))
             const now = Date.now()
             markIndexed.run(row.content_hash, EMBEDDING_MODEL, now, now, row.id, row.content_hash)
+            written += 1
           })
         })
-        tx()
+        metrics.time('ai.embed.writeTx', () => tx(), { messages: batch.length })
+        if (written > 0) metrics.count('ai.embed.indexed', written)
+        if (skippedStale > 0) metrics.count('ai.embed.skippedStale', skippedStale)
         // Yield between batches; on battery also give the CPU a rest
-        await new Promise((resolve) => setTimeout(resolve, onBattery() ? BATTERY_PAUSE_MS : 0))
+        await new Promise((resolve) =>
+          setTimeout(resolve, onBattery() ? BATTERY_PAUSE_MS : acPauseMs())
+        )
       }
       console.log(`[embeddings] ${rows.length} Nachrichten indexiert`)
       rows = this.pendingRows()

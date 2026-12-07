@@ -2,8 +2,17 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { metrics, type MetricsSnapshot, type TimingSummary } from './metrics'
+import type {
+  RENDERER_CLOCK_SCOPE,
+  RendererCounterName,
+  RendererTimingSample,
+  BudgetReport,
+  BudgetLaunchClass,
+  BudgetSampleMessage
+} from '@shared/diagnostics-metrics'
 import { instrumentDb } from './db-profiler'
 import { ProcessSampler, type AppProcessMetric, type ProcessSample } from './sampler'
+import { budgets } from './budgets'
 import { collectDatasetStats } from './dataset'
 import { runBenchmark, type BenchmarkResult } from './benchmark'
 import { createZip, type ZipEntry } from './zip'
@@ -18,7 +27,11 @@ const PERSIST_INTERVAL_MS = 5 * 60_000
 const KEEP_SESSIONS = 5
 
 export interface RendererDiagnostics {
+  clockScope?: typeof RENDERER_CLOCK_SCOPE
   ipc: TimingSummary[]
+  timings?: TimingSummary[]
+  counters?: Partial<Record<RendererCounterName, number>>
+  samples?: RendererTimingSample[]
   longTasks: {
     count: number
     totalMs: number
@@ -55,6 +68,8 @@ export interface DiagnosticsStatus {
   topQueries: TimingSummary[]
   slow: Array<{ name: string; ms: number; at: number }>
   benchmark: BenchmarkResult | null
+  /** Always-on performance budgets (works with the detailed diagnostics off). */
+  budgets: BudgetReport
 }
 
 const README = `Noctua – Diagnose-Export / diagnostics export
@@ -66,14 +81,27 @@ This archive was created on your device and has not been sent anywhere.
 
 Enthalten / contents
 - manifest.json     App- und Systemversion, CPU-Modell/-Anzahl, Arbeitsspeicher
-- metrics.json      Laufzeiten je Operation (Namen aus dem Code), SQL-Statistik je
-                    normalisierter Abfrage (ohne Werte), Zähler, Slow-Log
+- metrics.json      Laufzeiten je Operation (Namen aus dem Code), Main-Startphasen
+                    (main-monotonic-ms), SQL-Statistik je normalisierter Abfrage
+                    (ohne Werte), Zähler, Slow-Log
 - samples.json      Zeitreihe: CPU, Speicher, Event-Loop-Verzögerung, SQL/IPC-Last
 - dataset.json      Größe des Postfachs: nur Anzahlen (Nachrichten, Threads, Ordner
                     je Rolle, Anhänge, Index-Stand), Konten als „1, 2, …" + Anbieter
 - benchmark.json    Laufzeiten typischer Abfragen + Abfragepläne (Tabellen/Indizes)
-- renderer.json     Oberfläche: IPC-Antwortzeiten, lange Tasks (Ruckler)
+- budgets.json      Leistungsbudgets: letzte Starts (kalt/warm), p95/p99 je Budget,
+                    Rangliste der langsamsten Phasen/Operationen, Leerlauf vs.
+                    KI-/Sync-Last. Immer an, ohne Messschalter, nur lokal.
+- renderer.json     Oberfläche (renderer-monotonic-ms): IPC-Antwortzeiten,
+                    Renderer-Startphasen, Ordnerwechsel-/Thread-Öffnen-Latenzen bis Paint,
+                    Zähler, begrenzte Einzelsamples, lange Tasks (Ruckler)
 - sessions/         gleiche Messwerte aus früheren App-Sitzungen
+
+Messgrenzen / measurement boundaries
+- Main- und Renderer-Startwerte stammen aus getrennten Prozessuhren (performance.now())
+  und dürfen nicht gegeneinander subtrahiert werden.
+- startup.main.readyToShow / windowShown markieren nur das erste Fenster, nicht den
+  ersten geladenen Posteingang (startup.renderer.firstInboxPaint).
+- SQL-Abfragezeiten (metrics.json / benchmark.json) sind nicht gleich UI-Latenz.
 
 Nicht enthalten / not included
 Keine Betreffs, Absender, Adressen, Inhalte, Anhänge, Suchbegriffe, Kontonamen,
@@ -87,6 +115,7 @@ export class DiagnosticsService {
   private sampler: ProcessSampler | null = null
   private persistTimer: NodeJS.Timeout | null = null
   private lastBenchmark: BenchmarkResult | null = null
+  private lastRendererSnapshot: RendererDiagnostics | null = null
 
   init(deps: DiagnosticsDeps): void {
     this.deps = deps
@@ -94,6 +123,12 @@ export class DiagnosticsService {
       .prepare('SELECT value FROM settings WHERE key = ?')
       .get(DIAGNOSTICS_SETTING) as { value: string } | undefined
     metrics.enabled = setting?.value !== '0'
+    // Budget aggregates stay always on: they are cheap, bounded, on-device, and
+    // they are the only evidence the user would otherwise never have (the
+    // detailed sampler above is opt-in).
+    budgets.init({ dir: deps.dir })
+    budgets.beginLaunch('cold')
+    budgets.startLoopSampling()
     instrumentDb(deps.db)
     this.sampler = new ProcessSampler(deps.getAppMetrics ?? null)
     if (metrics.enabled) this.start()
@@ -109,6 +144,7 @@ export class DiagnosticsService {
 
   stop(): void {
     this.sampler?.stop()
+    budgets.stopLoopSampling()
     if (this.persistTimer) clearInterval(this.persistTimer)
     this.persistTimer = null
   }
@@ -125,6 +161,9 @@ export class DiagnosticsService {
 
   /** Write the session file (every 5 min and on quit). */
   persist(): void {
+    // The bounded budget history is written unconditionally (first), so it also
+    // survives with the detailed diagnostics switched off.
+    budgets.persist()
     if (!this.deps || !metrics.enabled) return
     try {
       mkdirSync(this.deps.dir, { recursive: true, mode: 0o700 })
@@ -178,14 +217,41 @@ export class DiagnosticsService {
       topOperations: snap.timings.slice(0, 8),
       topQueries: snap.sql.slice(0, 5),
       slow: snap.slow.slice(0, 8).map(({ name, ms, at }) => ({ name, ms, at })),
-      benchmark: this.lastBenchmark
+      benchmark: this.lastBenchmark,
+      budgets: budgets.report()
     }
+  }
+
+  /**
+   * Starts a new launch record: `cold` for a fresh app process, `warm` for an
+   * additional window in the running process. Structural, never timing-based.
+   */
+  beginLaunch(classification: BudgetLaunchClass): void {
+    budgets.beginLaunch(classification)
+  }
+
+  /** Explicit AI/sync activity source for the idle-vs-active split (budget 4/5). */
+  setActivityProbe(probe: (() => boolean) | null): void {
+    budgets.setActivityProbe(probe)
+  }
+
+  /** One always-on budget sample reported by the renderer (fixed names only). */
+  recordBudgetSample(sample: BudgetSampleMessage): void {
+    budgets.observe(sample.name, sample.ms, sample.at)
   }
 
   async benchmark(): Promise<BenchmarkResult> {
     if (!this.deps) throw new Error('Diagnose nicht initialisiert')
     this.lastBenchmark = await runBenchmark(this.deps.db)
     return this.lastBenchmark
+  }
+
+  setRendererSnapshot(renderer: RendererDiagnostics | null): void {
+    this.lastRendererSnapshot = renderer
+  }
+
+  getRendererSnapshot(): RendererDiagnostics | null {
+    return this.lastRendererSnapshot
   }
 
   /** Contents of the export ZIP (without writing – testable). */
@@ -207,10 +273,12 @@ export class DiagnosticsService {
       },
       { name: 'metrics.json', data: json(metrics.snapshot()) },
       { name: 'samples.json', data: json(this.sampler?.list() ?? []) },
+      { name: 'budgets.json', data: json(budgets.report()) },
       { name: 'dataset.json', data: json(collectDatasetStats(this.deps.db, this.deps.dbPath)) }
     ]
     if (this.lastBenchmark) entries.push({ name: 'benchmark.json', data: json(this.lastBenchmark) })
-    if (renderer) entries.push({ name: 'renderer.json', data: json(renderer) })
+    const rendererData = renderer ?? this.lastRendererSnapshot
+    if (rendererData) entries.push({ name: 'renderer.json', data: json(rendererData) })
     const current = `session-${metrics.startedAt}.json`
     for (const f of this.sessionFiles()) {
       if (f === current) continue
@@ -247,6 +315,8 @@ export class DiagnosticsService {
     metrics.reset()
     this.sampler?.clear()
     this.lastBenchmark = null
+    this.lastRendererSnapshot = null
+    budgets.clear()
     if (this.deps) rmSync(this.deps.dir, { recursive: true, force: true })
   }
 }

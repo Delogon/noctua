@@ -15,9 +15,23 @@ export const useI18n = create<I18nState>((set) => ({
   }
 }))
 
-export function initLanguage(): void {
+/**
+ * Applies the remembered UI language. `prefetched` comes from the startup
+ * batch read (`settings:getMany`); without it the key is fetched on its own.
+ * The default ('de') stays untouched for missing/foreign values.
+ */
+export function applyStartupLanguage(prefetched?: string | null): boolean {
+  if (prefetched === 'en' || prefetched === 'de') {
+    if (useI18n.getState().lang !== prefetched) useI18n.setState({ lang: prefetched })
+    return true
+  }
+  return false
+}
+
+export function initLanguage(prefetched?: string | null): void {
+  if (applyStartupLanguage(prefetched)) return
   void invoke('settings:get', { key: 'ui.language' }).then((r) => {
-    if (r.value === 'en' || r.value === 'de') useI18n.setState({ lang: r.value })
+    applyStartupLanguage(r.value)
   })
 }
 

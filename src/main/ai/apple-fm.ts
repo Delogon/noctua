@@ -2,12 +2,13 @@ import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { APPLE_FM_POLICY, withLocalResource } from './local-resource-gate'
 
 /**
  * Bridge to Apple Foundation Models (macOS 26+, Apple Silicon): talks to the
  * Swift helper `noctua-fm` (native/fm-helper) via a JSON line protocol.
- * The helper runs as a long-lived serve process; requests are serial
- * (the AI queue processes one mail after another anyway).
+ * The helper runs as a long-lived serve process; its requests are serialised
+ * by the local resource gate (local-resource-gate.ts), one at a time.
  */
 
 export type AppleFmState =
@@ -160,21 +161,31 @@ function requestOnce(
   instructions: string,
   prompt: string
 ): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const child = ensureServeProcess(binary)
-    const id = nextId++
-    const timer = setTimeout(() => {
-      waiters.delete(id)
-      reject(new Error('Zeitüberschreitung (60 s) — On-Device-Modell antwortet nicht'))
-    }, 60_000)
-    waiters.set(id, { resolve, reject, timer })
-    child.stdin.write(JSON.stringify({ id, mode, instructions, prompt }) + '\n', (error) => {
-      if (error) {
-        waiters.delete(id)
-        clearTimeout(timer)
-        reject(error)
-      }
-    })
+  // One serial helper process: requests take turns (two triage jobs used to
+  // interleave their gate/triage calls on it), background work never ahead of
+  // anything interactive. The 60 s timeout starts with the request itself.
+  return withLocalResource({
+    resource: 'apple-fm',
+    policy: APPLE_FM_POLICY,
+    label: 'apple-fm',
+    kind: 'apple-fm',
+    run: () =>
+      new Promise<unknown>((resolve, reject) => {
+        const child = ensureServeProcess(binary)
+        const id = nextId++
+        const timer = setTimeout(() => {
+          waiters.delete(id)
+          reject(new Error('Zeitüberschreitung (60 s) — On-Device-Modell antwortet nicht'))
+        }, 60_000)
+        waiters.set(id, { resolve, reject, timer })
+        child.stdin.write(JSON.stringify({ id, mode, instructions, prompt }) + '\n', (error) => {
+          if (error) {
+            waiters.delete(id)
+            clearTimeout(timer)
+            reject(error)
+          }
+        })
+      })
   })
 }
 

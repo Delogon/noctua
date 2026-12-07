@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
-import { isSecurityNotification, isUserAuthoredMail } from './tasks'
+import { isSecurityNotification } from './tasks'
 import { taskAddresseeVerdict } from '../../ai/addressee'
 import type {
   AiCategory,
@@ -135,14 +135,21 @@ function buildThreadItems(db: Database.Database, aggs: ThreadAggRow[]): ThreadLi
     fromNames.set(row.thread_key, list)
   }
 
-  const colors = new Map(
-    (
-      db.prepare('SELECT id, color FROM accounts').all() as Array<{
-        id: number
-        color: string | null
-      }>
-    ).map((row) => [row.id, row.color])
-  )
+  const accounts = db.prepare('SELECT id, color, email FROM accounts').all() as Array<{
+    id: number
+    color: string | null
+    email: string
+  }>
+  const colors = new Map(accounts.map((row) => [row.id, row.color]))
+  const ownEmails = new Set(accounts.map((row) => asciiLower(row.email)))
+  const isOwnMail = (
+    fromAddr: string | null | undefined,
+    specialUse: string | null | undefined
+  ): boolean => {
+    if (specialUse === '\\Sent') return true
+    if (!fromAddr) return false
+    return ownEmails.has(asciiLower(fromAddr.trim()))
+  }
 
   // AI view of the thread: category/summary of the newest annotated message,
   // priority as the maximum across the thread; user override beats the model.
@@ -260,7 +267,7 @@ function buildThreadItems(db: Database.Database, aggs: ThreadAggRow[]): ThreadLi
         bodyText: textBeforeForwardedMessage(actionItem.subject, bodyOf(actionItem.message_id)),
         addressedToMe: actionItem.addressed_to_me !== 0
       }) !== 'none' &&
-      !isUserAuthoredMail(db, actionItem.from_addr, actionItem.special_use) &&
+      !isOwnMail(actionItem.from_addr, actionItem.special_use) &&
       !isForwardWithoutRequest(actionItem.subject, bodyOf(actionItem.message_id))
     ) {
       taskState = 'suggested'
@@ -305,6 +312,227 @@ const MBOX_SPECIAL: Record<'inbox' | 'sent' | 'spam', string> = {
   spam: '\\Junk'
 }
 
+/** Matches SQLite's ASCII-only lower() function. */
+function asciiLower(value: string): string {
+  return value.replace(/[A-Z]/g, (c) => c.toLowerCase())
+}
+
+interface FolderKeyRow {
+  eff_date: number
+  thread_key: string
+}
+
+interface FolderCursor {
+  iter: IterableIterator<FolderKeyRow>
+  head: FolderKeyRow
+}
+
+/**
+ * Matches SQLite's default BINARY collation (UTF-8 byte order) rather than
+ * JavaScript's UTF-16 code-unit comparison or localeCompare.
+ */
+export function compareSqliteBinary(a: string, b: string): number {
+  if (a === b) return 0
+  return Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'))
+}
+
+/**
+ * Descending order matching `ORDER BY coalesce(date, internal_date, 0) DESC, thread_key DESC`.
+ * Returns > 0 when `a` ranks ahead of `b`.
+ */
+function compareFolderKeyRows(a: FolderKeyRow, b: FolderKeyRow): number {
+  if (a.eff_date !== b.eff_date) return a.eff_date > b.eff_date ? 1 : -1
+  return compareSqliteBinary(a.thread_key, b.thread_key)
+}
+
+function heapSiftUp(heap: FolderCursor[], idx: number): void {
+  let i = idx
+  while (i > 0) {
+    const parent = (i - 1) >> 1
+    if (compareFolderKeyRows(heap[i].head, heap[parent].head) <= 0) break
+    const tmp = heap[i]
+    heap[i] = heap[parent]
+    heap[parent] = tmp
+    i = parent
+  }
+}
+
+function heapSiftDown(heap: FolderCursor[], idx: number): void {
+  const n = heap.length
+  let i = idx
+  for (;;) {
+    const left = (i << 1) + 1
+    const right = left + 1
+    let best = i
+    if (left < n && compareFolderKeyRows(heap[left].head, heap[best].head) > 0) best = left
+    if (right < n && compareFolderKeyRows(heap[right].head, heap[best].head) > 0) best = right
+    if (best === i) break
+    const tmp = heap[i]
+    heap[i] = heap[best]
+    heap[best] = tmp
+    i = best
+  }
+}
+
+/**
+ * Step 1 cursor query: streams a single folder's (effective date, thread_key)
+ * directly from covering index `idx_msg_folder_effdate_thread` with zero table
+ * probes and zero temp B-trees.
+ */
+export const THREAD_TOP_KEYS_BY_FOLDER_SQL = `SELECT coalesce(date, internal_date, 0) AS eff_date, thread_key
+  FROM messages
+  WHERE folder_id = ?
+  ORDER BY coalesce(date, internal_date, 0) DESC, thread_key DESC`
+
+/**
+ * Step 2 aggregate query: computes live per-thread counts/flags/max_date for ONLY
+ * the winning `thread_key`s in the selected folders. Unary `+` on `folder_id`
+ * and `account_id` pins the planner to `idx_msg_thread (thread_key=?)` both
+ * before and after ANALYZE.
+ */
+export function threadAggregateInFoldersSql(
+  folderCount: number,
+  hasAccountFilter: boolean
+): string {
+  if (folderCount <= 0) {
+    throw new RangeError('threadAggregateInFoldersSql requires at least one folder')
+  }
+  const folderClause =
+    folderCount === 1
+      ? '+m.folder_id = ?'
+      : `+m.folder_id IN (${Array.from({ length: folderCount }, () => '?').join(', ')})`
+  const accountClause = hasAccountFilter ? ' AND +m.account_id = ?' : ''
+  return `${THREAD_AGG_SELECT}
+  WHERE m.thread_key IN (${PAGE_KEYS})
+    AND ${folderClause}${accountClause}
+  GROUP BY m.thread_key
+  ORDER BY max_date DESC, m.thread_key DESC`
+}
+
+/**
+ * Exact date-ordered K-way descending merge across the selected folder cursors.
+ *
+ * Index-row bound: visits every index entry strictly above the k-th winning
+ * thread's cutoff `(d_k, key_k)` (all of which belong to the winning k-1 threads),
+ * plus the k-th winning row itself and at most `folderIds.length - 1` lookahead
+ * heads. Bounded above by `min(N_F, sum_{i=1..k} count_F(T_i) + F - 1)`.
+ * Under long runs of repeated thread keys (mega-threads), correctness takes
+ * precedence and the scan advances through the repeated keys rather than
+ * applying a lossy pre-limit.
+ */
+export function selectTopThreadKeys(
+  db: Database.Database,
+  folderIds: readonly number[],
+  limit: number
+): { keys: string[]; scanned: number } {
+  if (folderIds.length === 0 || Number.isNaN(limit) || limit <= 0) {
+    return { keys: [], scanned: 0 }
+  }
+  const maxKeys = Number.isFinite(limit) ? Math.floor(limit) : Number.POSITIVE_INFINITY
+  if (maxKeys <= 0) return { keys: [], scanned: 0 }
+
+  const picked = new Set<string>()
+  let scanned = 0
+
+  if (folderIds.length === 1) {
+    const iter = db
+      .prepare(THREAD_TOP_KEYS_BY_FOLDER_SQL)
+      .iterate(folderIds[0]) as IterableIterator<FolderKeyRow>
+    let closeError: unknown
+    try {
+      for (const row of iter) {
+        scanned += 1
+        picked.add(row.thread_key)
+        if (picked.size >= maxKeys) break
+      }
+    } finally {
+      try {
+        iter.return?.()
+      } catch (err) {
+        closeError = err
+      }
+    }
+    if (closeError !== undefined) throw closeError
+    return { keys: [...picked], scanned }
+  }
+
+  // Each folder prepares its own Statement instance so cursors safely interleave
+  // in better-sqlite3 (one Statement handle cannot run concurrent iterators).
+  const opened: IterableIterator<FolderKeyRow>[] = []
+  const heap: FolderCursor[] = []
+  let closeError: unknown
+  try {
+    for (const fid of folderIds) {
+      const iter = db
+        .prepare(THREAD_TOP_KEYS_BY_FOLDER_SQL)
+        .iterate(fid) as IterableIterator<FolderKeyRow>
+      opened.push(iter)
+      const first = iter.next()
+      if (!first.done) {
+        scanned += 1
+        heap.push({ iter, head: first.value })
+        heapSiftUp(heap, heap.length - 1)
+      }
+    }
+
+    while (heap.length > 0 && picked.size < maxKeys) {
+      const top = heap[0]
+      picked.add(top.head.thread_key)
+      if (picked.size >= maxKeys) break
+      const next = top.iter.next()
+      if (!next.done) {
+        scanned += 1
+        top.head = next.value
+        heapSiftDown(heap, 0)
+      } else {
+        const last = heap.pop()!
+        if (heap.length > 0) {
+          heap[0] = last
+          heapSiftDown(heap, 0)
+        }
+      }
+    }
+  } finally {
+    for (const iter of opened) {
+      try {
+        iter.return?.()
+      } catch (err) {
+        if (closeError === undefined) closeError = err
+      }
+    }
+  }
+  if (closeError !== undefined) throw closeError
+
+  return { keys: [...picked], scanned }
+}
+
+function resolveTargetFolderIds(
+  db: Database.Database,
+  accountId: number | undefined,
+  mbox: 'inbox' | 'sent' | 'spam',
+  folderId: number | undefined
+): number[] {
+  if (folderId != null) {
+    if (accountId != null) {
+      return db
+        .prepare('SELECT id FROM folders WHERE id = ? AND account_id = ?')
+        .pluck()
+        .all(folderId, accountId) as number[]
+    }
+    return db.prepare('SELECT id FROM folders WHERE id = ?').pluck().all(folderId) as number[]
+  }
+  if (accountId != null) {
+    return db
+      .prepare('SELECT id FROM folders WHERE special_use = ? AND account_id = ?')
+      .pluck()
+      .all(MBOX_SPECIAL[mbox], accountId) as number[]
+  }
+  return db
+    .prepare('SELECT id FROM folders WHERE special_use = ?')
+    .pluck()
+    .all(MBOX_SPECIAL[mbox]) as number[]
+}
+
 export function listThreads(
   db: Database.Database,
   limit: number,
@@ -312,22 +540,29 @@ export function listThreads(
   mbox: 'inbox' | 'sent' | 'spam' = 'inbox',
   folderId?: number
 ): ThreadListItem[] {
+  if (Number.isNaN(limit) || limit <= 0) return []
   // Folder view: exactly one folder. Otherwise the unified view across the
   // special-use folders — \Junk thus only shows up when SPAM is explicitly selected.
-  const where =
-    folderId != null
-      ? `JOIN folders f ON m.folder_id = f.id WHERE f.id = ?`
-      : `JOIN folders f ON m.folder_id = f.id WHERE f.special_use = ?`
-  const accountFilter = accountId != null ? ' AND m.account_id = ?' : ''
-  const params: unknown[] = [folderId != null ? folderId : MBOX_SPECIAL[mbox]]
+  const folderIds = resolveTargetFolderIds(db, accountId, mbox, folderId)
+  if (folderIds.length === 0) return []
+
+  const endTopKeys = metrics.span('db.threads.topKeys')
+  let top: { keys: string[]; scanned: number } = { keys: [], scanned: 0 }
+  try {
+    top = selectTopThreadKeys(db, folderIds, limit)
+  } finally {
+    endTopKeys({
+      folders: folderIds.length,
+      scanned: top.scanned,
+      picked: top.keys.length
+    })
+  }
+  if (top.keys.length === 0) return []
+
+  const params: unknown[] = [JSON.stringify(top.keys), ...folderIds]
   if (accountId != null) params.push(accountId)
-  params.push(limit)
-  // `+m.thread_key`: group via a temp B-tree instead of walking idx_msg_thread
-  // over every message of every folder; the scan then starts from the folder.
   const rows = db
-    .prepare(
-      `${THREAD_AGG_SELECT} ${where}${accountFilter} GROUP BY +m.thread_key ORDER BY max_date DESC LIMIT ?`
-    )
+    .prepare(threadAggregateInFoldersSql(folderIds.length, accountId != null))
     .all(...params) as ThreadAggRow[]
   return metrics.time('db.threads.buildItems', () => buildThreadItems(db, rows), {
     rows: rows.length
@@ -457,7 +692,7 @@ export function getThreadMessages(db: Database.Database, threadKey: string): Mes
  * from the covering index idx_msg_folder_thread, without reading message rows.
  */
 export const MBOX_COUNT_SQL = `SELECT count(DISTINCT m.thread_key) n FROM folders f
-  CROSS JOIN messages m ON m.folder_id = f.id
+  CROSS JOIN messages m INDEXED BY idx_msg_folder_thread ON m.folder_id = f.id
   WHERE f.special_use = ? AND (? IS NULL OR f.account_id = ?)`
 
 export function mboxCounts(

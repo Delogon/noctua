@@ -8,6 +8,7 @@ import { googleAccessToken } from '../auth/google'
 import { AccountSyncer, type QueuedOp, type SyncState } from './account-syncer'
 import { enqueueOp, processOpQueue } from './op-queue'
 import type { FetchedMessageHeaderData } from '../db/repos/message-headers'
+import { extractSentAddresses, reconcileContactStatsDelta } from '../db/repos/contacts'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
@@ -117,6 +118,17 @@ class SyncEngine {
     }
   }
 
+  /**
+   * Read-only: is any account currently connecting or syncing? Used only as the
+   * activity source for the performance budgets (idle vs AI-and-sync active).
+   */
+  hasActiveWork(): boolean {
+    for (const { state } of this.states.values()) {
+      if (state !== 'idle' && state !== 'off') return true
+    }
+    return false
+  }
+
   wakeAll(): void {
     for (const syncer of this.syncers.values()) syncer.wake()
   }
@@ -221,6 +233,38 @@ class SyncEngine {
           }
         ).provider
 
+        const deleteWithContactStats = (): void => {
+          const folderRow = db
+            .prepare('SELECT special_use FROM folders WHERE id = ?')
+            .get(folder_id) as { special_use: string | null } | undefined
+          const specialUse = folderRow?.special_use ?? null
+          const deletedRows = db
+            .prepare(`SELECT from_addr, to_json FROM messages WHERE id IN (${idPlaceholders})`)
+            .all(...ids) as Array<{ from_addr: string | null; to_json: string | null }>
+          db.prepare(`DELETE FROM messages WHERE id IN (${idPlaceholders})`).run(...ids)
+
+          const inboxAddrs: string[] = []
+          const sentAddrs: string[] = []
+          const displayNameAddrs: string[] = []
+          for (const row of deletedRows) {
+            if (row.from_addr !== null) {
+              displayNameAddrs.push(row.from_addr)
+              if (specialUse === '\\Inbox') inboxAddrs.push(row.from_addr)
+            }
+            if (specialUse === '\\Sent') {
+              for (const addr of extractSentAddresses(row.to_json)) sentAddrs.push(addr)
+            }
+          }
+          if (inboxAddrs.length > 0 || sentAddrs.length > 0 || displayNameAddrs.length > 0) {
+            reconcileContactStatsDelta(db, account_id, {
+              inboxAddrs,
+              sentAddrs,
+              displayNameAddrs,
+              inboxMayDecrease: inboxAddrs.length > 0
+            })
+          }
+        }
+
         let op: { kind: QueuedOp['kind']; payload: QueuedOp['payload'] } | null = null
         if (action === 'markRead' || action === 'markUnread') {
           db.prepare(`UPDATE messages SET seen = ? WHERE id IN (${idPlaceholders})`).run(
@@ -247,7 +291,7 @@ class SyncEngine {
                 : { folderId: folder_id, uids, remove: ['\\Flagged'] }
           }
         } else if (action === 'archive') {
-          db.prepare(`DELETE FROM messages WHERE id IN (${idPlaceholders})`).run(...ids)
+          deleteWithContactStats()
           op =
             provider === 'gmail'
               ? { kind: 'delete', payload: { folderId: folder_id, uids } }
@@ -256,19 +300,19 @@ class SyncEngine {
                   payload: { folderId: folder_id, uids, targetSpecialUse: '\\Archive' }
                 }
         } else if (action === 'notSpam') {
-          db.prepare(`DELETE FROM messages WHERE id IN (${idPlaceholders})`).run(...ids)
+          deleteWithContactStats()
           op = {
             kind: 'move',
             payload: { folderId: folder_id, uids, targetSpecialUse: '\\Inbox' }
           }
         } else if (action === 'spam') {
-          db.prepare(`DELETE FROM messages WHERE id IN (${idPlaceholders})`).run(...ids)
+          deleteWithContactStats()
           op = {
             kind: 'move',
             payload: { folderId: folder_id, uids, targetSpecialUse: '\\Junk' }
           }
         } else if (action === 'delete') {
-          db.prepare(`DELETE FROM messages WHERE id IN (${idPlaceholders})`).run(...ids)
+          deleteWithContactStats()
           op = {
             kind: 'move',
             payload: { folderId: folder_id, uids, targetSpecialUse: '\\Trash' }

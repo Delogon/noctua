@@ -26,8 +26,45 @@ import {
   type SignatureConfig
 } from '@shared/signature'
 import { outputLanguage } from './output-language'
+import { writingRequestOptions } from './local-thinking'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
+
+/** Interval for "the model is thinking" pings while a local model reasons. */
+const THINKING_PING_MS = 1_000
+
+/**
+ * Reports "the model is thinking" at most once a second, so the composer shows
+ * progress while a local thinking model works (up to a minute on a small 9B).
+ */
+function thinkingProgress(push: PushFn, draftId: string): () => void {
+  let last = 0
+  return () => {
+    const now = Date.now()
+    if (now - last < THINKING_PING_MS) return
+    last = now
+    push('ai:draftChunk', {
+      draftId,
+      chunk: '',
+      done: false,
+      error: null,
+      subject: null,
+      thinking: true
+    })
+  }
+}
+
+/**
+ * Stream options for a draft: report thinking progress only when thinking was
+ * actually allowed for this request (`reasoningEffort: null`).
+ */
+function draftStreamOpts(
+  push: PushFn,
+  draftId: string,
+  request: { reasoningEffort?: null }
+): { onReasoning?: () => void } {
+  return request.reasoningEffort === null ? { onReasoning: thinkingProgress(push, draftId) } : {}
+}
 
 interface ThreadMessageRow {
   id: number
@@ -180,11 +217,11 @@ async function runDraft(
   draftId: string,
   input: { threadKey: string; instruction?: string; idea?: string; reviseText?: string }
 ): Promise<void> {
-  const { client, model } = requireTaskWithBudget(
-    db,
-    'draft',
-    'KI-Budget aufgebraucht – Entwurf nicht gestartet'
-  )
+  const {
+    client,
+    model,
+    profile: aiProfile
+  } = requireTaskWithBudget(db, 'draft', 'KI-Budget aufgebraucht – Entwurf nicht gestartet')
 
   const messages = db
     .prepare(
@@ -288,6 +325,12 @@ ${BASE_STYLE_RULES}${profileBlock}${contactBlock}${formality}${styleInstructions
   }`
 
   let signatureSafeBuffer = ''
+  // No reasoning_effort here: writing keeps the adapter default (off for local
+  // providers). Thinking does help a small model write a better reply — measured
+  // with a 9B model: off = 14 tokens/0.3 s but a vague or invented sentence,
+  // on = 3,800-6,500 tokens/50-90 s and a correct one. Opt-in via
+  // `ai.localThinking` (Settings → AI); the budget then grows with it.
+  const writing = writingRequestOptions(aiProfile, 1500)
   const { usage } = await client.stream(
     {
       model,
@@ -296,12 +339,13 @@ ${BASE_STYLE_RULES}${profileBlock}${contactBlock}${formality}${styleInstructions
         { role: 'user', content: userPrompt }
       ],
       temperature: 0.7,
-      maxTokens: 1500
+      ...writing
     },
     (delta) => {
       if (replySignature.configured) signatureSafeBuffer += delta
       else push('ai:draftChunk', { draftId, chunk: delta, done: false, error: null, subject: null })
-    }
+    },
+    draftStreamOpts(push, draftId, writing)
   )
   // The adapter estimates usage itself if the stream doesn't provide any
   logUsage(db, model, usage.inputTokens, usage.outputTokens, usage.costUsd)
@@ -511,7 +555,7 @@ async function runDraftNudge(
   draftId: string,
   input: { messageId: number; idea?: string }
 ): Promise<void> {
-  const { client, model } = requireTaskWithBudget(db, 'draft')
+  const { client, model, profile: aiProfile } = requireTaskWithBudget(db, 'draft')
 
   const sent = db
     .prepare(
@@ -567,6 +611,7 @@ ${BASE_STYLE_RULES}${profileBlock}${formality}${styleInstructionsBlock(sent.acco
   // With a signature, output is buffered so a closing/signature line generated
   // despite the instruction can be removed before display (like runDraft).
   let signatureSafeBuffer = ''
+  const writing = writingRequestOptions(aiProfile, 500)
   const { usage } = await client.stream(
     {
       model,
@@ -575,12 +620,13 @@ ${BASE_STYLE_RULES}${profileBlock}${formality}${styleInstructionsBlock(sent.acco
         { role: 'user', content: userPrompt }
       ],
       temperature: 0.6,
-      maxTokens: 500
+      ...writing
     },
     (delta) => {
       if (nudgeSignature.configured) signatureSafeBuffer += delta
       else push('ai:draftChunk', { draftId, chunk: delta, done: false, error: null, subject: null })
-    }
+    },
+    draftStreamOpts(push, draftId, writing)
   )
   logUsage(db, model, usage.inputTokens, usage.outputTokens, usage.costUsd)
   if (nudgeSignature.configured) {
@@ -629,11 +675,11 @@ async function runDraftNew(
   draftId: string,
   input: DraftNewInput
 ): Promise<void> {
-  const { client, model } = requireTaskWithBudget(
-    db,
-    'draft',
-    'KI-Budget aufgebraucht – Entwurf nicht gestartet'
-  )
+  const {
+    client,
+    model,
+    profile: aiProfile
+  } = requireTaskWithBudget(db, 'draft', 'KI-Budget aufgebraucht – Entwurf nicht gestartet')
 
   const account = db
     .prepare('SELECT email, display_name, signature FROM accounts WHERE id = ?')
@@ -747,6 +793,7 @@ ${input.idea.trim()}`
       else emitText(parsed.text)
     }
   }
+  const writing = writingRequestOptions(aiProfile, 1800)
   const { usage } = await client.stream(
     {
       model,
@@ -755,9 +802,10 @@ ${input.idea.trim()}`
         { role: 'user', content: userPrompt }
       ],
       temperature: 0.7,
-      maxTokens: 1800
+      ...writing
     },
-    (delta) => emitMode(modeParser.feed(delta))
+    (delta) => emitMode(modeParser.feed(delta)),
+    draftStreamOpts(push, draftId, writing)
   )
   logUsage(db, model, usage.inputTokens, usage.outputTokens, usage.costUsd)
   emitMode(modeParser.flush())

@@ -5,6 +5,7 @@ import { getSetting } from '../db'
 import { syncEngine } from '../sync/engine'
 import { budgetBlocks, resolveDecision, resolveTask } from './providers/registry'
 import { decide, noulOf, type Questions } from './providers/systemone'
+import { parseJsonLoose } from './json-extract'
 import { FOLLOWUP_EXPECTS_REPLY_THRESHOLD } from '@shared/decision-thresholds'
 import {
   UNTRUSTED_SYSTEM_NOTE,
@@ -19,6 +20,7 @@ import {
   textBeforeForwardedMessage
 } from '../mail/forwarded'
 import { logUsage } from './budget'
+import { runAsBackground } from './local-resource-gate'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
@@ -81,7 +83,18 @@ export class FollowupRadar {
     this.timer = null
   }
 
+  /** Read-only: a follow-up scan is running right now. */
+  isBusy(): boolean {
+    return this.scanning
+  }
+
+  /** One scan. Its provider requests run in the background lane: they never
+   *  get in front of a request the user is waiting for on the same local model. */
   async scan(): Promise<void> {
+    return runAsBackground(() => this.runScan())
+  }
+
+  private async runScan(): Promise<void> {
     if (this.scanning || !this.db) return
     this.scanning = true
     try {
@@ -271,7 +284,7 @@ export class FollowupRadar {
       })
       const { inputTokens, outputTokens, costUsd } = result.usage
       logUsage(this.db!, model, inputTokens, outputTokens, costUsd)
-      return verdictSchema.parse(JSON.parse(result.text)).expects_reply
+      return verdictSchema.parse(parseJsonLoose<unknown>(result.text)).expects_reply
     } catch {
       return true // show when in doubt
     }

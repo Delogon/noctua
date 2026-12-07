@@ -839,6 +839,17 @@ const table = {
   customModelApply: { en: 'USE MODEL', de: 'ÜBERNEHMEN' },
   customModelOk: { en: '✓ works — {ms} ms · ~{cost}', de: '✓ funktioniert – {ms} ms · ca. {cost}' },
   customModelFailed: { en: 'test failed', de: 'Test fehlgeschlagen' },
+  customModelOkShort: { en: '✓ works', de: '✓ funktioniert' },
+  customModelHint: { en: 'What to do', de: 'Abhilfe' },
+  customModelAnswer: { en: 'Model answer (verbatim)', de: 'Antwort des Modells (wörtlich)' },
+  customModelNoAnswer: {
+    en: 'The model returned no text at all.',
+    de: 'Das Modell hat überhaupt keinen Text geliefert.'
+  },
+  customModelMeta: {
+    en: '{n} attempt(s) · finish: {finish} · reasoning: {reasoning} characters',
+    de: '{n} Versuch(e) · finish: {finish} · Denken: {reasoning} Zeichen'
+  },
   zdrHead: { en: 'PRIVACY', de: 'DATENSCHUTZ' },
   zdrLabel: {
     en: 'ZERO-DATA-RETENTION PROVIDERS ONLY',
@@ -1632,6 +1643,23 @@ const table = {
     en: 'Takes effect once a calendar account is connected.',
     de: 'Wirkt, sobald ein Kalender verbunden ist.'
   },
+  localThinkingHead: { en: 'THINKING MODELS', de: 'DENKENDE MODELLE' },
+  localThinkingSub: {
+    en: 'Local models may reason while writing',
+    de: 'Lokale Modelle dürfen beim Schreiben nachdenken'
+  },
+  localThinkingToggle: {
+    en: 'Let local models think while drafting replies',
+    de: 'Lokale Modelle beim Entwerfen nachdenken lassen'
+  },
+  localThinkingNoteOn: {
+    en: 'Measured on a 9B model: a better reply, but 50–90 s per draft instead of 0.3 s. The composer shows "thinking…" while the model works. If an answer still comes back empty, Noctua repeats the request without thinking.',
+    de: 'Gemessen an einem 9B-Modell: bessere Antwort, aber 50–90 s pro Entwurf statt 0,3 s. Der Editor zeigt so lange „denkt nach …“. Kommt trotzdem nichts zurück, wiederholt Noctua die Anfrage ohne Nachdenken.'
+  },
+  localThinkingNoteOff: {
+    en: 'Drafts are written immediately. Thinking stays off for local models; it does not affect cloud providers.',
+    de: 'Entwürfe entstehen sofort. Für lokale Modelle bleibt das Nachdenken aus; für Cloud-Anbieter ändert sich nichts.'
+  },
 
   tasksAutoHead: { en: 'TASKS FROM EMAIL', de: 'AUFGABEN AUS E-MAILS' },
   tasksAutoSub: {
@@ -1847,6 +1875,11 @@ const table = {
   composerTranscribing: { en: 'PROCESSING DICTATION', de: 'DIKTAT WIRD VERARBEITET' },
   composerKeepsText: { en: 'YOUR TEXT STAYS IN PLACE', de: 'DEIN TEXT BLEIBT ERHALTEN' },
   composerGenerating: { en: 'THE OWL IS WRITING', de: 'DIE EULE FORMULIERT' },
+  composerThinking: { en: 'THE OWL IS THINKING', de: 'DIE EULE DENKT NACH' },
+  composerThinkingNote: {
+    en: 'A local thinking model — this can take a minute. Your text stays in place.',
+    de: 'Ein lokales Modell denkt nach – das kann eine Minute dauern. Dein Text bleibt erhalten.'
+  },
   composerNoRecording: {
     en: 'No usable recording was found. You can keep typing.',
     de: 'Es wurde keine brauchbare Aufnahme erkannt. Du kannst einfach weiterschreiben.'
@@ -2408,6 +2441,78 @@ const table = {
   diagStored: {
     en: '{samples} samples · {n} earlier sessions on this Mac',
     de: '{samples} Messpunkte · {n} frühere Sitzungen auf diesem Mac'
+  },
+
+  // Performance budgets (same section, always on)
+  diagBudgetTitle: { en: 'Performance budgets', de: 'Leistungsbudgets' },
+  diagBudgetCap: {
+    en: 'Always measured, without the switch above — local only, nothing is sent. Cold = app process start, warm = new window while the app keeps running. p95 means: 95 of 100 cases were at least this fast.',
+    de: 'Immer gemessen, ohne den Schalter oben – nur lokal, nichts wird gesendet. Kalt = Start des Programms, warm = neues Fenster im laufenden Programm. p95 heißt: 95 von 100 Fällen waren mindestens so schnell.'
+  },
+  diagBudgetCold: {
+    en: 'Cold start to a usable inbox',
+    de: 'Kaltstart bis bedienbarer Posteingang'
+  },
+  diagBudgetWarm: {
+    en: 'Warm start to a usable inbox',
+    de: 'Warmstart bis bedienbarer Posteingang'
+  },
+  diagBudgetCached: {
+    en: 'Cached folder / cached email',
+    de: 'Ordner aus dem Cache / E-Mail aus dem Cache'
+  },
+  diagBudgetDelta: {
+    en: 'Extra time with AI and sync running',
+    de: 'Mehrzeit bei laufender KI und laufendem Sync'
+  },
+  diagBudgetLoop: {
+    en: 'Main event loop under background load',
+    de: 'Main-Event-Loop unter Hintergrundlast'
+  },
+  diagBudgetPass: { en: 'within budget', de: 'erfüllt' },
+  diagBudgetFail: { en: 'over budget', de: 'über Budget' },
+  diagBudgetInsufficient: { en: 'too few samples', de: 'zu wenig Messwerte' },
+  diagBudgetThreshold: { en: 'Budget', de: 'Budget' },
+  diagBudgetMeasured: { en: 'Measured', de: 'Gemessen' },
+  diagBudgetSamplesShort: { en: 'n={n}', de: 'n={n}' },
+  diagBudgetBaseline: { en: 'idle {ms}', de: 'Leerlauf {ms}' },
+  diagBudgetBreakdown: {
+    en: 'Slowest phases and operations',
+    de: 'Langsamste Phasen und Operationen'
+  },
+  diagBudgetBreakdownEmpty: {
+    en: 'No measurements yet — the numbers appear with the next startup or the next click.',
+    de: 'Noch keine Messwerte – die Zahlen erscheinen mit dem nächsten Start oder dem nächsten Klick.'
+  },
+  diagBudgetLaunchCold: { en: 'Cold launch', de: 'Kalter Start' },
+  diagBudgetLaunchWarm: { en: 'Warm launch', de: 'Warmer Start' },
+  diagBudgetCurrent: {
+    en: 'This launch: {class}, {launches} launches recorded',
+    de: 'Dieser Start: {class}, {launches} Starts erfasst'
+  },
+  diagBudgetNoLaunch: {
+    en: 'No launch recorded yet.',
+    de: 'Noch kein Start erfasst.'
+  },
+  diagBudgetActivity: {
+    en: '{idle} cached clicks while idle · {active} under AI/sync load · {windows} loop windows',
+    de: '{idle} Klicks im Leerlauf · {active} unter KI-/Sync-Last · {windows} Loop-Fenster'
+  },
+  diagPoolMainDbOpen: { en: 'Open database', de: 'Datenbank öffnen' },
+  diagPoolMainDbMigrate: { en: 'Database migration', de: 'Datenbank-Migration' },
+  diagPoolMainServicesInit: { en: 'Start services', de: 'Dienste starten' },
+  diagPoolMainWindowCreateToReadyToShow: {
+    en: 'Window until ready',
+    de: 'Fenster bis bereit'
+  },
+  diagPoolMainDidFinishLoad: { en: 'Page loaded', de: 'Seite geladen' },
+  diagPoolFolderNavCached: { en: 'Folder switch (cache)', de: 'Ordnerwechsel (Cache)' },
+  diagPoolFolderNavUncached: { en: 'Folder switch (server)', de: 'Ordnerwechsel (Server)' },
+  diagPoolThreadOpenCached: { en: 'Open email (cache)', de: 'E-Mail öffnen (Cache)' },
+  diagPoolThreadOpenUncached: { en: 'Open email (server)', de: 'E-Mail öffnen (Server)' },
+  diagPoolLoopWindowP99: {
+    en: 'Event loop window (p99)',
+    de: 'Event-Loop-Fenster (p99)'
   },
 
   // Rules with AI condition

@@ -1,8 +1,9 @@
 import { app, BrowserWindow, dialog, powerMonitor, session } from 'electron'
 import { join } from 'path'
+import { performance } from 'node:perf_hooks'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { openDb, closeDb } from './db'
+import { openDb, closeDb, getLastDbOpenTiming } from './db'
 import { startDbMaintenance } from './db/optimize'
 import { DatabaseTooNewError } from './db/migrate'
 import { DbKeyError } from './db/encryption'
@@ -20,7 +21,7 @@ import { setItipMailer } from './calendar/mailer'
 import { calendarSync } from './calendar/sync'
 import { setRuleActionExecutor } from './ai/rules'
 import { setJunkExecutor } from './ai/threat-check'
-import { startUpdateChecks, stopUpdateChecks } from './updates'
+import { stopUpdateChecks } from './updates'
 import { appId, packagedAppName, productName } from './org-config'
 import { applyOrgConfig } from './org-defaults'
 import { stopAppleFm } from './ai/apple-fm'
@@ -29,6 +30,14 @@ import { installAppMenu } from './menu'
 import { cleanupForwardTasksOnce } from './db/repos/tasks'
 import { reindexHtmlOnlyMessages } from './mail/ingest'
 import { isDev } from './dev-mode'
+import { assertPerfSmokeIsolation } from './dev/perf-smoke-guard'
+import { StartupBackgroundScheduler } from './startup/background-start'
+import {
+  createStartupStages,
+  disposeStartupBackground,
+  reportStartupWindowGone,
+  setStartupBackgroundScheduler
+} from './startup/stages'
 import { diagnostics } from './diagnostics/service'
 import { diagnosticsAppInfo } from './diagnostics/app-info'
 import { metrics } from './diagnostics/metrics'
@@ -41,6 +50,16 @@ import {
   type TrustedAppPages
 } from './security'
 import { createCoalescer } from '@shared/coalesce'
+
+/**
+ * Bounded wait for the renderer's "inbox usable" signal before the autonomous
+ * background starts are released anyway. Covers onboarding-first-launch,
+ * hidden/no-window starts (macOS windowless, tray), a renderer that fails
+ * before the inbox paints, and any platform without a visible window. No
+ * essential dependency (openDb/key/migrations, org settings, session security,
+ * IPC registration, engine init, scheduled sends) ever waits on this.
+ */
+const STARTUP_BACKGROUND_FALLBACK_MS = 1_500
 
 // Deliberately NO app.setName('Noctua'): that would change the existing userData/
 // safe-storage names. In dev, scripts/prepare-dev-app.mjs provides the Noctua
@@ -64,9 +83,18 @@ const trustedPages = (): TrustedAppPages => ({
 // A Company Edition (org configuration) in turn gets its own name.
 if (!isDev) app.setName(packagedAppName())
 
+const mainModuleLoadedAt = performance.now()
+let startupWindowMeasured = false
+
 let mainWindow: BrowserWindow | null = null
 
-function createWindow(): BrowserWindow {
+function createWindow(startupCreateStartAt?: number): BrowserWindow {
+  const trackStartupWindow = !startupWindowMeasured && startupCreateStartAt !== undefined
+  // Budget launch attribution from structure (never from a duration): a window
+  // opened while an earlier window of this process existed is a warm launch.
+  if (startupWindowMeasured) diagnostics.beginLaunch('warm')
+  if (trackStartupWindow) startupWindowMeasured = true
+
   const win = new BrowserWindow({
     width: 1320,
     height: 860,
@@ -94,9 +122,25 @@ function createWindow(): BrowserWindow {
   })
 
   mainWindow = win
+  let readyToShowRecorded = false
   win.on('ready-to-show', () => {
+    if (trackStartupWindow && !readyToShowRecorded) {
+      readyToShowRecorded = true
+      const readyAt = performance.now()
+      // Boundary: ready-to-show is the initial window frame only, NOT first actionable inbox.
+      metrics.record('startup.main.readyToShow', readyAt)
+      metrics.record('startup.main.windowCreateToReadyToShow', readyAt - startupCreateStartAt)
+      win.show()
+      metrics.record('startup.main.windowShown', performance.now())
+      return
+    }
     win.show()
   })
+  if (trackStartupWindow) {
+    win.webContents.once('did-finish-load', () => {
+      metrics.record('startup.main.didFinishLoad', performance.now())
+    })
+  }
 
   if (isDev) {
     // Mirror the renderer console to the terminal — errors in the sandboxed renderer
@@ -206,7 +250,29 @@ if (!isDev) {
 app
   .whenReady()
   .then(async () => {
+    const appReadyAt = performance.now()
     electronApp.setAppUserModelId(appId())
+
+    const perfSmoke = isDev && process.env.NOCTUA_PERF_SMOKE === '1'
+    if (perfSmoke) {
+      // Enforce scratch userData isolation, scrubbed NOCTUA_* env, synthetic demo mode,
+      // and macOS --use-mock-keychain strictly BEFORE openDb() / Keychain access.
+      try {
+        assertPerfSmokeIsolation({
+          env: process.env,
+          actualUserDataDir: app.getPath('userData'),
+          platform: process.platform,
+          hasMockKeychain: app.commandLine.hasSwitch('use-mock-keychain')
+        })
+      } catch (error) {
+        console.error(
+          '[perf-smoke] Isolation guard failed before openDb():',
+          error instanceof Error ? error.message : String(error)
+        )
+        app.exit(2)
+        return
+      }
+    }
 
     const db = openDb()
     // Local performance diagnostics (on-device only; ZIP export on request)
@@ -217,11 +283,25 @@ app
       appInfo: diagnosticsAppInfo,
       getAppMetrics: () => app.getAppMetrics()
     })
+    // Record main-process startup phases after diagnostics.init() so diagnostics.enabled
+    // is respected. All values are on main's monotonic performance.now() clock.
+    metrics.record('startup.main.moduleLoaded', mainModuleLoadedAt)
+    metrics.record('startup.main.appReady', appReadyAt)
+    const dbOpenTiming = getLastDbOpenTiming()
+    if (dbOpenTiming) {
+      metrics.record('startup.main.dbOpen', dbOpenTiming.openTotalMs)
+      metrics.record('startup.main.dbMigrate', dbOpenTiming.migrateMs, {
+        migrated: dbOpenTiming.migrated,
+        migrationsApplied: dbOpenTiming.migrationsApplied
+      })
+      metrics.gauge('startup.main.dbMigrationsApplied', dbOpenTiming.migrationsApplied)
+    }
+    const servicesStartAt = performance.now()
     // Org defaults + provisioned AI profiles (no-op without org configuration)
     applyOrgConfig(db, app.getLocale())
     metrics.time('startup.cleanupForwardTasks', () => cleanupForwardTasksOnce(db))
     metrics.time('startup.reindexHtmlOnly', () => reindexHtmlOnlyMessages(db))
-    if (isDev) seedFromEnv(db)
+    if (isDev && !perfSmoke) seedFromEnv(db)
     // Dev-only demo data (NOCTUA_DEMO_SEED=1): no IMAP/CalDAV sync for demo accounts
     const demo = isDev && process.env.NOCTUA_DEMO_SEED === '1'
     if (demo) await (await import('./dev/demo-seed')).seedDemoData(db)
@@ -231,12 +311,33 @@ app
     const push: Parameters<typeof syncEngine.init>[1] = (channel, payload) => {
       if (mainWindow && !mainWindow.isDestroyed()) pushToWindow(mainWindow, channel, payload)
     }
+    // Staged background starts (src/main/startup/background-start.ts): only
+    // autonomous work is deferred. Every initialization dependency above stays
+    // on the pre-window path.
+    const startupBackground = new StartupBackgroundScheduler({
+      stages: createStartupStages({ demo, isDev, perfSmoke, push }),
+      fallbackDelayMs: STARTUP_BACKGROUND_FALLBACK_MS,
+      timers: {
+        set: (fn, ms) => setTimeout(fn, ms),
+        clear: (handle) => clearTimeout(handle as NodeJS.Timeout)
+      }
+    })
+    setStartupBackgroundScheduler(startupBackground)
+
     // Side effects of new/changed mail run once per burst (backfill chunks,
     // IDLE bursts), not once per event: each kick scans the mailbox.
     const afterMessagesChanged = createCoalescer<void>(
       () => {
-        aiQueue.kick()
-        embeddingIndexer.kick()
+        // Work kicked by arriving mail before the AI stage started is observed
+        // (counter) and left to the stage's own start: aiQueue.start discovery
+        // and embeddingIndexer's startup timers, so an early sync burst cannot
+        // bypass the indexer's startup grace window.
+        if (startupBackground.hasRun('ai')) {
+          aiQueue.kick()
+          embeddingIndexer.kick()
+        } else {
+          metrics.count('events.messagesChanged.beforeAiStage')
+        }
         updateBadge()
       },
       { delayMs: 500, maxWaitMs: 2000 }
@@ -253,12 +354,10 @@ app
         afterMessagesChanged.add()
       }
     })
-    if (!demo) syncEngine.startAll()
     // Planner statistics (sqlite_stat1): first run a minute after startup
     startDbMaintenance(db)
 
     aiQueue.init(db, push)
-    if (!demo) aiQueue.start()
     setHandlerPush(push)
     installAppMenu(push, () => mainWindow)
     if (isDev && process.platform === 'darwin') {
@@ -267,15 +366,26 @@ app
     }
 
     followupRadar.init(db, push)
-    followupRadar.start()
 
     embeddingIndexer.init(db)
-    if (!demo) embeddingIndexer.start()
+
+    // Activity source for the performance budgets (idle vs AI-and-sync active).
+    // Read-only: this never changes scheduling or AI behaviour.
+    diagnostics.setActivityProbe(
+      () =>
+        syncEngine.hasActiveWork() ||
+        aiQueue.isBusy() ||
+        embeddingIndexer.isBusy() ||
+        followupRadar.isBusy()
+    )
 
     outboxWorker.init(db, push)
     outboxWorker.start()
     initNotifications(db, push)
-    initCalendar(db, push, notifyCalendarReminder, { startSync: !demo })
+    // Calendar init dependencies (handlers, task sync, instance window) stay on
+    // the pre-window path; CalDAV/CardDAV loops and the first reminder tick are
+    // staged as background work.
+    initCalendar(db, push, notifyCalendarReminder, { background: false })
     // iMIP (invitations/replies) goes through the outbox, without an undo window
     setItipMailer((accountId, mail) => {
       outboxWorker.enqueue(
@@ -292,7 +402,6 @@ app
     })
     setRuleActionExecutor((ids, action) => syncEngine.applyAction(ids, action))
     setJunkExecutor((ids) => syncEngine.applyAction(ids, 'spam'))
-    if (!demo) startUpdateChecks(push)
 
     if (isDev && process.env.NOCTUA_TEST_SELF_SEND === '1') {
       void import('./dev/self-test').then(({ runSelfSendTest }) => runSelfSendTest(db))
@@ -302,6 +411,11 @@ app
     }
     if (isDev && process.env.NOCTUA_TEST_SHOTS === 'demo') {
       void import('./dev/demo-tour').then(({ runDemoTour }) => runDemoTour(() => mainWindow, push))
+    }
+    if (isDev && process.env.NOCTUA_PERF_SMOKE === '1') {
+      void import('./dev/perf-smoke').then(({ runPerfSmoke }) =>
+        runPerfSmoke(() => mainWindow, push)
+      )
     }
     if (isDev && process.env.NOCTUA_TEST_SHOTS === '1') {
       void import('./dev/screenshot-tour').then(({ runScreenshotTour }) =>
@@ -398,7 +512,13 @@ app
       optimizer.watchWindowShortcuts(window)
     })
 
-    createWindow()
+    metrics.record('startup.main.servicesInit', performance.now() - servicesStartAt)
+    const winCreateStartAt = performance.now()
+    createWindow(winCreateStartAt)
+    metrics.record('startup.main.windowCreate', performance.now() - winCreateStartAt)
+    // Bounded staging: the autonomous background starts run exactly once, after
+    // the renderer reports a usable inbox or after the bounded fallback delay.
+    startupBackground.arm()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -419,12 +539,17 @@ app
   })
 
 app.on('window-all-closed', () => {
+  // No window can paint anymore: release the staged background starts instead
+  // of waiting for a signal that will never come (still one-shot).
+  reportStartupWindowGone()
   if (process.platform !== 'darwin') {
     app.quit()
   }
 })
 
 app.on('quit', () => {
+  // Nothing may start after this: drop pending stages before stopping engines.
+  disposeStartupBackground()
   diagnostics.persist()
   diagnostics.stop()
   aiQueue.stop()

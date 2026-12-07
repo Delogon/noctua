@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { localLlmPolicy, localModelResource, withLocalResource } from '../local-resource-gate'
 
 // Typed client for Ollama's "System One" API (decision models like
 // clef-flash, clef, nimble, tev1): POST {root}/v1/systemone. No chat, no
@@ -270,31 +271,60 @@ export async function decide(params: DecideParams): Promise<DecideResult> {
   const body = buildRequestBody(params.model, fitted.state, params.questions, params.keepAlive)
 
   const doFetch = params.fetchImpl ?? fetch
-  const timeout = AbortSignal.timeout(params.timeoutMs ?? DEFAULT_TIMEOUT_MS)
-  const signal = params.signal ? AbortSignal.any([params.signal, timeout]) : timeout
+  // Local decision servers (Ollama) are one shared resource: the request waits
+  // for a slot instead of piling up in front of user-initiated requests. The
+  // request timeout starts once the request may start, not while it waits.
+  const resource = localModelResource(params.baseUrl, false)
+  const execute = async (): Promise<Response> => {
+    const timeout = AbortSignal.timeout(params.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+    const signal = params.signal ? AbortSignal.any([params.signal, timeout]) : timeout
+    try {
+      return await doFetch(`${ollamaRoot(params.baseUrl)}/v1/systemone`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(params.apiKey ? { Authorization: `Bearer ${params.apiKey}` } : {})
+        },
+        body,
+        redirect: 'error',
+        signal
+      })
+    } catch (error) {
+      const timedOut = timeout.aborted
+      throw new SystemOneError(
+        'network',
+        timedOut
+          ? 'Entscheidungsmodell: Zeitüberschreitung (timeout)'
+          : `Entscheidungsmodell nicht erreichbar: ${error instanceof Error ? error.message : String(error)}`,
+        undefined,
+        error
+      )
+    }
+  }
   let res: Response
   try {
-    res = await doFetch(`${ollamaRoot(params.baseUrl)}/v1/systemone`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        ...(params.apiKey ? { Authorization: `Bearer ${params.apiKey}` } : {})
-      },
-      body,
-      redirect: 'error',
-      signal
-    })
+    res = resource
+      ? await withLocalResource({
+          resource,
+          policy: localLlmPolicy(),
+          label: 'llm',
+          kind: 'systemone',
+          signal: params.signal,
+          run: execute
+        })
+      : await execute()
   } catch (error) {
-    const timedOut = timeout.aborted
-    throw new SystemOneError(
-      'network',
-      timedOut
-        ? 'Entscheidungsmodell: Zeitüberschreitung (timeout)'
-        : `Entscheidungsmodell nicht erreichbar: ${error instanceof Error ? error.message : String(error)}`,
-      undefined,
-      error
-    )
+    // Aborted while still waiting for a slot: the same error as an aborted request.
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new SystemOneError(
+        'network',
+        `Entscheidungsmodell nicht erreichbar: ${error.message}`,
+        undefined,
+        error
+      )
+    }
+    throw error
   }
   const text = await res.text()
   if (!res.ok) throw mapHttpError(res.status, text, params.model)

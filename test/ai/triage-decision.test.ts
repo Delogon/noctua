@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3-multiple-ciphers'
-import { runTriage } from '@main/ai/triage'
+import { PROMPT_VERSION, runTriage } from '@main/ai/triage'
 import { classifyAiError } from '@main/ai/queue'
 import {
   getMailSecurity,
@@ -225,7 +225,7 @@ describe('Hybrid-Triage (Entscheidungsmodell + Textmodell nur bei Bedarf)', () =
     expect(a.needs_reply).toBe(0)
     expect(JSON.parse(a.action_items_json)).toEqual([])
     // PROMPT_VERSION stays: no re-triage effect on mode switch
-    expect(a.prompt_version).toBe(6)
+    expect(a.prompt_version).toBe(PROMPT_VERSION)
   })
 
   it('stellt genau die vereinbarten Fragen, je eine pro Aufruf', async () => {

@@ -96,7 +96,9 @@ describe('Chat-Completions-Adapter — OpenRouter-Preset', () => {
     expect(body.response_format).toBeUndefined()
     expect(result).toEqual({
       text: 'Antwort',
-      usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.002 }
+      usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.002 },
+      finishReason: null,
+      reasoningChars: 0
     })
   })
 
@@ -142,7 +144,9 @@ describe('Chat-Completions-Adapter — OpenRouter-Preset', () => {
     expect(deltas).toEqual(['Hal', 'lo'])
     expect(result).toEqual({
       text: 'Hallo',
-      usage: { inputTokens: 7, outputTokens: 2, costUsd: 0.001 }
+      usage: { inputTokens: 7, outputTokens: 2, costUsd: 0.001 },
+      finishReason: null,
+      reasoningChars: 0
     })
     expect(chatCreate.mock.calls[0][0]).toMatchObject({
       stream: true,
@@ -219,6 +223,193 @@ describe('Chat-Completions-Adapter — eigenes Profil', () => {
     expect(arg.model).toBe('whisper-1')
     expect(arg.file.name).toBe('audio.mp3')
     expect(chatCreate).not.toHaveBeenCalled()
+  })
+
+  // Regression (bonsai-2:9b): thinking models put their reasoning in a separate
+  // field and leave `content` empty once the token budget is spent on thinking.
+  it('lokales Profil schaltet Denken ab (reasoning_effort none)', async () => {
+    chatCreate.mockResolvedValueOnce({ choices: [{ message: { content: '{}' } }] })
+    const client = createChatCompletionsClient({ profile: custom('chat'), apiKey: null })
+    await client.complete({ ...req, json: true })
+    expect(chatCreate.mock.calls[0][0].reasoning_effort).toBe('none')
+  })
+
+  it('OpenRouter bekommt kein reasoning_effort (Kosten/Support dort nicht garantiert)', async () => {
+    chatCreate.mockResolvedValueOnce({ choices: [{ message: { content: '{}' } }] })
+    await createChatCompletionsClient({ profile: openrouter, apiKey: 'k' }).complete(req)
+    expect(chatCreate.mock.calls[0][0].reasoning_effort).toBeUndefined()
+  })
+
+  it('Aufrufer kann reasoning_effort übersteuern', async () => {
+    chatCreate.mockResolvedValue({ choices: [{ message: { content: '{}' } }] })
+    const client = createChatCompletionsClient({ profile: custom('chat'), apiKey: null })
+    await client.complete({ ...req, reasoningEffort: 'low' })
+    expect(chatCreate.mock.calls[0][0].reasoning_effort).toBe('low')
+  })
+
+  it('400 auf reasoning_effort: ein Wiederholungsversuch ohne das Feld', async () => {
+    chatCreate.mockRejectedValueOnce(Object.assign(new Error('unknown field'), { status: 400 }))
+    chatCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: '{"category":"work","priority":3}' } }]
+    })
+    const client = createChatCompletionsClient({ profile: custom('chat'), apiKey: null })
+    const result = await client.complete({ ...req, json: true })
+    expect(chatCreate).toHaveBeenCalledTimes(2)
+    expect(chatCreate.mock.calls[0][0].reasoning_effort).toBe('none')
+    expect(chatCreate.mock.calls[1][0].reasoning_effort).toBeUndefined()
+    expect(chatCreate.mock.calls[1][0].response_format).toEqual({ type: 'json_object' })
+    expect(result.text).toBe('{"category":"work","priority":3}')
+  })
+
+  it('andere Fehler werden nicht als reasoning_effort-Problem wiederholt', async () => {
+    chatCreate.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }))
+    const client = createChatCompletionsClient({ profile: custom('chat'), apiKey: null })
+    await expect(client.complete(req)).rejects.toThrow('boom')
+    expect(chatCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it('meldet finish_reason und die Größe des Denk-Anteils', async () => {
+    chatCreate.mockResolvedValueOnce({
+      choices: [
+        {
+          finish_reason: 'length',
+          message: { content: '', reasoning: 'denkt nach …', reasoning_content: 'mehr' }
+        }
+      ],
+      usage: { prompt_tokens: 20, completion_tokens: 200 }
+    })
+    const result = await createChatCompletionsClient({
+      profile: custom('chat'),
+      apiKey: null
+    }).complete(req)
+    expect(result.text).toBe('')
+    expect(result.finishReason).toBe('length')
+    expect(result.reasoningChars).toBe('denkt nach …'.length)
+  })
+
+  // Whatever a caller allows, an answer must arrive: if thinking ate the whole
+  // budget, the attempt is repeated with reasoning off.
+  describe('leere Antwort trotz Denken: ein Versuch ohne Denken', () => {
+    const thinkingOnly = {
+      choices: [{ finish_reason: 'length', message: { content: '', reasoning: 'hm …' } }],
+      usage: { prompt_tokens: 20, completion_tokens: 200 }
+    }
+    const answered = {
+      choices: [{ finish_reason: 'stop', message: { content: 'Antwort' } }],
+      usage: { prompt_tokens: 20, completion_tokens: 10 }
+    }
+
+    it('complete: wiederholt ohne reasoning_effort und addiert die Kosten', async () => {
+      chatCreate.mockResolvedValueOnce(thinkingOnly).mockResolvedValueOnce(answered)
+      const client = createChatCompletionsClient({ profile: custom('chat'), apiKey: null })
+      const result = await client.complete({ ...req, reasoningEffort: null })
+
+      expect(chatCreate).toHaveBeenCalledTimes(2)
+      expect(chatCreate.mock.calls[0][0].reasoning_effort).toBeUndefined()
+      expect(chatCreate.mock.calls[1][0].reasoning_effort).toBe('none')
+      expect(result.text).toBe('Antwort')
+      // Both requests were really sent, so both are accounted for
+      expect(result.usage).toEqual({ inputTokens: 40, outputTokens: 210, costUsd: 0 })
+    })
+
+    it('complete: kein zweiter Versuch, wenn schon einer ohne Denken lief', async () => {
+      chatCreate.mockResolvedValueOnce(thinkingOnly)
+      const client = createChatCompletionsClient({ profile: custom('chat'), apiKey: null })
+      const result = await client.complete(req) // default: reasoning already off
+      expect(chatCreate).toHaveBeenCalledTimes(1)
+      expect(result.text).toBe('')
+      expect(result.reasoningChars).toBeGreaterThan(0)
+    })
+
+    it('complete: bleibt bei zwei Versuchen, wenn auch ohne Denken nichts kommt', async () => {
+      chatCreate.mockResolvedValue(thinkingOnly)
+      const client = createChatCompletionsClient({ profile: custom('chat'), apiKey: null })
+      const result = await client.complete({ ...req, reasoningEffort: null })
+      expect(chatCreate).toHaveBeenCalledTimes(2)
+      expect(result.text).toBe('')
+    })
+
+    it('kein Wiederholungsversuch für externe Anbieter (zweimal zahlen)', async () => {
+      chatCreate.mockResolvedValueOnce(thinkingOnly)
+      await createChatCompletionsClient({ profile: openrouter, apiKey: 'k' }).complete(req)
+      expect(chatCreate).toHaveBeenCalledTimes(1)
+    })
+
+    it('kein Wiederholungsversuch, wenn Text ankam', async () => {
+      chatCreate.mockResolvedValueOnce({
+        choices: [{ finish_reason: 'stop', message: { content: 'Teil', reasoning: 'hm …' } }]
+      })
+      const client = createChatCompletionsClient({ profile: custom('chat'), apiKey: null })
+      const result = await client.complete({ ...req, reasoningEffort: null })
+      expect(chatCreate).toHaveBeenCalledTimes(1)
+      expect(result.text).toBe('Teil')
+    })
+
+    it('stream meldet den Fortschritt des Denkens (kumulativ, in Zeichen)', async () => {
+      const seen: number[] = []
+      chatCreate.mockResolvedValueOnce(
+        chunks(
+          { choices: [{ delta: { reasoning: 'hm' } }] },
+          { choices: [{ delta: { reasoning_content: 'und' } }] },
+          { choices: [{ delta: { content: 'Antwort' } }] },
+          { choices: [{ delta: {}, finish_reason: 'stop' }] }
+        )
+      )
+      await createChatCompletionsClient({ profile: custom('chat'), apiKey: null }).stream(
+        { ...req, reasoningEffort: null },
+        () => {},
+        { onReasoning: (chars) => seen.push(chars) }
+      )
+      expect(seen).toEqual([2, 5])
+    })
+
+    it('stream: wiederholt, ohne dass der Aufrufer doppelte Deltas sieht', async () => {
+      chatCreate
+        .mockResolvedValueOnce(
+          chunks(
+            { choices: [{ delta: { reasoning: 'hm' } }] },
+            { choices: [{ delta: {}, finish_reason: 'length' }] }
+          )
+        )
+        .mockResolvedValueOnce(
+          chunks(
+            { choices: [{ delta: { content: 'Hal' } }] },
+            { choices: [{ delta: { content: 'lo' } }] },
+            {
+              choices: [{ delta: {}, finish_reason: 'stop' }],
+              usage: { prompt_tokens: 5, completion_tokens: 2 }
+            }
+          )
+        )
+      const deltas: string[] = []
+      const result = await createChatCompletionsClient({
+        profile: custom('chat'),
+        apiKey: null
+      }).stream({ ...req, reasoningEffort: null }, (d) => deltas.push(d))
+
+      expect(deltas).toEqual(['Hal', 'lo'])
+      expect(result.text).toBe('Hallo')
+      expect(result.finishReason).toBe('stop')
+    })
+  })
+
+  it('stream: Denk-Deltas landen nicht im Text, finish_reason wird mitgegeben', async () => {
+    chatCreate.mockResolvedValueOnce(
+      chunks(
+        { choices: [{ delta: { reasoning: 'hm' } }] },
+        { choices: [{ delta: { content: '{"a":1}' } }] },
+        { choices: [{ delta: {}, finish_reason: 'stop' }] }
+      )
+    )
+    const deltas: string[] = []
+    const result = await createChatCompletionsClient({
+      profile: custom('chat'),
+      apiKey: null
+    }).stream(req, (d) => deltas.push(d))
+    expect(deltas).toEqual(['{"a":1}'])
+    expect(result.text).toBe('{"a":1}')
+    expect(result.finishReason).toBe('stop')
+    expect(result.reasoningChars).toBe(2)
   })
 })
 

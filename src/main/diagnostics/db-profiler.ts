@@ -63,6 +63,15 @@ export function instrumentDb(db: Database.Database, target: Metrics = metrics): 
         }
       })
     }
+    const originalIterate = stmt.iterate as (...args: unknown[]) => IterableIterator<unknown>
+    Object.defineProperty(stmt, 'iterate', {
+      configurable: true,
+      writable: true,
+      value: function (this: Database.Statement, ...args: unknown[]): IterableIterator<unknown> {
+        captureContext.getStore()?.(sql, args)
+        return originalIterate.apply(this, args)
+      }
+    })
     return stmt
   }
   db.prepare = wrappedPrepare as typeof db.prepare

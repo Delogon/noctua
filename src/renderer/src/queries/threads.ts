@@ -11,43 +11,70 @@ import type { InvokeOutput } from '@shared/ipc-contract'
 import type { AiCategory } from '@shared/types'
 import { createCoalescer } from '@shared/coalesce'
 
-/** Invalidates thread lists and open threads on push events from sync/AI. */
+/** One push event folded into the shared invalidation batch. */
+export interface ThreadInvalidationItem {
+  threadKeys: string[]
+  annotated: boolean
+}
+
+/**
+ * Folds a burst of push events into the single set of invalidations one flush
+ * needs: unique thread keys plus whether any AI annotation arrived. Pure, so the
+ * batching contract stays testable without React.
+ */
+export function mergeThreadInvalidations(batches: readonly ThreadInvalidationItem[]): {
+  threadKeys: string[]
+  annotated: boolean
+} {
+  const threadKeys = new Set<string>()
+  let annotated = false
+  for (const batch of batches) {
+    for (const key of batch.threadKeys) threadKeys.add(key)
+    annotated ||= batch.annotated
+  }
+  return { threadKeys: [...threadKeys], annotated }
+}
+
+/**
+ * Invalidates thread lists, counts, folders and open threads on push events
+ * from sync/AI.
+ *
+ * One coalescer for both sources: a burst of `messages:changed` events and the
+ * `ai:annotated` events that follow them otherwise invalidate the same 300-row
+ * list separately, so a single triage pass refetched and re-rendered the list
+ * several times. One flush per window keeps the same visible behavior (the list
+ * and the open thread update right after the burst) at a fraction of the work.
+ */
 export function useThreadInvalidation(): void {
   const queryClient = useQueryClient()
   useEffect(() => {
-    // Bursts of change events (backfill chunks, sync passes) refetch the list,
-    // counts and folders once per burst instead of once per event.
-    const changed = createCoalescer<string[]>(
+    const changed = createCoalescer<ThreadInvalidationItem>(
       (batches) => {
         void queryClient.invalidateQueries({ queryKey: ['threads'] })
         void queryClient.invalidateQueries({ queryKey: ['mboxCounts'] })
         void queryClient.invalidateQueries({ queryKey: ['folders'] })
-        for (const key of new Set(batches.flat())) {
+        const { threadKeys, annotated } = mergeThreadInvalidations(batches)
+        for (const key of threadKeys) {
           void queryClient.invalidateQueries({ queryKey: ['thread', key] })
+        }
+        if (annotated) {
+          void queryClient.invalidateQueries({ queryKey: ['ai', 'usage'] })
+          void queryClient.invalidateQueries({ queryKey: ['ai', 'decisions'] })
         }
       },
       { delayMs: 250, maxWaitMs: 1000 }
     )
-    const off = onPush('messages:changed', ({ threadKeys }) => changed.add(threadKeys))
-    return () => {
-      off()
-      changed.cancel()
-    }
-  }, [queryClient])
-  useEffect(() => {
-    // One ai:annotated per triaged mail: batch them while the queue drains
-    const annotated = createCoalescer<void>(
-      () => {
-        void queryClient.invalidateQueries({ queryKey: ['threads'] })
-        void queryClient.invalidateQueries({ queryKey: ['ai', 'usage'] })
-        void queryClient.invalidateQueries({ queryKey: ['ai', 'decisions'] })
-      },
-      { delayMs: 500, maxWaitMs: 2000 }
+    const offChanged = onPush('messages:changed', ({ threadKeys }) =>
+      changed.add({ threadKeys, annotated: false })
     )
-    const off = onPush('ai:annotated', () => annotated.add())
+    // One ai:annotated per triaged mail: batch them while the queue drains
+    const offAnnotated = onPush('ai:annotated', () =>
+      changed.add({ threadKeys: [], annotated: true })
+    )
     return () => {
-      off()
-      annotated.cancel()
+      offChanged()
+      offAnnotated()
+      changed.cancel()
     }
   }, [queryClient])
 }

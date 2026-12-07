@@ -32,6 +32,13 @@ export interface LlmMessage {
   content: string | ContentPart[]
 }
 
+/**
+ * Reasoning ("thinking") budget for models that do it. `none` turns it off —
+ * Noctua's tasks are single-question classification and short extraction, where
+ * thinking only burns the token budget (see chat-completions.ts).
+ */
+export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high'
+
 export interface LlmRequest {
   model: string
   messages: LlmMessage[]
@@ -39,6 +46,12 @@ export interface LlmRequest {
   maxTokens?: number
   /** JSON mode — call sites set it only where they already did before */
   json?: boolean
+  /**
+   * Overrides the per-profile default (local servers: `none`). `null` means
+   * "leave it to the server/model" — for tasks where thinking can help, see the
+   * note in drafts.ts about the measured price.
+   */
+  reasoningEffort?: ReasoningEffort | null
 }
 
 export interface LlmUsage {
@@ -51,6 +64,18 @@ export interface LlmUsage {
 export interface LlmResult {
   text: string
   usage: LlmUsage
+  /**
+   * `finish_reason` of the server (`stop`, `length`, …) — null when the server
+   * does not report one (e.g. some streams). `length` means the answer was cut
+   * off by the token limit, which is worth saying out loud at call sites.
+   */
+  finishReason?: string | null
+  /**
+   * Characters of reasoning ("thinking") the model produced that are NOT part of
+   * `text`. Non-zero together with an empty `text` means the model thought
+   * instead of answering — the most common failure with thinking models.
+   */
+  reasoningChars?: number
 }
 
 export interface ModelInfo {
@@ -64,6 +89,12 @@ export interface ModelInfo {
 
 export interface CallOptions {
   signal?: AbortSignal
+  /**
+   * Streams only: called with the cumulative length of the reasoning ("thinking")
+   * text that arrives before the answer. Lets a caller show progress while a
+   * thinking model works — the composer would otherwise look frozen for a minute.
+   */
+  onReasoning?: (chars: number) => void
 }
 
 export interface LlmClient {

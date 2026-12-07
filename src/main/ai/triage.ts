@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
 import { htmlToText } from '../mail/parser'
+import { answerIssue, parseJsonLoose } from './json-extract'
 import { getTriageProvider } from './openrouter'
 import {
   budgetBlocks,
@@ -44,7 +45,10 @@ import {
 // is unchanged; existing annotations remain valid. On startup the bump only resets
 // permanently failed jobs (requeueOnPromptChange) — completed jobs stay
 // locked via UNIQUE(message_id, kind); there is NO re-triage of the 30-day window.
-export const PROMPT_VERSION = 6
+// v7: answers are read with the tolerant JSON extraction (json-extract.ts) and an
+// answer that never arrived (thinking models) is reported as such — the bump
+// re-queues the jobs that failed on the old, stricter parsing.
+export const PROMPT_VERSION = 7
 
 export const AI_CATEGORIES = [
   'personal',
@@ -179,9 +183,11 @@ interface PromptBlocks {
 function buildPromptBlocks(
   db: Database.Database,
   row: TriageRow,
-  extraSignals: string[] = []
+  extraSignals: string[] = [],
+  /** Already converted body (text_plain or htmlToText) — avoids converting it again. */
+  convertedBody?: string
 ): PromptBlocks {
-  const fullBodyText = row.text_plain?.trim() || htmlToText(row.html_raw ?? '')
+  const fullBodyText = convertedBody ?? (row.text_plain?.trim() || htmlToText(row.html_raw ?? ''))
   const bodyText = sanitizeUntrusted(textBeforeForwardedMessage(row.subject, fullBodyText), 6000)
   const stats = db
     .prepare('SELECT sent_count FROM contact_stats WHERE account_id = ? AND addr = ?')
@@ -257,12 +263,7 @@ function buildPromptBlocks(
   }
 }
 
-function buildUserPrompt(
-  db: Database.Database,
-  row: TriageRow,
-  extraSignals: string[] = []
-): string {
-  const blocks = buildPromptBlocks(db, row, extraSignals)
+function userPromptFromBlocks(blocks: PromptBlocks): string {
   return [
     blocks.header,
     blocks.recipient,
@@ -273,6 +274,14 @@ function buildUserPrompt(
   ]
     .filter((line) => line !== null)
     .join('\n')
+}
+
+function buildUserPrompt(
+  db: Database.Database,
+  row: TriageRow,
+  extraSignals: string[] = []
+): string {
+  return userPromptFromBlocks(buildPromptBlocks(db, row, extraSignals))
 }
 
 export type TriageOutcome = 'done' | 'skipped-no-client' | 'skipped-missing'
@@ -410,6 +419,11 @@ export async function runTriage(db: Database.Database, messageId: number): Promi
       // Reasoning models (e.g. DeepSeek v4 Flash) spend max_tokens
       // on thinking tokens too — 500 cut off answers (finish=length)
       // and burned retries. The output itself stays ~150 tokens.
+      // Measured on a 9B local model (three mails, short to long): 76, 105 and
+      // 156 output tokens — 1200 leaves plenty of room. Raising it does not
+      // rescue a thinking model: with reasoning on, the same answers needed
+      // 2,500–6,500 tokens and 30–90 s, which is why the adapter turns the
+      // reasoning off for local profiles instead (chat-completions.ts).
       maxTokens: 1200
     })
 
@@ -418,8 +432,15 @@ export async function runTriage(db: Database.Database, messageId: number): Promi
 
     const raw = result.text
     let parsed: z.infer<typeof triageResultSchema> | null = null
+    // Explain *before* parsing: an empty answer from a thinking model is not
+    // "non-JSON", and that distinction is what the user sees in the job error.
+    const issue = answerIssue(raw, result)
+    if (issue) {
+      lastError = issue
+      continue
+    }
     try {
-      parsed = triageResultSchema.parse(JSON.parse(raw))
+      parsed = triageResultSchema.parse(parseJsonLoose<unknown>(raw))
     } catch (error) {
       lastError = error instanceof Error ? error.message.slice(0, 300) : 'parse error'
       continue
@@ -437,10 +458,12 @@ export async function runTriage(db: Database.Database, messageId: number): Promi
   )
 }
 
-/** First {...} structure of a text model output (tolerate code fences/surrounding text). */
+/**
+ * JSON of a text-model output (tolerates code fences, surrounding text and
+ * nested objects — the old non-greedy/greedy regexes broke on both).
+ */
 function parseHybridWrite(raw: string): HybridWrite {
-  const match = raw.match(/\{[\s\S]*\}/)
-  return hybridWriteSchema.parse(JSON.parse(match?.[0] ?? raw))
+  return hybridWriteSchema.parse(parseJsonLoose<unknown>(raw))
 }
 
 /**
@@ -460,9 +483,11 @@ async function runHybridTriage(
 ): Promise<TriageOutcome | null> {
   const fullBodyText = row.text_plain?.trim() || htmlToText(row.html_raw ?? '')
   const bodyText = textBeforeForwardedMessage(row.subject, fullBodyText)
-  const signals = computeMailSignals(loadThreatInput(db, messageId, row)!)
-  const userPrompt = buildUserPrompt(db, row)
-  const prompt = buildPromptBlocks(db, row)
+  const signals = computeMailSignals(loadThreatInput(db, messageId, row, fullBodyText)!)
+  // One prompt build: the body conversion and the sender lookups run once,
+  // not once per block (this runs on the main process for every mail).
+  const prompt = buildPromptBlocks(db, row, [], fullBodyText)
+  const userPrompt = userPromptFromBlocks(prompt)
   const security = signalStateBlock(signals).trim()
   const blocks: StateBlocks = {
     header: prompt.header,
@@ -532,6 +557,11 @@ async function runHybridTriage(
         reply.usage.outputTokens,
         reply.usage.costUsd
       )
+      const issue = answerIssue(reply.text, reply)
+      if (issue) {
+        lastError = issue
+        continue
+      }
       try {
         written = parseHybridWrite(reply.text)
       } catch (error) {

@@ -9,6 +9,7 @@ import {
   type Questions
 } from './providers/systemone'
 import { decisionMode } from './decision-triage'
+import { parseJsonLoose } from './json-extract'
 import { RULE_AI_CONDITION_THRESHOLD } from '@shared/decision-thresholds'
 import { htmlToText } from '../mail/parser'
 import {
@@ -147,14 +148,13 @@ export async function draftRule(
   logUsage(db, model, inputTokens, outputTokens, costUsd)
 
   const raw = result.text
-  const jsonText = raw.match(/\{[\s\S]*\}/)?.[0] ?? raw
   const parsed = z
     .object({
       name: z.string().max(80),
       description: z.string().max(300).default(''),
       rule: ruleJsonSchema
     })
-    .parse(JSON.parse(jsonText))
+    .parse(parseJsonLoose<unknown>(raw))
   return parsed
 }
 

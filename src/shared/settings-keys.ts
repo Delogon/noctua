@@ -39,6 +39,8 @@ const WRITABLE_EXACT = new Set([
   'tasks.autoCreate',
   // Drafts may use free time slots (without event details); '0' = off
   'ai.draftUseCalendar',
+  // Local models may think while drafting replies: 'off' (default) | 'writing'
+  'ai.localThinking',
   'compose.draft',
   // Notifications without sender/subject/summary; thresholds stay internal
   'notifications.hideContent',
@@ -60,6 +62,7 @@ const BOOL = ['0', '1']
 const ALLOWED_VALUES: Record<string, string[]> = {
   'ui.layout': ['letterpress', 'classic'],
   'ai.triageProvider': ['apple', 'openrouter'],
+  'ai.localThinking': ['off', 'writing'],
   'mail.showFolders': BOOL,
   'tasks.autoCreate': BOOL,
   'security.autoJunk': BOOL

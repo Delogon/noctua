@@ -4,6 +4,7 @@ import { queryTerms } from '../search/semantic'
 import { randomUUID } from 'node:crypto'
 import { isDev } from '../dev-mode'
 import { currentDateLine, localStamp } from './prompt-date'
+import { parseJsonLoose } from './json-extract'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
 import type { PushChannel, PushPayload } from '@shared/ipc-contract'
@@ -125,8 +126,7 @@ Reply ONLY with JSON: {"keywords": ["…"]}`
   logUsage(db, model, inputTokens, outputTokens, costUsd)
   const raw = response.text
   try {
-    const jsonText = raw.match(/\{[\s\S]*\}|\[[\s\S]*\]/)?.[0] ?? raw
-    const keywords = keywordSchema.parse(JSON.parse(jsonText))
+    const keywords = keywordSchema.parse(parseJsonLoose<unknown>(raw))
     // Search terms come from the user's question — log only in dev
     if (isDev) console.log(`[chat] keywords: ${keywords.join(', ')}`)
     return keywords

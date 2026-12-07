@@ -5,6 +5,7 @@ import { useThreads } from '@renderer/queries/threads'
 import { useAccounts } from '@renderer/queries/accounts'
 import { useDrafts } from '@renderer/queries/drafts'
 import { usePaper } from '@renderer/stores/paper'
+import { probeRender } from '@renderer/lib/render-probe'
 import { useT } from '@renderer/lib/i18n'
 import { useVoiceTag } from '@renderer/features/paper/useVoiceTag'
 import { removeDraft } from '@renderer/features/paper/draft-autosave'
@@ -48,18 +49,16 @@ export function railOwlPose(compMode: string, hasKey: boolean | undefined): OwlP
 }
 
 export function OwlRail(): React.JSX.Element {
+  // Perf measurement only: counts this rail render for the synthetic foreground
+  // harness (lib/render-probe.ts). A single boolean read, no-op for real users.
+  probeRender('rail')
   const t = useT()
-  const {
-    comp,
-    setView,
-    setMbox,
-    setSelThreadKey,
-    setSelWaitingId,
-    filter,
-    mbox,
-    folderId,
-    resetComp
-  } = usePaper()
+  // Scoped subscriptions: the rail shows the live draft, so it re-renders on
+  // composer text on purpose — but no longer on every unrelated store change.
+  const comp = usePaper((s) => s.comp)
+  const filter = usePaper((s) => s.filter)
+  const mbox = usePaper((s) => s.mbox)
+  const folderId = usePaper((s) => s.folderId)
   const toastNow = usePaper((s) => s.toastNow)
   const tasks = useTasks('open')
   const followups = useFollowups()
@@ -106,15 +105,16 @@ export function OwlRail(): React.JSX.Element {
   }
 
   const openDraft = (threadKey: string): void => {
-    setMbox('inbox')
-    setView('inbox')
-    setSelThreadKey(threadKey)
+    const paper = usePaper.getState()
+    paper.setMbox('inbox')
+    paper.setView('inbox')
+    paper.setSelThreadKey(threadKey)
   }
 
   const deleteRailDraft = (d: RailDraft): void => {
     // First clear the buffer (triggers the save), then delete — the
     // IPC order ensures the delete wins last.
-    if (usePaper.getState().comp.threadKey === d.threadKey) resetComp()
+    if (usePaper.getState().comp.threadKey === d.threadKey) usePaper.getState().resetComp()
     removeDraft(d.threadKey)
     toastNow(t('toastDraftDeleted'))
   }
@@ -233,7 +233,7 @@ export function OwlRail(): React.JSX.Element {
           </span>
           <button
             type="button"
-            onClick={() => setView('tasks')}
+            onClick={() => usePaper.getState().setView('tasks')}
             className="btn-bare ml-auto"
             style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}
           >
@@ -282,7 +282,7 @@ export function OwlRail(): React.JSX.Element {
           </span>
           <button
             type="button"
-            onClick={() => setView('waiting')}
+            onClick={() => usePaper.getState().setView('waiting')}
             className="btn-bare ml-auto"
             style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}
           >
@@ -300,8 +300,8 @@ export function OwlRail(): React.JSX.Element {
             <button
               type="button"
               onClick={() => {
-                setView('waiting')
-                setSelWaitingId(w.messageId)
+                usePaper.getState().setView('waiting')
+                usePaper.getState().setSelWaitingId(w.messageId)
               }}
               className="btn-bare flex-none"
               style={{
