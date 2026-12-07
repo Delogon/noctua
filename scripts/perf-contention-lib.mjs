@@ -178,11 +178,14 @@ export function poolScenario(launches) {
  * compared against a baseline of the same label only.
  */
 export function compareScenarios(pools) {
-  const baseline = pools.idle
+  // The baseline pool may be keyed "idle" or carry a label suffix such as
+  // "idle|none", so match on the scenario name rather than the exact key.
+  const baselineKey = Object.keys(pools).find((key) => key === 'idle' || key.startsWith('idle|'))
+  const baseline = baselineKey ? pools[baselineKey] : undefined
   if (!baseline) return []
   const out = []
   for (const [scenario, pool] of Object.entries(pools)) {
-    if (scenario === 'idle') continue
+    if (scenario === baselineKey) continue
     const deltas = []
     for (const [name, active] of Object.entries(pool.interactions)) {
       const idle = baseline.interactions[name]
@@ -208,7 +211,10 @@ export function compareScenarios(pools) {
       return a === null || a === undefined || b === null || b === undefined ? null : round2(a - b)
     }
     out.push({
-      scenario,
+      // Pooled keys keep their label suffix ("triage|mock"); the comparison
+      // reports the bare scenario name, with the model labels carried below.
+      scenario: scenario.split('|')[0],
+      scenarioKey: scenario,
       labels: {
         baseline: { background: 'idle', model: baseline.modelLabels.join('+') },
         active: { background: 'load', model: pool.modelLabels.join('+') }
