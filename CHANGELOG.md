@@ -38,6 +38,7 @@ die Versionierung folgt [SemVer](https://semver.org/lang/de/).
 ### Changed
 
 - **More reliable AI decisions**: the decision model (System One) now gets one short call per question instead of one long call with every question at once. Each question defines exactly what counts (e.g. a request means a concrete action asked of you, not a newsletter's call to action) and only sees the parts of the email it needs. The security check and rules with an AI condition work the same way (at most 16 AI conditions per email). `ai.decisionMode = single` restores the combined call. `pnpm test:decision-eval` compares both modes on a labelled set of emails against your own Ollama.
+- **Microsoft sign-in on MSAL 7**: `@azure/msal-node` 5.3.1 → 7.0.1. MSAL 6 removed `ILoopbackClient` and the `loopbackClient` request option, and MSAL 7 requires `form_post` in the built-in interactive flow, so Noctua drives the two legs of the authorization-code flow itself (`getAuthCodeUrl` with PKCE S256 and state, then `acquireTokenByCode`) and keeps its abortable loopback server — "cancel" during sign-in, the token cache and the re-login detection work as before.
 
 ### Added
 

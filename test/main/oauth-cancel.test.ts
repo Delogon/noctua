@@ -83,4 +83,41 @@ describe('CancelableLoopbackClient (msal-Loopback mit Abbruchpfad)', () => {
     // The port is free again — nobody is listening anymore
     await expect(fetch(`${uri.replace('localhost', '127.0.0.1')}/?code=x`)).rejects.toThrow()
   })
+
+  // MSAL 7 made its redirect-URI polling private, so the two-leg flow waits
+  // here instead — same 100 ms interval, same 5 s limit, cancel wins.
+  it('waitForRedirectUri liefert die URI, sobald der Server lauscht', async () => {
+    const client = new CancelableLoopbackClient()
+    const listener = client.listenForAuthCode()
+    await expect(client.waitForRedirectUri()).resolves.toMatch(/^http:\/\/localhost:\d+$/)
+    client.cancel('Microsoft-Anmeldung abgebrochen')
+    await expect(listener).rejects.toThrow(/abgebrochen/)
+  })
+
+  it('waitForRedirectUri gibt nach 5 s auf, wenn nichts lauscht', async () => {
+    vi.useFakeTimers()
+    try {
+      const client = new CancelableLoopbackClient()
+      const outcome = client.waitForRedirectUri().then(
+        () => null,
+        (error: AuthError) => error
+      )
+      await vi.advanceTimersByTimeAsync(6000)
+      const error = await outcome
+      expect(error).toBeInstanceOf(AuthError)
+      expect(error?.errorCode).toBe('no_loopback_server_exists')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waitForRedirectUri bricht das Warten bei cancel sofort ab', async () => {
+    const client = new CancelableLoopbackClient()
+    const outcome = client.waitForRedirectUri().then(
+      () => null,
+      (error: Error) => error
+    )
+    client.cancel('Microsoft-Anmeldung abgebrochen')
+    expect((await outcome)?.message).toMatch(/abgebrochen/)
+  })
 })
