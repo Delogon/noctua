@@ -28,5 +28,17 @@ export default defineConfig(
       ...eslintPluginReactRefresh.configs.vite.rules
     }
   },
+  {
+    // Operator and harness scripts stay plain JavaScript on purpose: the
+    // commands documented in docs/DIAGNOSTICS.md run them directly with node,
+    // with no build step. Plain JS cannot express a return type at all, so
+    // explicit-function-return-type is unsatisfiable there (JSDoc does not
+    // count; the rule reads TypeScript annotations only). Switch off just that
+    // one rule for JS; every other rule, including prettier, still applies.
+    files: ['**/*.{js,mjs,cjs}'],
+    rules: {
+      '@typescript-eslint/explicit-function-return-type': 'off'
+    }
+  },
   eslintConfigPrettier
 )

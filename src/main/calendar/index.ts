@@ -9,14 +9,28 @@ import { afterCalendarChanged, initTasksSync } from '../tasks/caldav-sync'
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 /**
- * Verdrahtet Kalender-Sync, Domain-Service und Erinnerungen mit Push-Kanal und
- * Benachrichtigungen. Vom Main-Bootstrap nach openDb() aufgerufen.
+ * Autonomous calendar background work: network sync loops and the reminder
+ * tick. Split out so the startup path can keep every *initialization*
+ * dependency (handlers, task sync, instance window) before the window and stage
+ * only this work after the inbox is usable.
+ */
+export function startCalendarBackground(startSync = true): void {
+  if (startSync) calendarSync.startAll()
+  reminderScheduler.start()
+}
+
+/**
+ * Wires calendar sync, domain service and reminders to the push channel and
+ * notifications. Called by the main bootstrap after openDb().
+ *
+ * `opts.background: false` skips the autonomous starts (sync loops + first
+ * reminder tick); the startup scheduler then calls `startCalendarBackground()`.
  */
 export function initCalendar(
   db: Database.Database,
   push: PushFn,
   notify: NotifyFn,
-  opts: { startSync?: boolean } = {}
+  opts: { startSync?: boolean; background?: boolean } = {}
 ): void {
   setCalendarChangedHandler((accountId, calendarIds) => {
     push('calendar:changed', { accountId, calendarIds })
@@ -28,7 +42,7 @@ export function initCalendar(
       onChanged: (accountId, calendarIds) => {
         push('calendar:changed', { accountId, calendarIds })
         reminderScheduler.tick()
-        // Aufgaben <-> VTODO (3.2): nach Sync/Push die gewählte Liste abgleichen
+        // Tasks <-> VTODO (3.2): reconcile the selected list after sync/push
         afterCalendarChanged(db, accountId, calendarIds)
       },
       onConflict: (info) => push('calendar:conflict', info),
@@ -41,10 +55,9 @@ export function initCalendar(
     onConflict: (info) => push('calendar:conflict', { ...info, kind: 'update', reason: 'conflict' })
   })
   ensureInstanceWindow(db)
-  // startSync=false: nur der Dev-Demo-Modus (keine Server hinter den Demo-Konten)
-  if (opts.startSync !== false) calendarSync.startAll()
   reminderScheduler.init(db, notify)
-  reminderScheduler.start()
+  // startSync=false: dev demo mode only (no servers behind the demo accounts)
+  if (opts.background !== false) startCalendarBackground(opts.startSync !== false)
 }
 
 export function stopCalendar(): void {
