@@ -84,26 +84,23 @@ async function fileToSignatureImage(file: File): Promise<{
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')!
   let scale = Math.min(1, 512 / bitmap.width, 512 / bitmap.height)
-  let dataUri = ''
-  let width = 1
-  let height = 1
 
   // settings:set is deliberately limited; large photos are scaled down
   // proportionally without damaging logos through JPEG compression or cropping.
   for (;;) {
-    width = Math.max(1, Math.round(bitmap.width * scale))
-    height = Math.max(1, Math.round(bitmap.height * scale))
+    const width = Math.max(1, Math.round(bitmap.width * scale))
+    const height = Math.max(1, Math.round(bitmap.height * scale))
     canvas.width = width
     canvas.height = height
     ctx.clearRect(0, 0, width, height)
     ctx.drawImage(bitmap, 0, 0, width, height)
-    dataUri = canvas.toDataURL('image/png')
-    if (dataUri.length <= 85_000 || Math.max(width, height) <= 64) break
+    const dataUri = canvas.toDataURL('image/png')
+    if (dataUri.length <= 85_000 || Math.max(width, height) <= 64) {
+      bitmap.close()
+      return { dataUri, width, height }
+    }
     scale *= Math.max(0.5, Math.sqrt(85_000 / dataUri.length) * 0.92)
   }
-
-  bitmap.close()
-  return { dataUri, width, height }
 }
 
 export function SigSheet(): React.JSX.Element {

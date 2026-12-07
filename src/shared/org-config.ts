@@ -167,7 +167,11 @@ export function parseOrgConfig(raw: string): OrgConfig {
   try {
     json = JSON.parse(raw)
   } catch (e) {
-    throw new Error(`Org-Konfiguration ist kein gültiges JSON: ${(e as Error).message}`)
+    // Message unchanged (callers show it verbatim); `cause` keeps the JSON
+    // parser error available for logs.
+    throw new Error(`Org-Konfiguration ist kein gültiges JSON: ${(e as Error).message}`, {
+      cause: e
+    })
   }
   const result = orgConfigSchema.safeParse(json)
   if (!result.success) {

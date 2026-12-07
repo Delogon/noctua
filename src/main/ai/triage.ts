@@ -431,7 +431,7 @@ export async function runTriage(db: Database.Database, messageId: number): Promi
     logUsage(db, model, inputTokens, outputTokens, costUsd)
 
     const raw = result.text
-    let parsed: z.infer<typeof triageResultSchema> | null = null
+    let parsed: TriageVerdict
     // Explain *before* parsing: an empty answer from a thinking model is not
     // "non-JSON", and that distinction is what the user sees in the job error.
     const issue = answerIssue(raw, result)

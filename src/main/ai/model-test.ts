@@ -219,8 +219,8 @@ export async function runModelTest(profileId: string, model: string): Promise<Mo
 
   for (let attempt = 0; attempt < 2; attempt++) {
     let raw: string
-    let finishReason: string | null = null
-    let reasoningChars = 0
+    let finishReason: string | null
+    let reasoningChars: number
     try {
       const result = await getClient(profile).complete({
         model,
