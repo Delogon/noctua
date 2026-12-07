@@ -124,7 +124,8 @@ for (const [index, { base, scenario, modelArgs }] of launches.entries()) {
   try {
     report = JSON.parse(readFileSync(outPath, 'utf8'))
   } catch {
-    report = null
+    // Missing or unreadable report → stays null, launchEntry records it as
+    // "missing" below.
   }
   const entry = launchEntry(base, report, result.status ?? result.signal ?? null, scenario)
   entries.push(entry)

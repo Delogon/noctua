@@ -2267,8 +2267,8 @@ export async function runAiContentionWorkload(
   const keyHex = randomBytes(32).toString('hex')
   const baseDbPath = join(workDir, 'base.sqlite')
 
-  let seedMs = 0
-  let optimizeMs = 0
+  let seedMs: number
+  let optimizeMs: number
   const phases: PhaseResult[] = []
 
   try {

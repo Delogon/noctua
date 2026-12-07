@@ -39,9 +39,9 @@ export function openDb(): Database.Database {
   if (db) return db
 
   const openStart = performance.now()
-  let migrateMs = 0
-  let migrated = false
-  let migrationsApplied = 0
+  let migrateMs: number
+  let migrated: boolean
+  let migrationsApplied: number
 
   const userData = app.getPath('userData')
   const dbPath = join(userData, 'noctua.sqlite')

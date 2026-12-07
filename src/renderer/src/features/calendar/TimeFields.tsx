@@ -109,7 +109,8 @@ function timeZones(current: string | null): string[] {
   try {
     list = Intl.supportedValuesOf('timeZone')
   } catch {
-    list = []
+    // Runtime without Intl.supportedValuesOf: `list` keeps its empty default,
+    // so UTC and the system zone remain the only choices.
   }
   const set = new Set(['UTC', systemTz(), ...list])
   if (current) set.add(current)
