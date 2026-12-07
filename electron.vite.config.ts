@@ -18,7 +18,11 @@ function loadOrgConfig(): OrgConfig | null {
   try {
     return parseOrgConfig(readFileSync(file, 'utf8'))
   } catch (error) {
-    throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`)
+    // `cause` keeps the original parse error (position, stack) attached while
+    // the message stays exactly what the build log shows.
+    throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error
+    })
   }
 }
 

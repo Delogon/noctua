@@ -55,7 +55,7 @@ function readAllContactStats(db: Database.Database, accountId?: number): StatRow
  */
 function assertMatchesFreshRebuild(db: Database.Database, accountIds: number[]): void {
   const actual = readAllContactStats(db)
-  let expected: StatRow[] = []
+  let expected: StatRow[]
   db.exec('SAVEPOINT ref_check')
   try {
     for (const accountId of accountIds) rebuildContactStats(db, accountId)

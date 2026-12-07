@@ -49,7 +49,7 @@ export function parseServerInput(raw: string): URL {
 const PCHAR_KEEP = /[A-Za-z0-9\-._~!$&'()*+,;=:@]/
 
 function canonicalSegment(segment: string): string {
-  let decoded = segment
+  let decoded: string
   try {
     decoded = decodeURIComponent(segment)
   } catch {

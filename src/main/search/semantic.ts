@@ -717,8 +717,8 @@ export function semanticIndexStatus(
     return storeIndexStatusCache(db, accountId, buildIndexStatus(0, 0, 0))
   }
   const folderPlaceholders = Array.from({ length: folderIds.length }, () => '?').join(',')
-  let totalMessages = 0
-  let searchableMessages = 0
+  let totalMessages: number
+  let searchableMessages: number
   try {
     // Single pass counts both total and FTS-indexed searchable messages via the
     // lightweight `_docsize` PK shadow table instead of scanning `messages` twice.

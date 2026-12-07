@@ -248,7 +248,7 @@ function assertMatchesReference(db: Database.Database, accountId: number): numbe
        FROM contact_stats WHERE account_id = ? ORDER BY addr`
     )
     .all(accountId)
-  let expected: unknown[] = []
+  let expected: unknown[]
   db.exec('SAVEPOINT prof_ref')
   try {
     rebuildContactStats(db, accountId)
