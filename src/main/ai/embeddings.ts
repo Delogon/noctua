@@ -1,40 +1,46 @@
-import { app } from 'electron'
+import { app, powerMonitor } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { htmlToText } from '../mail/parser'
 import { cleanupSearchOrphans, refreshMessageSearchIndex } from '../mail/ingest'
 import { isLocalOnly } from '../privacy'
+import { metrics } from '../diagnostics/metrics'
+import { EMBEDDING_MODEL, ExtractorCache, runExtractor, type EmbedPrefix } from './embed-model'
+import { EMBED_POLICY, withLocalResource, type AiLane } from './local-resource-gate'
 
-export const EMBEDDING_MODEL = 'Xenova/multilingual-e5-base'
-const DIMS = 768
+export { EMBEDDING_MODEL }
 const BATCH = 8
 const SCAN_LIMIT = 48
 const POLL_INTERVAL_MS = 60_000
-
-type Extractor = (
-  texts: string[],
-  options: { pooling: 'mean'; normalize: boolean }
-) => Promise<{ data: Float32Array; dims: number[] }>
-
-let extractorPromise: Promise<Extractor> | null = null
+/** Pause between batches on battery: the index is not worth draining it. */
+const BATTERY_PAUSE_MS = 2_000
+/**
+ * Startup grace: no indexing and no maintenance scans until this long after
+ * start(). The staged startup calls start() once the inbox is usable — exactly
+ * when the user opens the first thread — so arriving mail, the poll or any
+ * other caller of kick() only gets remembered until the grace has passed.
+ * The grace is enforced here, not by the callers.
+ */
+export const STARTUP_GRACE_MS = 30_000
+/** The orphan reconciliation scans FTS and vector tables completely. */
+const ORPHAN_CLEANUP_INTERVAL_MS = 6 * 60 * 60_000
 
 /**
- * Lokale Embeddings (multilingual-e5-small, quantisiert, ~120 MB einmaliger
- * Download in userData/models). Mail-Inhalte verlassen den Rechner fürs
- * Indexieren nicht. E5 verlangt "passage:"/"query:"-Präfixe.
+ * Local embeddings (multilingual-e5-base, quantized, one-time download into
+ * userData/models). Mail contents don't leave the machine for indexing.
  */
 
 function modelCacheDir(): string {
   return process.env.NOCTUA_MODEL_CACHE_DIR?.trim() || join(app.getPath('userData'), 'models')
 }
 
-/** Liegt das (quantisierte) Modell schon im lokalen Cache? Dann braucht es kein Netz. */
+/** Is the (quantized) model already in the local cache? Then it needs no network. */
 export function isEmbeddingModelCached(): boolean {
   return existsSync(join(modelCacheDir(), EMBEDDING_MODEL, 'onnx', 'model_quantized.onnx'))
 }
 
-/** Ohne Download-Erlaubnis (Local only) und ohne Cache steht das Modell nicht bereit. */
+/** Without download permission (Local only) and without cache the model is unavailable. */
 export class EmbeddingModelUnavailableError extends Error {
   constructor() {
     super('Suchmodell nicht geladen („Nur lokal“: Download nur auf Anfrage)')
@@ -42,27 +48,144 @@ export class EmbeddingModelUnavailableError extends Error {
   }
 }
 
-async function getExtractor(allowDownload = !isLocalOnly()): Promise<Extractor> {
-  if (!extractorPromise) {
-    if (!allowDownload && !isEmbeddingModelCached()) throw new EmbeddingModelUnavailableError()
-    extractorPromise = (async () => {
-      const { env, pipeline } = await import('@huggingface/transformers')
-      env.cacheDir = modelCacheDir()
-      const pipe = await pipeline('feature-extraction', EMBEDDING_MODEL, {
-        dtype: 'q8',
-        // Ohne Download-Erlaubnis: nur Cache, keine Hugging-Face-Anfrage
-        local_files_only: !allowDownload
-      })
-      return pipe as unknown as Extractor
-    })()
-    extractorPromise.catch(() => {
-      extractorPromise = null // Download fehlgeschlagen → nächster Versuch später
-    })
-  }
-  return extractorPromise
+/** Where inference runs: a worker thread in the app, in-process in tests. */
+export interface EmbedBackend {
+  /** Without texts only loads the model. */
+  embed(texts: string[], prefix: EmbedPrefix, allowDownload: boolean): Promise<Float32Array[]>
+  stop?(): void
 }
 
-/** Entfernt URL-/Boilerplate-Rauschen, das Embeddings dominiert (Receipts!). */
+class InProcessEmbedder implements EmbedBackend {
+  private readonly cache = new ExtractorCache()
+
+  async embed(
+    texts: string[],
+    prefix: EmbedPrefix,
+    allowDownload: boolean
+  ): Promise<Float32Array[]> {
+    const extractor = await this.cache.get(modelCacheDir(), allowDownload)
+    return texts.length > 0 ? runExtractor(extractor, texts, prefix) : []
+  }
+}
+
+let backend: Promise<EmbedBackend> | null = null
+
+function selectBackend(): Promise<EmbedBackend> {
+  if (!backend) {
+    backend = (async (): Promise<EmbedBackend> => {
+      if (!process.versions.electron || process.env.NOCTUA_EMBED_IN_PROCESS === '1') {
+        return new InProcessEmbedder()
+      }
+      try {
+        const { WorkerEmbedder } = await import('./embed-worker-client')
+        return new WorkerEmbedder(modelCacheDir())
+      } catch (error) {
+        console.warn('[embeddings] worker unavailable, embedding in-process:', error)
+        return new InProcessEmbedder()
+      }
+    })()
+  }
+  return backend
+}
+
+/** Test seam: replaces the inference backend (null = default selection). */
+export function setEmbedBackend(next: EmbedBackend | null): void {
+  void backend?.then((current) => current.stop?.())
+  backend = next ? Promise.resolve(next) : null
+}
+
+/** Pause between batches on AC. 0 = none (NOCTUA_EMBED_AC_PAUSE_MS sets one). */
+function acPauseMs(): number {
+  const raw = Number(process.env.NOCTUA_EMBED_AC_PAUSE_MS ?? 0)
+  return Number.isFinite(raw) && raw > 0 ? raw : 0
+}
+
+/**
+ * Unload the embedding worker after this long without any embedding request
+ * (indexing or search): frees the model's memory (~280 MB) at the price of a
+ * cold model load on the next search. Off by default (0): the trade-off needs
+ * a measured cold-load time on the real model. NOCTUA_EMBED_IDLE_UNLOAD_MS sets it.
+ */
+function idleUnloadMs(): number {
+  const raw = Number(process.env.NOCTUA_EMBED_IDLE_UNLOAD_MS ?? 0)
+  return Number.isFinite(raw) && raw > 0 ? raw : 0
+}
+
+let embedInFlight = 0
+// Global performance (not node:perf_hooks): the same clock the test suite can fake.
+let lastEmbedAt = performance.now()
+let idleTimer: NodeJS.Timeout | null = null
+
+function touchEmbed(): void {
+  lastEmbedAt = performance.now()
+  if (idleTimer === null && idleUnloadMs() > 0) {
+    idleTimer = setInterval(unloadIdleBackend, 30_000)
+    idleTimer.unref?.()
+  }
+}
+
+function unloadIdleBackend(): void {
+  if (!backend || embedInFlight > 0) return
+  if (performance.now() - lastEmbedAt < idleUnloadMs()) return
+  const current = backend
+  // The next embed() selects the backend again and re-spawns the worker lazily.
+  backend = null
+  metrics.count('ai.embed.unloadedIdle')
+  void current.then((b) => b.stop?.())
+}
+
+/**
+ * One embedding request through the local resource gate. Exported for the
+ * scheduling tests; callers use embedQuery() or the indexer.
+ */
+export async function embed(
+  texts: string[],
+  prefix: EmbedPrefix,
+  allowDownload = !isLocalOnly(),
+  /** Query embeddings are what the user waits for (search, chat); passages are background indexing. */
+  lane: AiLane = prefix === 'query' ? 'foreground' : 'background'
+): Promise<Float32Array[]> {
+  embedInFlight += 1
+  touchEmbed()
+  try {
+    if (!allowDownload && !isEmbeddingModelCached()) throw new EmbeddingModelUnavailableError()
+    const current = await selectBackend()
+    return await withLocalResource({
+      resource: 'embed',
+      policy: EMBED_POLICY,
+      label: 'embed',
+      kind: 'embed',
+      lane,
+      run: async () => {
+        try {
+          return await current.embed(texts, prefix, allowDownload)
+        } catch (error) {
+          // The worker died (or never started): keep search working in-process
+          if (error instanceof Error && error.name === 'EmbedWorkerUnavailableError') {
+            console.warn('[embeddings] worker failed, embedding in-process:', error.message)
+            current.stop?.()
+            const fallback = new InProcessEmbedder()
+            backend = Promise.resolve(fallback)
+            return fallback.embed(texts, prefix, allowDownload)
+          }
+          throw error
+        }
+      }
+    })
+  } finally {
+    embedInFlight -= 1
+  }
+}
+
+function onBattery(): boolean {
+  try {
+    return powerMonitor.isOnBatteryPower()
+  } catch {
+    return false
+  }
+}
+
+/** Removes URL/boilerplate noise that dominates embeddings (receipts!). */
 export function cleanForEmbedding(text: string): string {
   return text
     .replace(/\[image:[^\]]*\]/gi, ' ')
@@ -71,19 +194,6 @@ export function cleanForEmbedding(text: string): string {
     .replace(/[-_=*]{4,}/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-async function embed(texts: string[], prefix: 'passage' | 'query'): Promise<Float32Array[]> {
-  const extractor = await getExtractor()
-  const output = await extractor(
-    texts.map((t) => `${prefix}: ${t}`),
-    { pooling: 'mean', normalize: true }
-  )
-  const results: Float32Array[] = []
-  for (let i = 0; i < texts.length; i++) {
-    results.push(output.data.slice(i * DIMS, (i + 1) * DIMS) as Float32Array)
-  }
-  return results
 }
 
 export function embedQuery(text: string): Promise<Float32Array[]> {
@@ -115,13 +225,38 @@ export interface EmbeddingIndexStatus {
   model: {
     id: typeof EMBEDDING_MODEL
     state: EmbeddingModelState
-    /** Modelldateien liegen lokal vor (Suche funktioniert ohne Netz) */
+    /** Model files are available locally (search works without network) */
     cached: boolean
     error: string | null
   }
 }
 
-/** Indexiert Message-Bodies im Hintergrund in die vec0-Tabelle. */
+/**
+ * States that still need a vector, driven from the partial index
+ * idx_embed_pending (migration 040): its WHERE must match exactly, including
+ * the model literal. Newest messages first, from searchable folders only.
+ */
+export const PENDING_ROWS_SQL = `SELECT m.id, m.subject, m.from_name, m.from_addr, b.text_plain, b.html_raw,
+       coalesce((
+         SELECT group_concat(coalesce(a.filename, ''), ' ')
+         FROM attachments a WHERE a.message_id = m.id
+       ), '') AS attachment_names,
+       s.content_hash
+  FROM message_embedding_state s
+  CROSS JOIN messages m ON m.id = s.message_id
+  JOIN message_bodies b ON b.message_id = m.id
+  JOIN folders f ON f.id = m.folder_id
+  WHERE (
+      s.embedded_hash IS NULL
+      OR s.embedded_hash != s.content_hash
+      OR s.embedding_model IS NULL
+      OR s.embedding_model != '${EMBEDDING_MODEL}'
+    )
+    AND m.body_state = 'full'
+    AND f.special_use IN ('\\Inbox', '\\Sent', '\\Archive')
+  ORDER BY m.date DESC LIMIT ?`
+
+/** Indexes message bodies in the background into the vec0 table. */
 export class EmbeddingIndexer {
   private db: Database.Database | null = null
   private timer: NodeJS.Timeout | null = null
@@ -130,16 +265,40 @@ export class EmbeddingIndexer {
   private reconciled = false
   private modelState: EmbeddingModelState = 'not_loaded'
   private modelError: string | null = null
+  private lastOrphanCleanup = 0
+  /** Set by start(): the startup grace counts from here (null = never started). */
+  private startedAt: number | null = null
+  private kickPending = false
 
   init(db: Database.Database): void {
     this.db = db
-    const cleaned = cleanupSearchOrphans(db)
+  }
+
+  /** True while the startup grace after start() is running. */
+  private inStartupGrace(): boolean {
+    return this.startedAt !== null && Date.now() - this.startedAt < STARTUP_GRACE_MS
+  }
+
+  /**
+   * Orphan cleanup and the legacy state backfill: full synchronous scans of
+   * the main process, so they never run during the startup grace. Scheduled
+   * once at the end of the grace (before the first indexing pass).
+   */
+  maintain(): void {
+    if (!this.db) return
+    if (this.inStartupGrace()) {
+      // The end of the grace runs it anyway; a direct early call is just dropped.
+      metrics.count('ai.embed.maintenanceDeferred')
+      return
+    }
+    const cleaned = metrics.time('ai.embed.cleanupOrphans', () => cleanupSearchOrphans(this.db!))
+    this.lastOrphanCleanup = Date.now()
     if (cleaned.fts + cleaned.vectors + cleaned.states > 0) {
       console.log(
         `[embeddings] Orphans entfernt: ${cleaned.fts} FTS, ${cleaned.vectors} Vektoren, ${cleaned.states} Staende`
       )
     }
-    this.ensureSearchStates()
+    metrics.time('ai.embed.ensureStates', () => this.ensureSearchStates())
   }
 
   start(): void {
@@ -158,22 +317,41 @@ export class EmbeddingIndexer {
         console.warn('[embeddings] reindex:', error)
       }
     }
-    this.startupTimer = setTimeout(() => this.kick(), 30_000)
+    this.startedAt = Date.now()
+    this.kickPending = false
+    // End of the grace: maintenance first, then the first indexing pass
+    this.startupTimer = setTimeout(() => {
+      this.startupTimer = null
+      this.maintain()
+      this.kickPending = false
+      this.kick()
+    }, STARTUP_GRACE_MS)
     this.timer = setInterval(() => this.kick(), POLL_INTERVAL_MS)
   }
 
   stop(): void {
     if (this.timer) clearInterval(this.timer)
     if (this.startupTimer) clearTimeout(this.startupTimer)
+    if (idleTimer) clearInterval(idleTimer)
     this.timer = null
     this.startupTimer = null
+    idleTimer = null
+    // A stopped indexer has no grace: nothing would ever release a deferred kick.
+    this.startedAt = null
+    this.kickPending = false
+    void backend?.then((current) => current.stop?.())
   }
 
   isReady(): boolean {
     return this.modelState === 'ready'
   }
 
-  /** Wahrer lokaler Stand; zaehlt nur aktuelle Vektoren des aktiven Modells. */
+  /** Read-only: an indexing batch is running right now (no database work). */
+  isBusy(): boolean {
+    return this.running
+  }
+
+  /** True local state; counts only current vectors of the active model. */
   getStatus(): EmbeddingIndexStatus {
     if (!this.db) {
       return {
@@ -189,11 +367,11 @@ export class EmbeddingIndexer {
         }
       }
     }
-    // Der Zustand kommt allein aus message_embedding_state (indiziert). Ein
-    // `EXISTS (… message_vecs …)` pro Zeile wäre genauer, kostet auf einem
-    // 40k-Postfach aber ein bis drei Sekunden im Main-Prozess — und da vec0
-    // keinen Rowid-Index hat, wächst das quadratisch. Fehlende Vektoren fängt
-    // stattdessen reconcileMissingVectors() einmal pro Sitzung ab.
+    // The state comes solely from message_embedding_state (indexed). An
+    // `EXISTS (… message_vecs …)` per row would be more accurate, but costs one to
+    // three seconds in the main process on a 40k mailbox — and since vec0
+    // has no rowid index, it grows quadratically. Missing vectors are instead
+    // caught once per session by reconcileMissingVectors().
     const counts = this.db
       .prepare(
         `SELECT count(*) AS eligible,
@@ -223,30 +401,46 @@ export class EmbeddingIndexer {
     }
   }
 
+  /**
+   * Index pending messages. During the startup grace after start() the call
+   * is only remembered: indexing begins when the grace ends, whatever called
+   * kick() — arriving mail, the poll, an explicit caller. An indexer that was
+   * never started (tests, tools) indexes at once.
+   */
   kick(): void {
     if (!this.db || this.running) return
+    if (this.inStartupGrace()) {
+      if (!this.kickPending) metrics.count('ai.embed.kickDeferred')
+      this.kickPending = true
+      return
+    }
     this.running = true
+    metrics.gauge('ai.embed.running', 1)
     void this.drain()
       .catch((error) => {
         this.modelState = 'error'
         this.modelError = error instanceof Error ? error.message : String(error)
+        if (error instanceof EmbeddingModelUnavailableError) metrics.count('ai.embed.unavailable')
+        else metrics.count('ai.embed.errors')
         console.warn('[embeddings]', this.modelError)
       })
       .finally(() => {
         this.running = false
+        metrics.gauge('ai.embed.running', 0)
       })
   }
 
   /**
-   * Ausdrücklicher Download des Suchmodells (Einstellungen → „Suchmodell laden").
-   * Der einzige Weg, der bei Local only ins Netz darf — danach läuft die
-   * Indexierung wie gewohnt.
+   * Explicit download of the search model (Settings → "Load search model").
+   * The only path allowed onto the network under Local only — afterwards
+   * indexing runs as usual.
    */
   async downloadModel(): Promise<void> {
     this.modelState = 'loading'
     this.modelError = null
     try {
-      await getExtractor(true)
+      // User-initiated: never wait behind the background index
+      await embed([], 'passage', true, 'foreground')
       this.modelState = 'ready'
     } catch (error) {
       this.modelState = 'error'
@@ -256,7 +450,10 @@ export class EmbeddingIndexer {
     this.kick()
   }
 
-  /** Migrationen kennen keine SHA-256-Funktion; bestehende Bodies hier nachziehen. */
+  /**
+   * Migrations have no SHA-256 function; backfill existing bodies here. Once
+   * per session (init): every new envelope and body creates its state row.
+   */
   private ensureSearchStates(): void {
     if (!this.db) return
     const missing = this.db
@@ -271,16 +468,17 @@ export class EmbeddingIndexer {
       )
       .all() as Array<{ id: number }>
     if (missing.length === 0) return
+    metrics.count('ai.embed.statesBackfilled', missing.length)
     this.db.transaction(() => {
       missing.forEach(({ id }) => refreshMessageSearchIndex(this.db!, id))
     })()
   }
 
   /**
-   * Eine Migration kann die vec0-Tabelle neu anlegen (022 hat das getan),
-   * während message_embedding_state die Nachrichten weiter als eingebettet
-   * führt. Zwei billige Zählungen erkennen das; nur dann wird der teure
-   * Zeilenabgleich fällig — statt bei jedem Poll.
+   * A migration can recreate the vec0 table (022 did that),
+   * while message_embedding_state still lists the messages as embedded.
+   * Two cheap counts detect this; only then is the expensive
+   * row reconciliation due — instead of on every poll.
    */
   private reconcileMissingVectors(): void {
     if (this.reconciled || !this.db) return
@@ -304,50 +502,42 @@ export class EmbeddingIndexer {
              AND NOT EXISTS (SELECT 1 FROM message_vecs v WHERE v.rowid = message_id)`
         )
         .run().changes
-      if (cleared > 0) console.log(`[embeddings] ${cleared} verwaiste Staende zurueckgesetzt`)
+      if (cleared > 0) {
+        metrics.count('ai.embed.reconciledCleared', cleared)
+        console.log(`[embeddings] ${cleared} verwaiste Staende zurueckgesetzt`)
+      }
     } catch (error) {
       console.warn('[embeddings] reconcile:', error)
     }
   }
 
   private pendingRows(): IndexRow[] {
-    this.ensureSearchStates()
-    return this.db!.prepare(
-      `SELECT m.id, m.subject, m.from_name, m.from_addr, b.text_plain, b.html_raw,
-                coalesce((
-                  SELECT group_concat(coalesce(a.filename, ''), ' ')
-                  FROM attachments a WHERE a.message_id = m.id
-                ), '') AS attachment_names,
-                s.content_hash
-         FROM messages m JOIN message_bodies b ON b.message_id = m.id
-         JOIN folders f ON f.id = m.folder_id
-         JOIN message_embedding_state s ON s.message_id = m.id
-         WHERE m.body_state = 'full'
-           AND f.special_use IN ('\\Inbox', '\\Sent', '\\Archive')
-           AND (
-             s.embedded_hash IS NULL
-             OR s.embedded_hash != s.content_hash
-             OR s.embedding_model IS NULL
-             OR s.embedding_model != ?
-           )
-         ORDER BY m.date DESC LIMIT ?`
-    ).all(EMBEDDING_MODEL, SCAN_LIMIT) as IndexRow[]
+    const rows = metrics.time(
+      'ai.embed.pendingQuery',
+      () => this.db!.prepare(PENDING_ROWS_SQL).all(SCAN_LIMIT) as IndexRow[]
+    )
+    metrics.gauge('ai.embed.lastScanRows', rows.length)
+    return rows
   }
 
   private async drain(): Promise<void> {
-    // Local only: ohne gecachtes Modell kein automatischer Download — die
-    // Suche läuft dann nur über FTS, bis der Nutzer das Modell ausdrücklich lädt.
+    // Local only: without a cached model no automatic download — search
+    // then runs via FTS only until the user explicitly loads the model.
     if (isLocalOnly() && !isEmbeddingModelCached()) {
+      metrics.count('ai.embed.skippedUnavailable')
       if (this.modelState !== 'loading') this.modelState = 'not_loaded'
       return
     }
     this.reconcileMissingVectors()
     let rows = this.pendingRows()
-    // Der Waisen-Abgleich scannt FTS- und Vektortabelle komplett. Im
-    // Normalfall (nichts zu indexieren) lohnt das nicht alle 60 Sekunden —
-    // init() räumt beim Start auf, danach nur noch bei echter Arbeit.
+    // The orphan reconciliation scans the FTS and vector tables completely. In
+    // the normal case (nothing to index) that's not worth it every 60 seconds —
+    // init() cleans up on start, afterwards only when there's real work.
     if (rows.length === 0) return
-    cleanupSearchOrphans(this.db!)
+    if (Date.now() - this.lastOrphanCleanup >= ORPHAN_CLEANUP_INTERVAL_MS) {
+      metrics.time('ai.embed.cleanupOrphans', () => cleanupSearchOrphans(this.db!))
+      this.lastOrphanCleanup = Date.now()
+    }
     const insert = this.db!.prepare('INSERT INTO message_vecs (rowid, embedding) VALUES (?, ?)')
     const remove = this.db!.prepare('DELETE FROM message_vecs WHERE rowid = ?')
     const currentHash = this.db!.prepare(
@@ -370,20 +560,35 @@ export class EmbeddingIndexer {
         })
         if (this.modelState !== 'ready') this.modelState = 'loading'
         this.modelError = null
-        const vectors = await embed(texts, 'passage')
+        const vectors = await metrics.timeAsync('ai.embed.batch', () => embed(texts, 'passage'), {
+          messages: batch.length
+        })
+        metrics.count('ai.embed.messages', batch.length)
         this.modelState = 'ready'
+        let written = 0
+        let skippedStale = 0
         const tx = this.db!.transaction(() => {
           batch.forEach((row, index) => {
             const current = currentHash.get(row.id) as { content_hash: string } | undefined
-            // Body koennte sich waehrend der Modell-Inferenz geaendert haben.
-            if (!current || current.content_hash !== row.content_hash) return
+            // Body might have changed during model inference.
+            if (!current || current.content_hash !== row.content_hash) {
+              skippedStale += 1
+              return
+            }
             remove.run(BigInt(row.id))
             insert.run(BigInt(row.id), toBlob(vectors[index]))
             const now = Date.now()
             markIndexed.run(row.content_hash, EMBEDDING_MODEL, now, now, row.id, row.content_hash)
+            written += 1
           })
         })
-        tx()
+        metrics.time('ai.embed.writeTx', () => tx(), { messages: batch.length })
+        if (written > 0) metrics.count('ai.embed.indexed', written)
+        if (skippedStale > 0) metrics.count('ai.embed.skippedStale', skippedStale)
+        // Yield between batches; on battery also give the CPU a rest
+        await new Promise((resolve) =>
+          setTimeout(resolve, onBattery() ? BATTERY_PAUSE_MS : acPauseMs())
+        )
       }
       console.log(`[embeddings] ${rows.length} Nachrichten indexiert`)
       rows = this.pendingRows()
