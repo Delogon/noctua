@@ -1,9 +1,9 @@
-// Provider-Abstraktion für alle AI-Aufrufe: ein Profil (Endpunkt) + ein
-// LlmClient, der je nach API-Stil Chat Completions oder Responses spricht.
+// Provider abstraction for all AI calls: a profile (endpoint) + an
+// LlmClient that speaks Chat Completions or Responses depending on the API style.
 
 export type ApiStyle = 'chat' | 'responses'
 export type ProfilePreset = 'openrouter' | 'custom'
-/** `decision`: Entscheidungsmodell (Ollama System One), optional und nur lokal sinnvoll */
+/** `decision`: decision model (Ollama System One), optional and only useful locally */
 export type AiTask = 'triage' | 'draft' | 'stt' | 'decision'
 
 export const OPENROUTER_PROFILE_ID = 'openrouter'
@@ -14,12 +14,12 @@ export interface AiProfile {
   name: string
   baseUrl: string
   apiStyle: ApiStyle
-  /** lokal/On-Prem (true) oder externer Dienst (false) — Grundlage für „Local only" */
+  /** local/on-prem (true) or external service (false) — basis for "Local only" */
   isLocal: boolean
   preset: ProfilePreset
-  /** von der Organisation (Org-Konfiguration) bereitgestellt: URL/Stil/Name gesperrt, nur der Key editierbar */
+  /** provided by the organization (org config): URL/style/name locked, only the key editable */
   managed: boolean
-  /** Key im Vault hinterlegt (der Key selbst verlässt den Main-Prozess nie) */
+  /** key stored in the vault (the key itself never leaves the main process) */
   hasKey: boolean
 }
 
@@ -32,25 +32,50 @@ export interface LlmMessage {
   content: string | ContentPart[]
 }
 
+/**
+ * Reasoning ("thinking") budget for models that do it. `none` turns it off —
+ * Noctua's tasks are single-question classification and short extraction, where
+ * thinking only burns the token budget (see chat-completions.ts).
+ */
+export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high'
+
 export interface LlmRequest {
   model: string
   messages: LlmMessage[]
   temperature?: number
   maxTokens?: number
-  /** JSON-Modus — Call-Sites setzen es nur dort, wo sie es schon vorher taten */
+  /** JSON mode — call sites set it only where they already did before */
   json?: boolean
+  /**
+   * Overrides the per-profile default (local servers: `none`). `null` means
+   * "leave it to the server/model" — for tasks where thinking can help, see the
+   * note in drafts.ts about the measured price.
+   */
+  reasoningEffort?: ReasoningEffort | null
 }
 
 export interface LlmUsage {
   inputTokens: number
   outputTokens: number
-  /** nur bei OpenRouter aussagekräftig, sonst 0 */
+  /** only meaningful for OpenRouter, otherwise 0 */
   costUsd: number
 }
 
 export interface LlmResult {
   text: string
   usage: LlmUsage
+  /**
+   * `finish_reason` of the server (`stop`, `length`, …) — null when the server
+   * does not report one (e.g. some streams). `length` means the answer was cut
+   * off by the token limit, which is worth saying out loud at call sites.
+   */
+  finishReason?: string | null
+  /**
+   * Characters of reasoning ("thinking") the model produced that are NOT part of
+   * `text`. Non-zero together with an empty `text` means the model thought
+   * instead of answering — the most common failure with thinking models.
+   */
+  reasoningChars?: number
 }
 
 export interface ModelInfo {
@@ -58,12 +83,18 @@ export interface ModelInfo {
   promptPerM: number
   completionPerM: number
   context: number
-  /** nimmt Audio als Input (Diktat-Transkription) */
+  /** accepts audio as input (dictation transcription) */
   audioIn: boolean
 }
 
 export interface CallOptions {
   signal?: AbortSignal
+  /**
+   * Streams only: called with the cumulative length of the reasoning ("thinking")
+   * text that arrives before the answer. Lets a caller show progress while a
+   * thinking model works — the composer would otherwise look frozen for a minute.
+   */
+  onReasoning?: (chars: number) => void
 }
 
 export interface LlmClient {
@@ -71,8 +102,8 @@ export interface LlmClient {
   stream(req: LlmRequest, onDelta: (text: string) => void, opts?: CallOptions): Promise<LlmResult>
   listModels(): Promise<ModelInfo[]>
   /**
-   * Nur Clients, die Audio können; sonst fehlt die Methode. Liefert das rohe
-   * Transkript samt Usage (bei OpenRouter fallen Kosten an).
+   * Only on clients that can handle audio; otherwise the method is absent. Returns
+   * the raw transcript plus usage (OpenRouter incurs costs).
    */
   transcribe?(audioBase64: string, format: 'wav' | 'mp3', model: string): Promise<LlmResult>
 }

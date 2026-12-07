@@ -15,13 +15,27 @@ export const useI18n = create<I18nState>((set) => ({
   }
 }))
 
-export function initLanguage(): void {
+/**
+ * Applies the remembered UI language. `prefetched` comes from the startup
+ * batch read (`settings:getMany`); without it the key is fetched on its own.
+ * The default ('de') stays untouched for missing/foreign values.
+ */
+export function applyStartupLanguage(prefetched?: string | null): boolean {
+  if (prefetched === 'en' || prefetched === 'de') {
+    if (useI18n.getState().lang !== prefetched) useI18n.setState({ lang: prefetched })
+    return true
+  }
+  return false
+}
+
+export function initLanguage(prefetched?: string | null): void {
+  if (applyStartupLanguage(prefetched)) return
   void invoke('settings:get', { key: 'ui.language' }).then((r) => {
-    if (r.value === 'en' || r.value === 'de') useI18n.setState({ lang: r.value })
+    applyStartupLanguage(r.value)
   })
 }
 
-/** Übersetzt einen Key; {platzhalter} werden ersetzt. */
+/** Translates a key; {placeholders} are replaced. */
 export function t(key: StringKey, vars?: Record<string, string | number>): string {
   const lang = useI18n.getState().lang
   let s: string = STRINGS[key][lang]
@@ -31,13 +45,13 @@ export function t(key: StringKey, vars?: Record<string, string | number>): strin
   return s
 }
 
-/** Hook-Variante: abonniert Sprachwechsel. */
+/** Hook variant: subscribes to language changes. */
 export function useT(): typeof t {
   useI18n((s) => s.lang)
   return t
 }
 
-/** Datumszeile im Masthead: TUE, 7 JULY 2026 / DI., 7. JULI 2026 */
+/** Date line in the masthead: TUE, 7 JULY 2026 / DI., 7. JULI 2026 */
 export function mastheadDate(lang: Lang, now = new Date()): string {
   const s = now
     .toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', {
@@ -50,7 +64,7 @@ export function mastheadDate(lang: Lang, now = new Date()): string {
   return s
 }
 
-/** Relative Zeit für Listenzeilen: 09:41 heute, sonst Wochentag/Datum. */
+/** Relative time for list rows: 09:41 today, otherwise weekday/date. */
 export function rowTime(lang: Lang, ts: number | null): string {
   if (!ts) return ''
   const d = new Date(ts)
@@ -73,7 +87,7 @@ export function rowTime(lang: Lang, ts: number | null): string {
     .toUpperCase()
 }
 
-/** Kompakte Zeitdifferenz für die Thread-Pfeile: „4 T. 5 Std." / "4 d 5 h". */
+/** Compact time difference for the thread arrows: "4 T. 5 Std." / "4 d 5 h". */
 export function formatGap(lang: Lang, ms: number): string {
   const mins = Math.max(1, Math.round(ms / 60_000))
   const days = Math.floor(mins / 1440)
