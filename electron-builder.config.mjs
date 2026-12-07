@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-// Org-Konfiguration (Company Edition, src/shared/org-config.ts): dieselbe Quelle wie
+// Org-Konfiguration (Company Edition, docs/ORG-CONFIG.md): dieselbe Quelle wie
 // electron.vite.config.ts. Validiert wird dort (Schema in src/shared/org-config.ts;
 // `electron-vite build` läuft in allen Build-Skripten VOR electron-builder),
 // hier werden nur die Branding-Felder gelesen. Ohne Datei bleiben die
