@@ -14,7 +14,7 @@ export const MAX_QUESTIONS = 64
 const DEFAULT_TIMEOUT_MS = 60_000
 const TRUNCATION_MARKER = '\n[… gekürzt]'
 
-// --- Schemas (mirror the System One API: capabilities/decision + openapi.yaml) -------------------------------
+// --- Schemas (mirror docs/capabilities/decision + openapi.yaml) -------------------------------
 
 const instructionsSchema = z.string().trim().min(1)
 

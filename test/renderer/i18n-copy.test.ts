@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { STRINGS } from '@renderer/i18n/strings'
 
 /**
- * Copy hygiene for the string table. Not a test of
+ * Copy hygiene for the string table (see docs/GLOSSARY.md). Not a test of
  * individual word choice, but heuristics against the typical regressions:
  * empty texts, lost placeholders, formal „Sie“ address, „Post“ for email.
  */

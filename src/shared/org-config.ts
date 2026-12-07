@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 /**
  * Organization config ("Company Edition"): optional, embedded at build time
- * (example: build/org-config.example.json). Without a file every behavior stays as in
+ * (see docs/ORG-CONFIG.md). Without a file every behavior stays as in
  * upstream. All fields are optional; unknown fields are an error
  * (typos should stop the build, not silently fizzle out).
  *

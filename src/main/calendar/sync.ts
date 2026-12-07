@@ -40,6 +40,7 @@ import {
  * (2) reconcile the calendar list, (3) per calendar check the ctag and then sync
  * incrementally via sync-collection (RFC 6578) or — without support or
  * with an invalid token — via ETag comparison (calendar-query + multiget).
+ * See docs/CALDAV.md.
  */
 
 export type CalSyncState = 'idle' | 'connecting' | 'syncing' | 'error' | 'needs-reauth' | 'off'

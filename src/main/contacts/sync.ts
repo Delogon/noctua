@@ -24,7 +24,7 @@ import {
  * loop: same credentials, same backoff, needs-reauth is shared via
  * DavAuthError. Per address book: check ctag, then sync-collection
  * (RFC 6578) or — without support/with an invalid token — ETag comparison
- * with addressbook-multiget.
+ * with addressbook-multiget. See docs/CARDDAV.md.
  */
 
 export interface ContactsSyncContext {

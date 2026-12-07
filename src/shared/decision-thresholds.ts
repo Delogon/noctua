@@ -1,7 +1,7 @@
 // Thresholds for decision models (Ollama System One). The models return
 // probabilities (noul: P(true) 0..1, score: weighted mean of the level
 // indices); from these values on a question counts as "yes". Constants so
-// tests and UI cite the same numbers.
+// tests, docs and UI cite the same numbers (docs/DECISIONS.md).
 
 /** has_request: the mail asks the account owner for something → have a task title written */
 export const HAS_REQUEST_THRESHOLD = 0.5

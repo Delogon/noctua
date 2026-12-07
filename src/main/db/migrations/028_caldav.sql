@@ -72,7 +72,7 @@ CREATE INDEX IF NOT EXISTS idx_cal_objects_uid ON cal_objects(calendar_id, uid);
 CREATE INDEX IF NOT EXISTS idx_cal_objects_recurring ON cal_objects(calendar_id, has_rrule);
 
 -- Materialized occurrences. Non-recurring objects always, recurring ones
--- for a rolling window. All-day entries additionally
+-- for a rolling window (see docs/CALDAV.md). All-day entries additionally
 -- carry calendar days (start_day inclusive, end_day exclusive, 'YYYY-MM-DD').
 CREATE TABLE IF NOT EXISTS cal_instances (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
