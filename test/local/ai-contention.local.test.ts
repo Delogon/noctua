@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -164,7 +164,7 @@ describe('AI contention workload contracts (synthetic, isolated)', () => {
       }
       expect(validateSafeLocalModelCacheDir(tempCache).ok).toBe(true)
       rmSync(onnxFile)
-      symlinkSync(join(modelDir, 'config.json'), onnxFile)
+      linkSync(join(modelDir, 'config.json'), onnxFile)
       expect(validateSafeLocalModelCacheDir(tempCache)).toEqual({
         ok: false,
         reason: 'unsafe_cache_path'

@@ -11,7 +11,8 @@ import {
 import { invokeContract, pushContract } from '@shared/ipc-contract'
 import { DiagnosticsService } from '@main/diagnostics/service'
 import { metrics } from '@main/diagnostics/metrics'
-import { assertPerfSmokeIsolation, buildScrubbedSmokeEnv } from '@main/dev/perf-smoke-guard'
+import { assertPerfSmokeIsolation } from '@main/dev/perf-smoke-guard'
+import { buildScrubbedSmokeEnv } from '../../scripts/perf-smoke-env.mjs'
 import {
   clearRendererDiagnostics,
   countRendererMetric,

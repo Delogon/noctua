@@ -53,9 +53,9 @@ const max = (values) => {
 }
 
 /** One launch report (completed or not) as the aggregator sees it. */
-export function launchEntry(file, report, exitCode) {
+export function launchEntry(file, report, exitCode, scenario = null) {
   if (!report || report.format !== 'noctua-foreground-contention/1') {
-    return { file, exitCode, status: 'missing', scenario: null, reason: 'no launch report written' }
+    return { file, exitCode, status: 'missing', scenario, reason: 'no launch report written' }
   }
   return {
     file,

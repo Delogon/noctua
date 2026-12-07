@@ -349,8 +349,8 @@ export interface ContentionLaunchReport {
     stubEmbed: { batches: number; texts: number; totalMs: number; meanBatchMs: number } | null
     /** ai.embed.batch as the app's histogram sees it (bucket bounds, not exact) */
     embedBatch: TimingSummary | null
-    /** Which inference path actually ran (production code falls back in-process when the worker cannot start) */
-    backendUsed: 'worker_thread' | 'in_process_fallback' | 'not_used'
+    /** Backend observed during the measurement window. */
+    backendUsed: 'in_process_stub' | 'worker_thread' | 'in_process_fallback' | 'not_used'
     note: string
   }
   jobProgress: {
@@ -700,6 +700,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
     }
     const activeSpec = spec
     const ui = createUiDriver(getWin)
+    const isolation = isolationBlock()
     const exitWith = (code: number): void => {
       aiQueue.stop()
       embeddingIndexer.stop()
@@ -748,6 +749,8 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
 
       // --- Seed the synthetic inbox into the scratch profile ------------------
       await ui.waitFor('initial inbox rows', async () => {
+        const win = getWin()
+        if (!win || win.isDestroyed() || win.webContents.isLoadingMainFrame()) return false
         const rows = await ui.js<number>('document.querySelectorAll(".list-row").length')
         return (rows ?? 0) > 0
       })
@@ -755,7 +758,9 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       const seedStart = performance.now()
       db.transaction((count: number) => {
         for (let i = 0; i < count; i++) {
-          ingestSyntheticMessage(target.accountId, target.inboxFolderId, now)
+          if (!ingestSyntheticMessage(target.accountId, target.inboxFolderId, now)) {
+            throw new Error(`Failed to ingest synthetic inbox message ${i + 1}`)
+          }
         }
       })(config.messages)
       const seededMs = Math.round(performance.now() - seedStart)
@@ -835,8 +840,9 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       const win = getWin()
       if (!win || win.isDestroyed()) throw new Error('main window gone before the measurement')
       win.webContents.setBackgroundThrottling(false)
-      await win.webContents.loadURL(win.webContents.getURL())
+      win.webContents.reload()
       await ui.waitFor('seeded inbox rows', async () => {
+        if (win.isDestroyed() || win.webContents.isLoadingMainFrame()) return false
         const rows = await ui.js<number>(
           'Number(document.querySelector("[data-mail-list-scroll] [aria-setsize]")?.getAttribute("aria-setsize"))'
         )
@@ -853,6 +859,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
         'Boolean(window.__noctuaProbe && window.__noctuaProbe.isActive())'
       )
       if (!probeActive) throw new Error('renderer render probe did not activate')
+      console.log(`[contention] Measuring ${config.scenario} over ${config.rounds} action rounds`)
       push('diagnostics:request', { action: 'reset' })
 
       const initialTriagePending = countTriagePending(db)
@@ -1103,8 +1110,11 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
 
       const triageCompleted = c['ai.job.triage.completed'] ?? 0
       const embedIndexed = c['ai.embed.indexed'] ?? 0
-      const backendUsed = workerFallback ? 'in_process_fallback' :
-        embeddingRoute === 'production_onnx_worker' && embedIndexed > 0 ? 'worker_thread' : 'not_used'
+      let backendUsed: ContentionLaunchReport['modelResource']['backendUsed'] = 'not_used'
+      if (workerFallback) backendUsed = 'in_process_fallback'
+      else if (embedIndexed > 0) {
+        backendUsed = embeddingRoute === 'production_onnx_worker' ? 'worker_thread' : 'in_process_stub'
+      }
       const embedBatch = finalSnap.timings.find((t) => t.name === 'ai.embed.batch') ?? null
       const kind: ModelResourceKind =
         embeddingRoute === 'production_onnx_worker'
@@ -1124,7 +1134,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
         createdAt: new Date().toISOString(),
         labels: labelsFor(spec, embeddingRoute),
         config: configBlock(config),
-        isolation: isolationBlock(),
+        isolation,
         dataset: { syntheticMessages: config.messages, seededMs, initialTriagePending, initialEmbedPending },
         window: { wallMs, rounds: config.rounds, actionOrder, wheelFallback },
         interactions: {},
@@ -1241,6 +1251,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
         ['ipc.threads:list', 'ipc.threads:get'].some((name) => !finalSnap.timings.some((t) => t.name === name && t.count > 0))
           ? 'missing expected mail IPC timings'
           : null,
+        report.appResources.summary.sqlCalls === 0 ? 'missing native SQL samples' : null,
         spec.triage && (!triageCompleted || !loopbackSeen) ? 'triage made no progress through loopback' : null,
         spec.embed && !embedIndexed ? 'embedding indexer made no progress' : null,
         spec.ingest && !ingestReplayed ? 'sync replay ingested no messages' : null,
@@ -1271,7 +1282,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
               activeSpec,
               null
             ),
-            isolation: isolationBlock()
+            isolation
           },
           outPath
         )

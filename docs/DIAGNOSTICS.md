@@ -714,9 +714,10 @@ harness version kept only the histogram and the maximum per launch, not each cli
 
 ### Pending measurements and tooling
 
-- **Foreground under load in Electron.** The contention matrix landed in the working tree while this
-  was written and has not been evaluated: there is no measurement of paint timings while triage and
-  indexing run, and the matrix needs at least 30 launches per scenario for a p95.
+- **Foreground under real sync and model load.** The Electron matrix measures folder, thread,
+  keyboard and wheel actions under deterministic triage, embedding and ingest replay. It takes more
+  launches to estimate tails for rare uncached folder loads and empty-folder paints. Real IMAP and
+  model inference need separate measurements.
 - **Real local models.** No e5 embedding weights, no Ollama model and no built Apple Foundation
   Models helper were available on the reference machine. Unmeasured: inference latency, memory of
   the loaded model, cold load after an idle unload, the effect of the thread cap on the real model,
@@ -724,8 +725,8 @@ harness version kept only the histogram and the maximum per launch, not each cli
   `unavailable` without a cache; `local_openai_server` needs the loopback URL of a real local server.
 - **Startup on a large mailbox and from a cold system cache**, and the cost of real IMAP, CalDAV and
   provider starts. Startup p95/p99: three launches are not enough.
-- **Keyboard, scroll, composer and burst latency** with enough samples. The render probe exists; a
-  first p95 needs at least 20 launches per phase.
+- **Composer and burst latency under load.** The contention matrix covers inbox navigation and
+  scrolling. Its mock replay provides a baseline for further interaction scripts.
 - **Cause of the 50k → 100k cliff** for index status and lexical search: a repeated 100k run on an
   idle host, with a page-cache size sweep and SQLCipher against plaintext.
 - **Search**: a fixture with realistic term frequency, the vector path (the fixture has no

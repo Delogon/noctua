@@ -105,39 +105,43 @@ console.log(
 
 const entries = []
 for (const [index, { base, scenario, modelArgs }] of launches.entries()) {
-    const outPath = join(outDir, 'launches', `${base}.json`)
-    const logPath = join(outDir, 'launches', `${base}.log`)
-    process.stdout.write(`[${index + 1}/${launches.length}] ${base} … `)
-    const started = Date.now()
-    const result = spawnSync(
-      process.execPath,
-      [join(root, 'scripts', 'perf-smoke.mjs'), '--scenario', scenario, '--out', outPath, ...passthrough, ...modelArgs],
-      { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-    )
-    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
-    writeFileSync(logPath, output, { mode: 0o600 })
-    let report = null
-    try {
-      report = JSON.parse(readFileSync(outPath, 'utf8'))
-    } catch {
-      report = null
-    }
-    const entry = launchEntry(base, report, result.status ?? result.signal ?? null)
-    entries.push(entry)
-    console.log(
-      `${entry.status}${entry.reason ? ` (${entry.reason})` : ''} in ${((Date.now() - started) / 1000).toFixed(1)} s, exit ${entry.exitCode}`
-    )
-    if (entry.status !== 'completed') {
-      const tail = output
-        .split('\n')
-        .filter((line) => line.includes('[contention]') || line.includes('[perf-smoke]'))
-        .slice(-5)
-        .join('\n')
-      if (tail) console.log(`    ${tail.replace(/\n/g, '\n    ')}`)
-    }
-    if (cooldownMs > 0 && index < launches.length - 1) {
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, cooldownMs)
-    }
+  const outPath = join(outDir, 'launches', `${base}.json`)
+  const logPath = join(outDir, 'launches', `${base}.log`)
+  process.stdout.write(`[${index + 1}/${launches.length}] ${base} … `)
+  const started = Date.now()
+  const result = spawnSync(
+    process.execPath,
+    [
+      join(root, 'scripts', 'perf-smoke.mjs'),
+      '--scenario', scenario, '--out', outPath,
+      ...passthrough, ...modelArgs
+    ],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  )
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+  writeFileSync(logPath, output, { mode: 0o600 })
+  let report = null
+  try {
+    report = JSON.parse(readFileSync(outPath, 'utf8'))
+  } catch {
+    report = null
+  }
+  const entry = launchEntry(base, report, result.status ?? result.signal ?? null, scenario)
+  entries.push(entry)
+  console.log(
+    `${entry.status}${entry.reason ? ` (${entry.reason})` : ''} in ${((Date.now() - started) / 1000).toFixed(1)} s, exit ${entry.exitCode}`
+  )
+  if (entry.status !== 'completed') {
+    const tail = output
+      .split('\n')
+      .filter((line) => line.includes('[contention]') || line.includes('[perf-smoke]'))
+      .slice(-5)
+      .join('\n')
+    if (tail) console.log(`    ${tail.replace(/\n/g, '\n    ')}`)
+  }
+  if (cooldownMs > 0 && index < launches.length - 1) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, cooldownMs)
+  }
 }
 
 const agg = aggregateLaunches(entries)

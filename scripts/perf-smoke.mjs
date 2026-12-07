@@ -55,6 +55,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { buildScrubbedSmokeEnv } from './perf-smoke-env.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const mainEntry = join(root, 'out', 'main', 'index.js')
@@ -158,7 +159,8 @@ if (inContentionMode) {
 }
 
 const timeoutMs = Number(
-  process.env.NOCTUA_PERF_SMOKE_TIMEOUT_MS || (inContentionMode ? 300_000 : 45_000)
+  process.env.NOCTUA_PERF_SMOKE_TIMEOUT_MS ||
+    (inContentionMode ? 35_000 + Math.max(6, Math.min(20, contention.rounds || 6)) * 10_000 : 45_000)
 )
 // Scratch profile only: a fresh temp dir, or a reused temp dir the caller owns
 // (second launch then runs against an existing, already migrated DB).
@@ -167,7 +169,11 @@ const ownsUserDataDir = !reuseDir
 let userDataDir
 if (reuseDir) {
   const scratchPrefix = scratchRoot + sep
-  const canonicalParent = realpathSync(dirname(reuseDir))
+  let scratchParent = dirname(reuseDir)
+  while (!existsSync(scratchParent) && scratchParent !== dirname(scratchParent)) {
+    scratchParent = dirname(scratchParent)
+  }
+  const canonicalParent = realpathSync(scratchParent)
   if (canonicalParent !== scratchRoot && !canonicalParent.startsWith(scratchPrefix)) {
     console.error(`[perf-smoke] --user-data-dir must live inside ${scratchRoot} (scratch only)`)
     process.exit(2)
@@ -185,14 +191,7 @@ if (reuseDir) {
 
 // Inherit only OS, session and locale settings needed to launch Electron.
 // Credentials, dev seeding/self-test flags and renderer overrides stay out.
-const env = {}
-for (const key of [
-  'PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'USERPROFILE', 'SystemRoot',
-  'DISPLAY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'XAUTHORITY',
-  'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ'
-]) {
-  if (process.env[key] !== undefined) env[key] = process.env[key]
-}
+const env = buildScrubbedSmokeEnv(process.env)
 env.NOCTUA_DEV = '1'
 env.NOCTUA_DEMO_SEED = '1'
 env.NOCTUA_DEMO_LANG = 'en'
@@ -235,14 +234,17 @@ const child = spawn(electronBinary, args, {
 })
 
 let timedOut = false
+let forceKillTimer
 const timer = setTimeout(() => {
   timedOut = true
   console.error(`[perf-smoke] Timed out after ${timeoutMs} ms`)
   child.kill('SIGTERM')
+  forceKillTimer = setTimeout(() => child.kill('SIGKILL'), 3_000)
 }, timeoutMs)
 
 child.on('exit', (code, signal) => {
   clearTimeout(timer)
+  clearTimeout(forceKillTimer)
   if (ownsUserDataDir) rmSync(userDataDir, { recursive: true, force: true })
   if (timedOut) process.exit(124)
   if (signal) process.exit(1)

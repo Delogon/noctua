@@ -16,7 +16,8 @@ import {
   summarizeResources,
   type ResourceSample
 } from '@main/dev/foreground-contention'
-import { assertPerfSmokeIsolation, buildScrubbedSmokeEnv } from '@main/dev/perf-smoke-guard'
+import { assertPerfSmokeIsolation } from '@main/dev/perf-smoke-guard'
+import { buildScrubbedSmokeEnv } from '../../scripts/perf-smoke-env.mjs'
 import {
   aggregateLaunches,
   compareScenarios,
@@ -119,6 +120,7 @@ describe('foreground contention harness: isolation contract', () => {
         NOCTUA_TEST_SELF_SEND: '1',
         NOCTUA_AI_CONTENTION: '1',
         NOCTUA_MODEL_CACHE_DIR: '/some/real/profile/models',
+        ELECTRON_RUN_AS_NODE: '1',
         ELECTRON_RENDERER_URL: 'http://localhost:5173'
       },
       {
@@ -140,6 +142,7 @@ describe('foreground contention harness: isolation contract', () => {
       'NOCTUA_TEST_SELF_SEND',
       'NOCTUA_AI_CONTENTION',
       'NOCTUA_MODEL_CACHE_DIR',
+      'ELECTRON_RUN_AS_NODE',
       'ELECTRON_RENDERER_URL'
     ]) {
       expect(env[key]).toBeUndefined()
@@ -405,9 +408,13 @@ describe('foreground contention aggregation (scripts/perf-contention-lib.mjs)', 
     const delta = cmp.interactionDeltas[0]
     expect(delta.active.p99Ms).toBe(11)
     expect(delta.sufficient.active).toEqual({ p50: false, p95: false, p99: false })
-    expect(renderMarkdown({ scenarios: pools, comparisons: [cmp], failedLaunches: [] })).toContain(
-      '| probe.keyboard.key | – / – / – (n=10) | – / – / – (n=10) |'
-    )
+    expect(renderMarkdown({
+      launchCount: 2,
+      completedLaunches: 2,
+      scenarios: pools,
+      comparisons: [cmp],
+      failedLaunches: []
+    })).toContain('| probe.keyboard.key | – / – / – (n=10) | – / – / – (n=10) |')
   })
 
   it('never pools mock and real launches of one scenario together and lists failed launches as non-measurements', () => {

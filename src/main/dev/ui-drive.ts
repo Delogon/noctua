@@ -27,7 +27,19 @@ export function createUiDriver(getWin: () => BrowserWindow | null): UiDriver {
   const js = async <T = unknown>(code: string): Promise<T | null> => {
     const w = getWin()
     if (!w || w.isDestroyed()) return null
-    return (await w.webContents.executeJavaScript(code)) as T
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return (await Promise.race([
+        w.webContents.executeJavaScript(code),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error('Timed out waiting for the measurement renderer'))
+          }, 10_000)
+        })
+      ])) as T
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   const clickAt = (x: number, y: number): void => {
@@ -78,8 +90,9 @@ export function createUiDriver(getWin: () => BrowserWindow | null): UiDriver {
 
   const clickThreadRow = async (index: number): Promise<void> => {
     const selector = `[data-mail-list-scroll] [data-index="${index}"] .list-row`
-    await waitFor(`virtual mail row ${index} to mount`, async () => {
-      return (await js<boolean>(`(() => {
+    await waitFor(
+      `virtual mail row ${index} to mount`,
+      async () => (await js<boolean>(`(() => {
         if (document.querySelector(${JSON.stringify(selector)})) return true
         const scroller = document.querySelector('[data-mail-list-scroll]')
         const first = scroller?.querySelector('[data-index]')
@@ -88,12 +101,14 @@ export function createUiDriver(getWin: () => BrowserWindow | null): UiDriver {
         // overscan cannot cause us to jump past the requested row.
         scroller.scrollTop += Math.sign(${index} - Number(first.dataset.index)) * scroller.clientHeight
         return false
-      })()`)) === true
-    }, 3_000)
+      })()`)) === true,
+      3_000
+    )
     if (!(await clickSelector(selector, 0))) throw new Error(`Mail row ${index} was covered`)
+    const selected = `${selector}[data-selected="true"]`
     await waitFor(
       `mail row ${index} to be selected by the click`,
-      async () => (await js<boolean>(`!!document.querySelector(${JSON.stringify(`${selector}[data-selected="true"]`)})`)) === true,
+      async () => (await js<boolean>(`!!document.querySelector(${JSON.stringify(selected)})`)) === true,
       3_000
     )
   }
@@ -122,9 +137,7 @@ export function createUiDriver(getWin: () => BrowserWindow | null): UiDriver {
   }
 
   const listScrollTop = async (): Promise<number> =>
-    (await js<number>(
-      'document.querySelector("[data-mail-list-scroll]")?.scrollTop ?? 0'
-    )) ?? 0
+    (await js<number>('document.querySelector("[data-mail-list-scroll]")?.scrollTop ?? 0')) ?? 0
 
   return { js, clickAt, clickSelector, clickThreadRow, waitFor, sendKey, wheelOverList, listScrollTop }
 }

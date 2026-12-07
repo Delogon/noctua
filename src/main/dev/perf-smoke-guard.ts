@@ -97,18 +97,3 @@ export function assertPerfSmokeIsolation(input: PerfSmokeIsolationInput): void {
     throw new Error('perf-smoke on macOS requires --use-mock-keychain (no real Keychain access)')
   }
 }
-
-/** Scrubs inherited NOCTUA_* and ELECTRON_RENDERER_URL vars from an env object. */
-export function buildScrubbedSmokeEnv(
-  baseEnv: Record<string, string | undefined>,
-  smokeVars: Record<string, string>
-): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const key of Object.keys(baseEnv)) {
-    if (key.startsWith('NOCTUA_')) continue
-    if (key === 'ELECTRON_RENDERER_URL') continue
-    const value = baseEnv[key]
-    if (value !== undefined) out[key] = value
-  }
-  return { ...out, ...smokeVars }
-}
