@@ -216,7 +216,6 @@ interface ProbeSnapshot {
   renders: Record<string, number>
   interactions: ProbeInteractionSample[]
   frames: Array<{ ms: number; at: number }>
-  longTasks: { count: number; totalMs: number; maxMs: number }
 }
 
 export interface LoopWindow {
@@ -721,17 +720,20 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       let embeddingRoute: EmbeddingRoute | null = spec.embed ? 'in_process_stub' : null
       let realCacheDir: string | null = null
       if (config.realModel === 'production_onnx') {
+        if (!spec.embed || spec.triage || spec.ingest) {
+          throw new Error('contention real-model route requires the embedding-only scenario')
+        }
+        embeddingRoute = 'production_onnx_worker'
         const check = validateSafeLocalModelCacheDir(config.modelCacheDir ?? undefined)
         if (!check.ok) {
           writeReport(
-            emptyReport('unavailable', `embedding:${check.reason}`, config, spec, null),
+            emptyReport('unavailable', `embedding:${check.reason}`, config, spec, embeddingRoute),
             outPath
           )
           exitWith(3)
           return
         }
         realCacheDir = check.cacheDir
-        embeddingRoute = spec.embed ? 'production_onnx_worker' : null
       }
 
       const db = getDb()
@@ -816,12 +818,11 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
 
       // Production code falls back in-process when the worker cannot start; the
       // report must name the path that actually ran.
-      let backendUsed: ContentionLaunchReport['modelResource']['backendUsed'] = 'not_used'
-      if (embeddingRoute === 'production_onnx_worker') backendUsed = 'worker_thread'
+      let workerFallback = false
       const originalWarn = console.warn
       console.warn = (...args: unknown[]): void => {
-        if (typeof args[0] === 'string' && args[0].includes('[embeddings] worker failed')) {
-          backendUsed = 'in_process_fallback'
+        if (typeof args[0] === 'string' && /^\[embeddings\] worker (failed|unavailable)/.test(args[0])) {
+          workerFallback = true
         }
         originalWarn(...args)
       }
@@ -833,11 +834,18 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       // Fresh renderer against the fully seeded mailbox.
       const win = getWin()
       if (!win || win.isDestroyed()) throw new Error('main window gone before the measurement')
-      win.webContents.reload()
+      win.webContents.setBackgroundThrottling(false)
+      await win.webContents.loadURL(win.webContents.getURL())
       await ui.waitFor('seeded inbox rows', async () => {
-        const rows = await ui.js<number>('document.querySelectorAll(".list-row").length')
-        return (rows ?? 0) > 0
+        const rows = await ui.js<number>(
+          'Number(document.querySelector("[data-mail-list-scroll] [aria-setsize]")?.getAttribute("aria-setsize"))'
+        )
+        return (rows ?? 0) >= Math.min(config.messages, 300)
       })
+      win.show()
+      win.focus()
+      win.moveTop()
+      app.focus({ steal: true })
       await wait(config.settleMs)
 
       await ui.js('document.dispatchEvent(new CustomEvent("noctua:probe-enable")); true')
@@ -845,6 +853,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
         'Boolean(window.__noctuaProbe && window.__noctuaProbe.isActive())'
       )
       if (!probeActive) throw new Error('renderer render probe did not activate')
+      push('diagnostics:request', { action: 'reset' })
 
       const initialTriagePending = countTriagePending(db)
       const initialEmbedPending = embeddingIndexer.getStatus().pending
@@ -959,9 +968,9 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       const interactionSamples: Record<string, number[]> = {}
       const renders: Record<string, number> = {}
       const frames: number[] = []
-      let longTasks = { count: 0, totalMs: 0, maxMs: 0 }
       let wheelFallback = false
       const actionOrder: string[] = []
+      const groups = Math.min(config.rounds, Math.floor((config.messages - 1) / 4))
       const probeSnapshot = async (): Promise<ProbeSnapshot | null> =>
         ui.js<ProbeSnapshot | null>('window.__noctuaProbe ? window.__noctuaProbe.snapshot() : null')
       const probeReset = async (): Promise<void> => {
@@ -981,13 +990,6 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
             renders[name] = (renders[name] ?? 0) + count
           }
         }
-        if (snapshot?.longTasks) {
-          longTasks = {
-            count: longTasks.count + snapshot.longTasks.count,
-            totalMs: round2(longTasks.totalMs + snapshot.longTasks.totalMs),
-            maxMs: Math.max(longTasks.maxMs, snapshot.longTasks.maxMs)
-          }
-        }
       }
       const runPhase = async (phase: string, fn: () => Promise<void>): Promise<void> => {
         await probeReset()
@@ -1002,22 +1004,19 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
             if (!(await ui.clickSelector('.mailbox-tab', tabIndex))) {
               throw new Error(`Failed to click .mailbox-tab[${tabIndex}]`)
             }
+            await ui.waitFor(`mailbox tab ${tabIndex} to be selected by the click`, async () =>
+              (await ui.js<boolean>(`document.querySelectorAll('.mailbox-tab')[${tabIndex}]?.getAttribute('aria-pressed') === 'true'`)) === true
+            )
             await wait(250)
           }
         })
-        // Thread opens: four fresh rows (uncached), then the same rows again (cached).
-        const fresh = [0, 1, 2, 3].map((k) => round * 4 + k)
+        // Descending groups keep the j/k script from warming rows targeted in
+        // later rounds. A small inbox can reuse groups in a long run.
+        const firstRow = 1 + (groups - 1 - (round % groups)) * 4
+        const rows = [firstRow, firstRow + 1, firstRow + 2, firstRow + 3]
         await runPhase('threadOpen', async () => {
-          for (const rowIndex of fresh) {
-            if (!(await ui.clickSelector('.list-row', rowIndex))) {
-              throw new Error(`Failed to click .list-row[${rowIndex}]`)
-            }
-            await wait(250)
-          }
-          for (const rowIndex of [...fresh].reverse()) {
-            if (!(await ui.clickSelector('.list-row', rowIndex))) {
-              throw new Error(`Failed to click .list-row[${rowIndex}] again`)
-            }
+          for (const rowIndex of [...rows, ...rows]) {
+            await ui.clickThreadRow(rowIndex)
             await wait(250)
           }
         })
@@ -1104,6 +1103,8 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
 
       const triageCompleted = c['ai.job.triage.completed'] ?? 0
       const embedIndexed = c['ai.embed.indexed'] ?? 0
+      const backendUsed = workerFallback ? 'in_process_fallback' :
+        embeddingRoute === 'production_onnx_worker' && embedIndexed > 0 ? 'worker_thread' : 'not_used'
       const embedBatch = finalSnap.timings.find((t) => t.name === 'ai.embed.batch') ?? null
       const kind: ModelResourceKind =
         embeddingRoute === 'production_onnx_worker'
@@ -1130,12 +1131,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
         interactionSamples,
         renders,
         frames: dist(frames),
-        longTasks: {
-          count: longTasks.count,
-          totalMs: longTasks.totalMs,
-          maxMs: longTasks.maxMs,
-          recent: renderer.longTasks?.recent ?? []
-        },
+        longTasks: renderer.longTasks ?? { count: 0, totalMs: 0, maxMs: 0, recent: [] },
         mainLoop: {
           resolutionMs: 1,
           windowMs: LOOP_WINDOW_MS,
@@ -1151,7 +1147,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
         },
         modelResource: {
           kind,
-          cpuSeparable: embeddingRoute === 'production_onnx_worker',
+          cpuSeparable: false,
           loopback: loopbackDelta(loopbackAfter, loopbackBefore),
           stubEmbed: stubStats
             ? {
@@ -1167,7 +1163,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
             embeddingRoute === 'in_process_stub'
               ? 'Stub embedding batches and the loopback chat mock run on the main process event loop: their CPU is part of mainCpuPct and cannot be separated. Their service times are configured constants, not model latency.'
               : embeddingRoute === 'production_onnx_worker'
-                ? `Production embedding backend in use: ${backendUsed}. ONNX runs in the worker thread: otherThreadsCpuPct (process CPU minus main-thread CPU) is the model-side CPU share of the app process; no external model process is involved.`
+                ? `Production embedding backend: ${backendUsed}. Batch time includes scheduling and any cold model load. App CPU and RSS include the worker and native ONNX threads. Other-thread CPU also includes unrelated Electron threads.`
                 : spec.triage
                   ? 'The loopback chat mock runs on the main process event loop: its CPU is part of mainCpuPct and cannot be separated. Its service time is a configured constant, not model latency.'
                   : 'No model resource was used in this launch.'
@@ -1228,17 +1224,41 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
         report.interactions[key] = dist(values)
       }
       // Evidence that the triage path stayed on the mock: every text-model
-      // request of the window must have been answered by the loopback server.
+      // response comes from the mock; the last request may still be in transit.
       const textRequests =
         (c['ai.provider.request.chat.background'] ?? 0) + (c['ai.provider.request.chat.foreground'] ?? 0)
       const loopbackSeen = report.modelResource.loopback?.requestsReceived ?? 0
+      const missing = [
+        (interactionSamples['probe.folderSwitch.pointer']?.length ?? 0) !== config.rounds * 5
+          ? 'missing observed mailbox tab input'
+          : null,
+        (interactionSamples['probe.threadOpen.pointer']?.length ?? 0) !== config.rounds * 8
+          ? 'missing observed thread row input'
+          : null,
+        (interactionSamples['probe.keyboard.key']?.length ?? 0) !== Math.min(config.rounds * 40, MAX_RAW_SAMPLES)
+          ? 'missing observed keyboard input'
+          : null,
+        ['ipc.threads:list', 'ipc.threads:get'].some((name) => !finalSnap.timings.some((t) => t.name === name && t.count > 0))
+          ? 'missing expected mail IPC timings'
+          : null,
+        spec.triage && (!triageCompleted || !loopbackSeen) ? 'triage made no progress through loopback' : null,
+        spec.embed && !embedIndexed ? 'embedding indexer made no progress' : null,
+        spec.ingest && !ingestReplayed ? 'sync replay ingested no messages' : null,
+        !spec.triage && triageCompleted ? 'unexpected triage replay' : null,
+        !spec.embed && embedIndexed ? 'unexpected embedding replay' : null,
+        embeddingRoute === 'production_onnx_worker' && backendUsed !== 'worker_thread'
+          ? 'production embedding worker did not complete the run'
+          : null
+      ].filter(Boolean)
       if (textRequests > loopbackSeen) {
-        report.caveats.push(
-          `Isolation warning: ${textRequests} chat requests left the app but the loopback mock saw only ${loopbackSeen}.`
-        )
+        report.caveats.push(`At capture the app had admitted ${textRequests} chat requests and the mock had received ${loopbackSeen}.`)
+      }
+      if (missing.length > 0) {
+        report.status = 'failed'
+        report.unavailableReason = missing.join(', ')
       }
       writeReport(report, outPath)
-      exitWith(0)
+      exitWith(report.status === 'completed' ? 0 : 1)
     } catch (error) {
       console.error('[contention] FAILED:', error)
       try {

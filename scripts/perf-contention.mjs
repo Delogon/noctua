@@ -23,9 +23,9 @@
  *        [--ingest-ms MS] [--ingest-batch N] [--settle-ms MS]
  *
  * --real-model is the separate opt-in real local-model route (production ONNX
- * embedding worker, verified offline cache, never an installed profile). A
- * missing cache makes those launches report `unavailable` (exit 3); they are
- * listed, never aggregated as measurements.
+ * embedding worker, verified offline cache, never an installed profile). It
+ * adds a separate embedding-only launch per repeat, after all mock launches.
+ * A missing cache produces a labelled `unavailable` result (exit 3).
  *
  * Prerequisite: ./node_modules/.bin/electron-vite build
  */
@@ -56,6 +56,7 @@ const scenarios = String(option('--scenarios', CONTENTION_SCENARIOS.join(',')))
 const repeats = Math.max(1, Math.floor(Number(option('--repeats', '3')) || 3))
 const outDir = resolve(option('--out', join(root, 'test', 'local', 'out', `contention-${Date.now()}`)))
 const label = option('--label', '')
+const realModel = option('--real-model', null)
 const cooldownMs = Math.max(0, Number(option('--cooldown-ms', '3000')) || 0)
 const passthrough = []
 for (const flag of [
@@ -65,8 +66,7 @@ for (const flag of [
   '--embed-ms',
   '--ingest-ms',
   '--ingest-batch',
-  '--settle-ms',
-  '--real-model'
+  '--settle-ms'
 ]) {
   const value = option(flag, null)
   if (value !== null) passthrough.push(flag, value)
@@ -83,27 +83,35 @@ if (!scenarios.includes('idle')) {
 }
 
 mkdirSync(join(outDir, 'launches'), { recursive: true })
+if (readdirSync(join(outDir, 'launches')).length > 0) {
+  console.error('[perf-contention] Choose a new --out directory to preserve the previous launches.')
+  process.exit(2)
+}
 const startedAt = new Date()
+const launches = []
+for (let repeat = 1; repeat <= repeats; repeat++) {
+  // Rotate the order so thermal/background drift does not always hit the same scenario.
+  const order = scenarios.map((_, i) => scenarios[(i + repeat - 1) % scenarios.length])
+  for (const scenario of order) launches.push({ base: `${scenario}-${repeat}`, scenario, modelArgs: [] })
+}
+if (realModel) {
+  for (let repeat = 1; repeat <= repeats; repeat++) {
+    launches.push({ base: `embed-real-${repeat}`, scenario: 'embed', modelArgs: ['--real-model', realModel] })
+  }
+}
 console.log(
-  `[perf-contention] ${scenarios.length} scenarios × ${repeats} launches → ${outDir}${label ? ` (label: ${label})` : ''}`
+  `[perf-contention] ${launches.length} launches → ${outDir}${label ? ` (label: ${label})` : ''}`
 )
 
 const entries = []
-let index = 0
-for (let repeat = 1; repeat <= repeats; repeat++) {
-  // Rotate the order per repeat so thermal/background drift does not always
-  // hit the same scenario first or last.
-  const order = scenarios.map((_, i) => scenarios[(i + repeat - 1) % scenarios.length])
-  for (const scenario of order) {
-    index += 1
-    const base = `${scenario}-${repeat}`
+for (const [index, { base, scenario, modelArgs }] of launches.entries()) {
     const outPath = join(outDir, 'launches', `${base}.json`)
     const logPath = join(outDir, 'launches', `${base}.log`)
-    process.stdout.write(`[${index}/${scenarios.length * repeats}] ${base} … `)
+    process.stdout.write(`[${index + 1}/${launches.length}] ${base} … `)
     const started = Date.now()
     const result = spawnSync(
       process.execPath,
-      [join(root, 'scripts', 'perf-smoke.mjs'), '--scenario', scenario, '--out', outPath, ...passthrough],
+      [join(root, 'scripts', 'perf-smoke.mjs'), '--scenario', scenario, '--out', outPath, ...passthrough, ...modelArgs],
       { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
     )
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
@@ -127,10 +135,9 @@ for (let repeat = 1; repeat <= repeats; repeat++) {
         .join('\n')
       if (tail) console.log(`    ${tail.replace(/\n/g, '\n    ')}`)
     }
-    if (cooldownMs > 0 && !(repeat === repeats && scenario === order[order.length - 1])) {
+    if (cooldownMs > 0 && index < launches.length - 1) {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, cooldownMs)
     }
-  }
 }
 
 const agg = aggregateLaunches(entries)
@@ -141,6 +148,7 @@ const summary = {
   finishedAt: new Date().toISOString(),
   scenarios,
   repeats,
+  realModelRequested: realModel !== null,
   outDir,
   launchCount: agg.launchCount,
   completedLaunches: agg.completedLaunches,

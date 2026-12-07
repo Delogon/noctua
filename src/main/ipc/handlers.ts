@@ -99,6 +99,7 @@ import {
 import type { AiTask } from '../ai/providers/types'
 import { embeddingIndexer, isEmbeddingModelCached } from '../ai/embeddings'
 import { aiQueue } from '../ai/queue'
+import { noteForegroundActivity } from '../ai/local-resource-gate'
 import { checkForUpdates } from '../updates'
 import { buildNetworkConnections } from '../network-connections'
 import { getOrgConfig, productName, resolveUpdateFeed } from '../org-config'
@@ -631,6 +632,7 @@ export const handlers: IpcHandlers = {
   'threads:mboxCounts': ({ accountId }) => mboxCounts(getDb(), accountId),
 
   'threads:get': async ({ threadKey }) => {
+    noteForegroundActivity()
     const db = getDb()
     let messages = getThreadMessages(db, threadKey)
     const missing = messages.filter((m) => m.bodyState === 'none')

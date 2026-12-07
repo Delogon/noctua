@@ -429,7 +429,10 @@ export function runPerfSmoke(getWin: () => BrowserWindow | null, push: PushFn): 
           callsFor(burstStartedCalls, 'ipc.threads:mboxCounts'),
         foldersRefetches:
           callsFor(burstEndedCalls, 'ipc.folders:list') -
-          callsFor(burstStartedCalls, 'ipc.folders:list')
+          callsFor(burstStartedCalls, 'ipc.folders:list'),
+        tasksListRefetches:
+          callsFor(burstEndedCalls, 'ipc.tasks:list') -
+          callsFor(burstStartedCalls, 'ipc.tasks:list')
       }
 
       await runPhase('compose', composePhase)

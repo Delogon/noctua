@@ -1,7 +1,7 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   CONTENTION_SCENARIOS,
   contentionConfigFromEnv,
@@ -27,7 +27,15 @@ import {
   renderMarkdown
 } from '../../scripts/perf-contention-lib.mjs'
 
-const scratch = (): string => mkdtempSync(join(tmpdir(), 'noctua-contention-test-'))
+const scratchDirs: string[] = []
+const scratch = (): string => {
+  const dir = mkdtempSync(join(tmpdir(), 'noctua-contention-test-'))
+  scratchDirs.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of scratchDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
 
 describe('foreground contention harness: scenarios and labels', () => {
   it('parses known scenarios strictly', () => {
@@ -100,7 +108,7 @@ describe('foreground contention harness: scenarios and labels', () => {
 })
 
 describe('foreground contention harness: isolation contract', () => {
-  it('accepts only the contention namespace besides the plain smoke variables', () => {
+  it('accepts documented contention knobs alongside the plain smoke variables', () => {
     const dir = scratch()
     const env = buildScrubbedSmokeEnv(
       {
@@ -171,10 +179,22 @@ describe('foreground contention harness: isolation contract', () => {
     expect(() => check({ ...base, NOCTUA_AI_CONTENTION_EMBED_MODE: 'production_onnx' })).toThrow(
       /refused unexpected inherited/
     )
+    expect(() => check({ ...base, NOCTUA_PERF_SMOKE_CONTENTION_UNKNOWN: '1' })).toThrow(
+      /refused unexpected inherited/
+    )
+    expect(() => check({ ...base, ELECTRON_RENDERER_URL: 'http://localhost:5173' })).toThrow(
+      /requires the built renderer/
+    )
+    expect(() => check({ ...base, NOCTUA_DEMO_LOCAL_ONLY: '0' })).toThrow(/requires NOCTUA_DEMO_LOCAL_ONLY=1/)
     expect(() => check({ ...base, NOCTUA_PERF_SMOKE_CONTENTION_SCENARIO: 'x' }, { actualUserDataDir: other })).toThrow(
       /userData mismatch/
     )
+    expect(() => check({ ...base, NOCTUA_PERF_SMOKE_USER_DATA_DIR: tmpdir() }, { actualUserDataDir: tmpdir() })).toThrow(
+      /must be a child of the system temp directory/
+    )
     expect(() => check(base, { hasMockKeychain: false })).toThrow(/use-mock-keychain/)
+    writeFileSync(join(dir, 'noctua.sqlite'), '')
+    expect(() => check(base)).toThrow(/requires a fresh scratch profile/)
   })
 })
 
@@ -385,6 +405,9 @@ describe('foreground contention aggregation (scripts/perf-contention-lib.mjs)', 
     const delta = cmp.interactionDeltas[0]
     expect(delta.active.p99Ms).toBe(11)
     expect(delta.sufficient.active).toEqual({ p50: false, p95: false, p99: false })
+    expect(renderMarkdown({ scenarios: pools, comparisons: [cmp], failedLaunches: [] })).toContain(
+      '| probe.keyboard.key | – / – / – (n=10) | – / – / – (n=10) |'
+    )
   })
 
   it('never pools mock and real launches of one scenario together and lists failed launches as non-measurements', () => {

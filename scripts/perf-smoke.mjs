@@ -78,9 +78,7 @@ let workloadMs = Number(process.env.NOCTUA_PERF_STARTUP_WORKLOAD_MS ?? 0)
 let threads = Number(process.env.NOCTUA_PERF_SMOKE_THREADS ?? 0)
 let reuseDir = ''
 let localOnly = false
-let recoveryMsGiven = false
-// Contention run knobs (NOCTUA_PERF_SMOKE_CONTENTION_*: the one namespace the
-// in-app guard accepts besides the plain smoke variables).
+// Contention knobs also listed in the app's pre-DB smoke guard.
 const contention = {
   scenario: '',
   rounds: 6,
@@ -98,7 +96,6 @@ for (let i = 2; i < process.argv.length; i++) {
     i += 1
   } else if (process.argv[i] === '--recovery-ms' && process.argv[i + 1]) {
     recoveryMs = Number(process.argv[i + 1])
-    recoveryMsGiven = true
     i += 1
   } else if (process.argv[i] === '--workload-ms' && process.argv[i + 1]) {
     workloadMs = Number(process.argv[i + 1])
@@ -143,11 +140,21 @@ for (let i = 2; i < process.argv.length; i++) {
 
 const inContentionMode = contention.scenario !== ''
 if (inContentionMode) {
+  if (reuseDir) {
+    console.error('[perf-smoke] Contention needs a fresh scratch profile for each launch.')
+    process.exit(2)
+  }
+  if (contention.realModel && contention.scenario !== 'embed') {
+    console.error('[perf-smoke] --real-model requires the embedding-only scenario.')
+    process.exit(2)
+  }
   // The contention launch is always Local only: no download, no update check,
   // no model catalog — the embedding stub or the verified offline cache is all
   // the indexer may ever use.
   localOnly = true
-  if (!recoveryMsGiven) recoveryMs = 0
+  recoveryMs = 0
+  workloadMs = 0
+  threads = 0
 }
 
 const timeoutMs = Number(
@@ -159,6 +166,12 @@ const scratchRoot = realpathSync(tmpdir())
 const ownsUserDataDir = !reuseDir
 let userDataDir
 if (reuseDir) {
+  const scratchPrefix = scratchRoot + sep
+  const canonicalParent = realpathSync(dirname(reuseDir))
+  if (canonicalParent !== scratchRoot && !canonicalParent.startsWith(scratchPrefix)) {
+    console.error(`[perf-smoke] --user-data-dir must live inside ${scratchRoot} (scratch only)`)
+    process.exit(2)
+  }
   mkdirSync(reuseDir, { recursive: true })
   const canonical = realpathSync(reuseDir)
   if (!canonical.startsWith(scratchRoot + sep) || canonical === scratchRoot) {
@@ -170,15 +183,15 @@ if (reuseDir) {
   userDataDir = realpathSync(mkdtempSync(join(scratchRoot, 'noctua-perf-smoke-')))
 }
 
-// Scrub all inherited NOCTUA_* and ELECTRON_RENDERER_URL env vars so credentials
-// or dev self-test hooks (e.g. NOCTUA_SEED_GMAIL_*, NOCTUA_SEED_OPENROUTER_KEY,
-// NOCTUA_TEST_SELF_SEND) can never leak into the synthetic smoke process.
+// Inherit only OS, session and locale settings needed to launch Electron.
+// Credentials, dev seeding/self-test flags and renderer overrides stay out.
 const env = {}
-for (const [key, value] of Object.entries(process.env)) {
-  if (value === undefined) continue
-  if (key.startsWith('NOCTUA_')) continue
-  if (key === 'ELECTRON_RENDERER_URL') continue
-  env[key] = value
+for (const key of [
+  'PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'USERPROFILE', 'SystemRoot',
+  'DISPLAY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'XAUTHORITY',
+  'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ'
+]) {
+  if (process.env[key] !== undefined) env[key] = process.env[key]
 }
 env.NOCTUA_DEV = '1'
 env.NOCTUA_DEMO_SEED = '1'
@@ -201,22 +214,8 @@ if (inContentionMode) {
   env.NOCTUA_PERF_SMOKE_CONTENTION_INGEST_BATCH = String(contention.ingestBatch)
   env.NOCTUA_PERF_SMOKE_CONTENTION_SETTLE_MS = String(contention.settleMs)
   if (contention.realModel) {
-    // Fail fast on an obviously unusable path; the authoritative check (never
-    // an installed Noctua profile, model file present) runs inside the app
-    // before any model is touched.
-    const modelFile = join(
-      contention.realModel,
-      'Xenova',
-      'multilingual-e5-base',
-      'onnx',
-      'model_quantized.onnx'
-    )
-    if (!existsSync(modelFile)) {
-      console.error(
-        `[perf-smoke] --real-model: no cached model at ${modelFile} (nothing is downloaded; supply an offline cache)`
-      )
-      process.exit(3)
-    }
+    // The app validates the cache and writes a labelled unavailable report
+    // before loading a model when the supplied files cannot be used.
     env.NOCTUA_PERF_SMOKE_CONTENTION_REAL = 'production_onnx'
     env.NOCTUA_PERF_SMOKE_CONTENTION_MODEL_CACHE_DIR = contention.realModel
   }
@@ -225,6 +224,8 @@ if (inContentionMode) {
 const args = [root, `--user-data-dir=${userDataDir}`]
 if (process.platform === 'darwin') {
   args.push('--use-mock-keychain')
+} else if (process.platform === 'linux') {
+  args.push('--password-store=basic')
 }
 
 const child = spawn(electronBinary, args, {
@@ -246,4 +247,10 @@ child.on('exit', (code, signal) => {
   if (timedOut) process.exit(124)
   if (signal) process.exit(1)
   process.exit(code ?? 1)
+})
+child.on('error', (error) => {
+  clearTimeout(timer)
+  if (ownsUserDataDir) rmSync(userDataDir, { recursive: true, force: true })
+  console.error('[perf-smoke] Could not launch Electron:', error.message)
+  process.exit(1)
 })

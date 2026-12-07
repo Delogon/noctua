@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { cpus, homedir, loadavg, tmpdir } from 'node:os'
+import { cpus, loadavg, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import type Database from 'better-sqlite3-multiple-ciphers'
@@ -565,27 +565,41 @@ export function validateSafeLocalModelCacheDir(cacheDir: string | undefined):
   | {
       ok: false
       reason:
-        'missing_explicit_cache_dir' | 'installed_profile_forbidden' | 'cached_model_not_found'
+        | 'missing_explicit_cache_dir'
+        | 'installed_profile_forbidden'
+        | 'unsafe_cache_path'
+        | 'cached_model_not_found'
     } {
   const trimmed = cacheDir?.trim()
   if (!trimmed) return { ok: false, reason: 'missing_explicit_cache_dir' }
   const resolvedPath = resolve(trimmed)
-  const lower = resolvedPath.toLowerCase()
-  const homeLower = homedir().toLowerCase()
-  const forbiddenPrefixes = [
-    resolve(homedir(), 'Library', 'Application Support', 'noctua').toLowerCase(),
-    resolve(homedir(), '.noctua').toLowerCase(),
-    resolve(homedir(), '.config', 'noctua').toLowerCase()
-  ]
-  if (
-    forbiddenPrefixes.some((prefix) => lower === prefix || lower.startsWith(`${prefix}/`)) ||
-    (lower.startsWith(homeLower) && /application support[/\\]noctua(?:[/\\]|$)/i.test(resolvedPath))
-  ) {
+  const insideProfileStorage = (path: string): boolean =>
+    /(?:^|[/\\])(?:Library[/\\](?:Application Support|Containers|Group Containers)|AppData|\.config|\.noctua|\.local[/\\]share)(?:[/\\]|$)/i.test(path)
+  if (insideProfileStorage(resolvedPath)) {
     return { ok: false, reason: 'installed_profile_forbidden' }
   }
-  const modelFile = join(resolvedPath, EMBEDDING_MODEL, 'onnx', 'model_quantized.onnx')
-  if (!existsSync(modelFile)) return { ok: false, reason: 'cached_model_not_found' }
-  return { ok: true, cacheDir: resolvedPath }
+  try {
+    const canonical = realpathSync(resolvedPath)
+    if (insideProfileStorage(canonical)) return { ok: false, reason: 'installed_profile_forbidden' }
+    const model = join(canonical, EMBEDDING_MODEL)
+    const onnx = join(model, 'onnx')
+    for (const dir of [dirname(model), model, onnx]) {
+      if (!lstatSync(dir).isDirectory()) return { ok: false, reason: 'unsafe_cache_path' }
+    }
+    for (const path of [
+      join(model, 'config.json'),
+      join(model, 'tokenizer.json'),
+      join(model, 'tokenizer_config.json'),
+      join(onnx, 'model_quantized.onnx')
+    ]) {
+      const info = lstatSync(path)
+      if (!info.isFile() || info.nlink !== 1) return { ok: false, reason: 'unsafe_cache_path' }
+      if (info.size === 0) return { ok: false, reason: 'cached_model_not_found' }
+    }
+    return { ok: true, cacheDir: canonical }
+  } catch {
+    return { ok: false, reason: 'cached_model_not_found' }
+  }
 }
 
 /** Ensures opt-in local LLM URLs can only point to loopback interfaces. */

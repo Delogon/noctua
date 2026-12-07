@@ -258,28 +258,44 @@ Limits of a smoke run:
 
 ```bash
 ./node_modules/.bin/electron-vite build
-node scripts/perf-contention.mjs --scenarios idle,triage,embed,ai,sync_ai --repeats 3 --out out/contention
+node scripts/perf-contention.mjs --scenarios idle,triage,embed,ai,sync_ai --repeats 3 --out test/local/out/contention
 ```
 
-One isolated launch per scenario through `scripts/perf-smoke.mjs --scenario <name>`, always Local
-only and without the idle recovery window. The same real input script (folder tabs, rows, `j`/`k`,
-wheel) runs while the production subsystems replay their load: `idle` nothing; `triage` the
-production `AiQueue` against a loopback chat mock (`--triage-ms`, default 300 per request); `embed`
-the production `EmbeddingIndexer` against a stub batch (`--embed-ms`, default 500); `ai` both;
-`sync_ai` both plus replayed sync bursts (`--ingest-ms` 2000, `--ingest-batch` 3) into a synthetic
-inbox of `--messages` messages (default 1,500) with full bodies. `--rounds` (default 6) is the number
-of action rounds per launch, and the scenario order rotates with every repeat so that drift does not
-always hit the same scenario.
+Each scenario gets a fresh Electron profile with Local only enabled. The app verifies the actual
+temporary profile path before opening the database and uses the mock Keychain on macOS. The same
+input script uses mailbox tabs, logical row positions in the virtualized list, `j`/`k`, and wheel
+events. Each completed launch checks the input counts and records the `threads:list` and
+`threads:get` IPC timings from the real app. The replay uses the production SQLCipher database and
+seeded inbox (`--messages`, default 1,500).
+
+| Scenario | Background replay |
+| --- | --- |
+| `idle` | No replay |
+| `triage` | `AiQueue` and a deterministic loopback chat stub (`--triage-ms`, default 300 ms) |
+| `embed` | `EmbeddingIndexer` and a deterministic embedding stub (`--embed-ms`, default 500 ms) |
+| `ai` | Triage and embeddings |
+| `sync_ai` | Triage, embeddings, and production ingest with renderer pushes (`--ingest-ms`, default 2,000 ms, `--ingest-batch`, default 3 messages) |
+
+The ingest replay starts after the network fetch would finish. Each launch runs `--rounds` action
+rounds (default 6), and the matrix rotates the scenario order on each repeat. Run it in a desktop
+session with Electron window access so Chromium can deliver input and paint.
 
 `report.json` and `REPORT.md` in `--out` aggregate the launches: p50/p95/p99 per scenario and the
 delta against `idle` for the trigger-to-paint timings, long tasks, frames, render counts, main-loop
 p99, app and model resources, job progress and starvation class, each with a mock/real/idle/load
-label. Mock and real launches of one scenario never share a pool, a launch that did not complete is
-listed and never aggregated, and the aggregator counts p50 and p95 as sufficient from 30 samples per
-scenario and p99 from 50.
+label. The raw launch JSON files and logs stay under `launches/`. Markdown displays a percentile or
+delta when each contributing scenario has at least 30 samples for p50 and p95, or 50 for p99. The
+stub timings show the app-side scheduling, network transport and native database work. They carry
+no inference measurements. When wheel events fail to move the viewport, the harness flags the DOM
+scroll fallback in the launch report.
 
-`--real-model <offline cache>` is the opt-in real route for the production ONNX worker. A missing
-cache makes those launches `unavailable` (exit 3): listed, never a measurement.
+`--real-model <offline cache>` adds a separate embedding-only Electron launch per repeat, after
+the mock matrix. Supply an independent cache containing `Xenova/multilingual-e5-base`, its
+`config.json`, `tokenizer.json`, `tokenizer_config.json`, and `onnx/model_quantized.onnx`. The
+production worker uses offline loading. An incomplete cache produces an `unavailable` launch
+(exit 3) and the mock matrix results are still written. Worker fallback or zero indexed messages
+marks the real launch as failed. Batch timings include scheduling and model load, and app CPU and
+memory include the ONNX worker and its native threads.
 
 ## AI contention replay (developers)
 

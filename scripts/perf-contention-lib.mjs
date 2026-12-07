@@ -298,7 +298,8 @@ const fmt = (v) => (v === null || v === undefined ? '–' : String(v))
 
 function cell(d) {
   if (!d || d.count === 0) return '–'
-  return `${fmt(d.p50Ms)} / ${fmt(d.p95Ms)} / ${fmt(d.p99Ms)} (n=${d.count})`
+  const enough = sufficient(d.count)
+  return `${fmt(enough.p50 ? d.p50Ms : null)} / ${fmt(enough.p95 ? d.p95Ms : null)} / ${fmt(enough.p99 ? d.p99Ms : null)} (n=${d.count})`
 }
 
 /** Human-readable report (Markdown) of one aggregation. */
@@ -320,7 +321,7 @@ export function renderMarkdown(agg, meta = {}) {
   )
   lines.push('')
   lines.push(
-    'Each cell: p50 / p95 / p99 in ms (trigger → committed paint, renderer clock) over the pooled exact samples of all completed launches of the scenario; n = sample count.'
+    'Each cell shows p50 / p95 / p99 in ms over the pooled renderer-clock samples. A dash indicates missing or insufficient samples (30 for p50/p95, 50 for p99).'
   )
   lines.push('')
   lines.push('| Interaction | ' + keys.map(labelOf).join(' | ') + ' |')
@@ -337,7 +338,7 @@ export function renderMarkdown(agg, meta = {}) {
     for (const d of cmp.interactionDeltas) {
       const s = (x) => `p50 ${x.p50 ? '✓' : '✗'} · p95 ${x.p95 ? '✓' : '✗'} · p99 ${x.p99 ? '✓' : '✗'}`
       lines.push(
-        `| ${d.metric} | ${fmt(d.deltaP50Ms)} | ${fmt(d.deltaP95Ms)} | ${fmt(d.deltaP99Ms)} | ${s(d.sufficient.idle)} / ${s(d.sufficient.active)} |`
+        `| ${d.metric} | ${fmt(d.sufficient.idle.p50 && d.sufficient.active.p50 ? d.deltaP50Ms : null)} | ${fmt(d.sufficient.idle.p95 && d.sufficient.active.p95 ? d.deltaP95Ms : null)} | ${fmt(d.sufficient.idle.p99 && d.sufficient.active.p99 ? d.deltaP99Ms : null)} | ${s(d.sufficient.idle)} / ${s(d.sufficient.active)} |`
       )
     }
     lines.push('')

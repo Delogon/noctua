@@ -120,13 +120,19 @@ export class LocalResourceGate {
     promoted: 0
   }
   private peak = 0
+  private promotedSinceForeground = false
   private wakeUpTimer: NodeJS.Timeout | null = null
 
   constructor(
-    readonly policy: GatePolicy,
+    public policy: GatePolicy,
     /** Fixed code label for the gauges of this gate. */
     readonly label: GateLabel
   ) {}
+
+  updatePolicy(policy: GatePolicy): void {
+    this.policy = policy
+    this.pump()
+  }
 
   get inFlight(): number {
     return (
@@ -200,13 +206,31 @@ export class LocalResourceGate {
     for (let served = true; served;) {
       served = false
       const now = performance.now()
-      for (let i = 0; i < this.waiters.length; i++) {
+      // Once aged, background work takes precedence even over foreground
+      // requests already in the queue. Alternate with waiting foreground work
+      // so an old backlog cannot monopolise a serial resource either.
+      const foregroundWaiting = this.waiters.some((waiter) => waiter.lane === 'foreground')
+      const promotedIndex = this.waiters.findIndex(
+        (waiter) =>
+          waiter.lane === 'background' &&
+          now - waiter.enqueuedAt >= this.policy.backgroundMaxWaitMs &&
+          this.slotFor(waiter, now) === 'promoted'
+      )
+      const indices = this.waiters.map((_, index) => index)
+      if (promotedIndex >= 0 && (!this.promotedSinceForeground || !foregroundWaiting)) {
+        indices.splice(promotedIndex, 1)
+        indices.unshift(promotedIndex)
+      }
+      for (const i of indices) {
         const waiter = this.waiters[i]
         const slot = this.slotFor(waiter, now)
         if (!slot) continue
+        if (slot === 'promoted' && this.promotedSinceForeground && foregroundWaiting) continue
         this.waiters.splice(i, 1)
         waiter.slot = slot
         this.inFlightCount[slot] += 1
+        if (slot === 'promoted') this.promotedSinceForeground = true
+        else if (slot === 'foreground') this.promotedSinceForeground = false
         if (slot === 'promoted') metrics.count('ai.provider.promoted')
         if (this.inFlight > this.peak) {
           this.peak = this.inFlight
@@ -291,9 +315,13 @@ export function localResourceGate(
   label: GateLabel
 ): LocalResourceGate {
   let gate = gates.get(resource)
-  if (!gate || !samePolicy(gate.policy, policy)) {
+  if (!gate) {
     gate = new LocalResourceGate(policy, label)
     gates.set(resource, gate)
+  } else if (!samePolicy(gate.policy, policy)) {
+    // Keep active and queued requests on the same resource when a runtime
+    // policy changes; replacing the gate would lose their slot accounting.
+    gate.updatePolicy(policy)
   }
   return gate
 }

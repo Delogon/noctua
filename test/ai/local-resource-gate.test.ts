@@ -203,6 +203,30 @@ describe('LocalResourceGate', () => {
     expect(backgroundStarted).toBe(true)
   })
 
+  it('alternates aged background and queued foreground on a saturated serial resource', async () => {
+    const gate = new LocalResourceGate(policy({ backgroundMaxWaitMs: 20 }), 'apple-fm')
+    const t = tracker()
+    const running = await t.start(gate, 'running', 'foreground')
+    const firstForeground = t.start(gate, 'foreground 1', 'foreground')
+    const firstBackground = t.start(gate, 'background 1', 'background')
+    const secondBackground = t.start(gate, 'background 2', 'background')
+    const secondForeground = t.start(gate, 'foreground 2', 'foreground')
+    await tick(40)
+
+    running()
+    ;(await firstBackground)()
+    ;(await firstForeground)()
+    ;(await secondBackground)()
+    ;(await secondForeground)()
+    expect(t.order).toEqual([
+      'running',
+      'background 1',
+      'foreground 1',
+      'background 2',
+      'foreground 2'
+    ])
+  })
+
   it('forgets a request aborted while it waits and frees its place', async () => {
     const gate = new LocalResourceGate(policy(), 'llm')
     const t = tracker()
@@ -292,6 +316,20 @@ describe('LocalResourceGate', () => {
     expect(t.order).toEqual(['background'])
   })
 
+  it('admits aged background work even while foreground activity keeps renewing the hold', async () => {
+    expect(LOCAL_LLM_POLICY.backgroundMaxWaitMs).toBe(5_000)
+    const gate = new LocalResourceGate(policy({ backgroundMaxWaitMs: 120 }), 'llm')
+    noteForegroundActivity(250)
+    const t = tracker()
+    const waiting = t.start(gate, 'background', 'background')
+    await tick(70)
+    noteForegroundActivity(250)
+    expect(t.order).toEqual([])
+    await tick(100)
+    expect(t.order).toEqual(['background'])
+    ;(await waiting)()
+  })
+
   it('publishes request counts, waits and in-flight peaks per lane', async () => {
     const gate = new LocalResourceGate(policy({ maxInFlight: 2 }), 'llm')
     const releaseForeground = await gate.acquire('foreground', 'chat')
@@ -339,10 +377,21 @@ describe('LocalResourceGate', () => {
     )
   })
 
-  it('reuses one gate per resource and rebuilds it for a different policy', () => {
+  it('preserves active slot accounting when a resource policy changes', async () => {
     const a = localResourceGate('r', LOCAL_LLM_POLICY, 'llm')
     expect(localResourceGate('r', LOCAL_LLM_POLICY, 'llm')).toBe(a)
-    expect(localResourceGate('r', APPLE_FM_POLICY, 'llm')).not.toBe(a)
+    const release = await a.acquire('foreground', 'chat')
+    expect(localResourceGate('r', APPLE_FM_POLICY, 'llm')).toBe(a)
+    let started = false
+    const waiting = a.acquire('foreground', 'chat').then((end) => {
+      started = true
+      return end
+    })
+    await tick()
+    expect(started).toBe(false)
+    release()
+    ;(await waiting)()
+    expect(started).toBe(true)
     expect(localResourceGate('other', LOCAL_LLM_POLICY, 'llm')).not.toBe(a)
   })
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -151,11 +151,24 @@ describe('AI contention workload contracts (synthetic, isolated)', () => {
         ok: false,
         reason: 'cached_model_not_found'
       })
-      const modelDir = join(tempCache, 'Xenova', 'multilingual-e5-base', 'onnx')
-      mkdirSync(modelDir, { recursive: true })
-      writeFileSync(join(modelDir, 'model_quantized.onnx'), Buffer.from('fake-header'))
-      const okCheck = validateSafeLocalModelCacheDir(tempCache)
-      expect(okCheck.ok).toBe(true)
+      const modelDir = join(tempCache, 'Xenova', 'multilingual-e5-base')
+      const onnxFile = join(modelDir, 'onnx', 'model_quantized.onnx')
+      mkdirSync(join(modelDir, 'onnx'), { recursive: true })
+      writeFileSync(onnxFile, 'fake-header')
+      expect(validateSafeLocalModelCacheDir(tempCache)).toEqual({
+        ok: false,
+        reason: 'cached_model_not_found'
+      })
+      for (const name of ['config.json', 'tokenizer.json', 'tokenizer_config.json']) {
+        writeFileSync(join(modelDir, name), '{}')
+      }
+      expect(validateSafeLocalModelCacheDir(tempCache).ok).toBe(true)
+      rmSync(onnxFile)
+      symlinkSync(join(modelDir, 'config.json'), onnxFile)
+      expect(validateSafeLocalModelCacheDir(tempCache)).toEqual({
+        ok: false,
+        reason: 'unsafe_cache_path'
+      })
     } finally {
       rmSync(tempCache, { recursive: true, force: true })
     }

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { invoke, onPush } from '@renderer/lib/ipc'
 import type { InvokeOutput } from '@shared/ipc-contract'
+import { createCoalescer } from '@shared/coalesce'
 
 export function useTaskInvalidation(): void {
   const queryClient = useQueryClient()
@@ -11,11 +12,15 @@ export function useTaskInvalidation(): void {
     }
     // Every task mutation pushes tasks:changed from the main process — so the
     // toggle is visible everywhere immediately, no matter where the invoke comes from.
-    const offAnnotated = onPush('ai:annotated', invalidate)
+    // Annotation pushes can arrive once per message during triage. Task edits
+    // remain immediate; annotation-driven refreshes share the thread window.
+    const annotations = createCoalescer<void>(invalidate, { delayMs: 250, maxWaitMs: 1000 })
+    const offAnnotated = onPush('ai:annotated', () => annotations.add())
     const offChanged = onPush('tasks:changed', invalidate)
     return () => {
       offAnnotated()
       offChanged()
+      annotations.cancel()
     }
   }, [queryClient])
 }
