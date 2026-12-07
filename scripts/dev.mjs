@@ -19,7 +19,6 @@ const electronViteCli = join(
  * (e.g. copied from a Linux container into the Mac checkout), startup would
  * otherwise just fail with `[vite:esbuild] spawn ENOEXEC`.
  */
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- .mjs without TS syntax
 function assertNativeEsbuild() {
   for (const owner of ['vite', 'electron-vite']) {
     let esbuild

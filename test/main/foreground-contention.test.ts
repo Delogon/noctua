@@ -169,7 +169,10 @@ describe('foreground contention harness: isolation contract', () => {
       NOCTUA_PERF_SMOKE_CONTENTION: '1',
       NOCTUA_PERF_SMOKE_CONTENTION_SCENARIO: 'idle'
     }
-    const check = (env: Record<string, string>, overrides: Partial<Parameters<typeof assertPerfSmokeIsolation>[0]> = {}) =>
+    const check = (
+      env: Record<string, string>,
+      overrides: Partial<Parameters<typeof assertPerfSmokeIsolation>[0]> = {}
+    ): void =>
       assertPerfSmokeIsolation({
         env,
         actualUserDataDir: dir,
@@ -213,7 +216,7 @@ describe('foreground contention harness: statistics', () => {
   })
 
   it('subtracts the setup phase from the loopback counters', () => {
-    const endpoint = (requests: number, totalServerMs: number) => ({
+    const endpoint = (requests: number, totalServerMs: number): Record<string, number> => ({
       requests,
       ok: requests,
       errors: 0,
@@ -289,7 +292,11 @@ describe('foreground contention harness: statistics', () => {
 })
 
 /** Synthetic launch report of the harness shape; numbers are made up for the test. */
-function fakeLaunch(scenario: string, samples: Record<string, number[]>, over: Record<string, unknown> = {}) {
+function fakeLaunch(
+  scenario: string,
+  samples: Record<string, number[]>,
+  over: Record<string, unknown> = {}
+): Record<string, unknown> {
   const interactions = Object.fromEntries(
     Object.entries(samples).map(([name, values]) => [name, distLib(values)])
   )

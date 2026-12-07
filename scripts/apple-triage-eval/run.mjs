@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/explicit-function-return-type -- eval tooling in .mjs */
 import { spawn } from 'node:child_process'
 import { MAILS, OWNER } from './dataset.mjs'
 

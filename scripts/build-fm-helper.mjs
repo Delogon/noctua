@@ -17,7 +17,6 @@ const binDir = join(root, 'native', 'fm-helper', 'bin')
 const binary = join(binDir, 'noctua-fm')
 
 /** @returns {boolean} true if the helper exists/was built */
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- .mjs without TS syntax
 export function buildFmHelper({ log = console.log } = {}) {
   if (process.platform !== 'darwin') return false
   if (![...sources, infoPlist].every((file) => existsSync(file))) return false

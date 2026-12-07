@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/explicit-function-return-type -- build tooling in .mjs */
 // Rasterizes build/icon.svg into all app icon artifacts:
 //   build/icon.icns   (macOS bundle, via iconutil)
 //   build/icon.png    (1024px, electron-builder fallback)

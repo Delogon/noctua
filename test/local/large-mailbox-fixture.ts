@@ -6,7 +6,7 @@ import { runMigrations } from '@main/db/migrate'
 import { __setTestDb } from '@main/db'
 import { loadVecExtension, openEncrypted } from '@main/db/encryption'
 import { configureCache, optimizeDb } from '@main/db/optimize'
-import { applyFlagUpdates, storeBody, upsertEnvelope } from '@main/mail/ingest'
+import { storeBody, upsertEnvelope } from '@main/mail/ingest'
 import { makeEnvelope } from '../helpers/db'
 
 // Shared fixture of the local large-mailbox runs (benchmark and search
