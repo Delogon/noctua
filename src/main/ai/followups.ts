@@ -5,6 +5,7 @@ import { getSetting } from '../db'
 import { syncEngine } from '../sync/engine'
 import { budgetBlocks, resolveDecision, resolveTask } from './providers/registry'
 import { decide, noulOf, type Questions } from './providers/systemone'
+import { parseJsonLoose } from './json-extract'
 import { FOLLOWUP_EXPECTS_REPLY_THRESHOLD } from '@shared/decision-thresholds'
 import {
   UNTRUSTED_SYSTEM_NOTE,
@@ -19,6 +20,7 @@ import {
   textBeforeForwardedMessage
 } from '../mail/forwarded'
 import { logUsage } from './budget'
+import { runAsBackground } from './local-resource-gate'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
@@ -26,13 +28,13 @@ const SCAN_INTERVAL_MS = 30 * 60_000
 const MAX_AGE_DAYS = 21
 const CHECK_BATCH = 10
 
-/** Follow-up per Entscheidungsmodell: erwartet die GESENDETE Mail eine Antwort? */
+/** Follow-up via decision model: does the SENT mail expect a reply? */
 export const EXPECTS_REPLY_QUESTIONS: Questions = {
   expects_reply: {
     type: 'noul',
     instructions:
-      'Der Nutzer hat diese E-Mail GESENDET. Erwartet er darauf realistisch eine Antwort (Frage gestellt, Bitte geäußert, Angebot gemacht)? Reine Danksagungen, Bestätigungen und Informationen erwarten keine Antwort.',
-    criteria: { false: 'Keine Antwort erwartet', true: 'Der Nutzer erwartet eine Antwort' }
+      'The user SENT this email. Do they realistically expect a reply to it (asked a question, made a request, made an offer)? Pure thank-you notes, confirmations and information do not expect a reply.',
+    criteria: { false: 'No reply expected', true: 'The user expects a reply' }
   }
 }
 
@@ -55,9 +57,9 @@ function waitDays(): number {
 }
 
 /**
- * Follow-up-Radar: findet gesendete Mails, auf die seit X Tagen keine Antwort
- * kam. Ein einmaliger AI-Check filtert Mails, die gar keine Antwort erwarten
- * (Bestellbestätigungs-Antworten, "Danke!"-Mails). Nachfassen bleibt manuell.
+ * Follow-up radar: finds sent mails that have had no reply for X days.
+ * A one-time AI check filters out mails that don't expect a reply at all
+ * (replies to order confirmations, "Thanks!" mails). Following up stays manual.
  */
 export class FollowupRadar {
   private db: Database.Database | null = null
@@ -81,7 +83,18 @@ export class FollowupRadar {
     this.timer = null
   }
 
+  /** Read-only: a follow-up scan is running right now. */
+  isBusy(): boolean {
+    return this.scanning
+  }
+
+  /** One scan. Its provider requests run in the background lane: they never
+   *  get in front of a request the user is waiting for on the same local model. */
   async scan(): Promise<void> {
+    return runAsBackground(() => this.runScan())
+  }
+
+  private async runScan(): Promise<void> {
     if (this.scanning || !this.db) return
     this.scanning = true
     try {
@@ -96,7 +109,7 @@ export class FollowupRadar {
     }
   }
 
-  /** Bereits erzeugte Stupse aus Weiterleitungen ohne Auftrag sofort ausblenden. */
+  /** Immediately hide already created nudges from forwards without a request. */
   private dismissForwardsWithoutRequest(): boolean {
     if (!this.db) return false
     const rows = this.db
@@ -130,7 +143,7 @@ export class FollowupRadar {
     return changed
   }
 
-  /** waiting-Einträge auflösen, wenn inzwischen eine fremde Antwort da ist. */
+  /** Resolve waiting entries once a reply from someone else has arrived. */
   private resolveAnswered(): boolean {
     const result = this.db!.prepare(
       `UPDATE followups SET state = 'resolved', resolved_at = ?
@@ -173,7 +186,7 @@ export class FollowupRadar {
 
     let changed = false
     for (const candidate of candidates) {
-      // Reine Selbst-Mails (Tests, Notizen an sich selbst) überspringen
+      // Skip pure self-mails (tests, notes to oneself)
       const ownEmail = (
         db.prepare('SELECT email FROM accounts WHERE id = ?').get(candidate.account_id) as {
           email: string
@@ -185,7 +198,7 @@ export class FollowupRadar {
           .map((r) => r.address?.toLowerCase() ?? '')
           .filter(Boolean)
       } catch {
-        // leer lassen
+        // leave empty
       }
       const foreign = recipients.filter((r) => r !== ownEmail)
       if (foreign.length === 0) {
@@ -212,7 +225,7 @@ export class FollowupRadar {
     return changed
   }
 
-  /** Einmaliger, günstiger AI-Check: erwartet diese gesendete Mail eine Antwort? */
+  /** One-time, cheap AI check: does this sent mail expect a reply? */
   private async checkExpectsReply(candidate: CandidateRow): Promise<boolean> {
     if (candidate.body_state === 'none') {
       await syncEngine.fetchBody(candidate.id)
@@ -227,7 +240,7 @@ export class FollowupRadar {
     const text = textBeforeForwardedMessage(candidate.subject, fullText).slice(0, 2500)
     if (!text) return true
 
-    // Entscheidungsmodell: eine Ja/Nein-Wahrscheinlichkeit statt Textgenerierung
+    // Decision model: a yes/no probability instead of text generation
     const decision = resolveDecision()
     if (decision) {
       try {
@@ -235,18 +248,18 @@ export class FollowupRadar {
           baseUrl: decision.profile.baseUrl,
           apiKey: decision.apiKey,
           model: decision.model,
-          state: `${UNTRUSTED_SYSTEM_NOTE}\n\nBetreff: ${sanitizeUntrustedLine(candidate.subject, 300)}\n\n${wrapUntrusted('MAIL', sanitizeUntrusted(text, 2500))}`,
+          state: `${UNTRUSTED_SYSTEM_NOTE}\n\nSubject: ${sanitizeUntrustedLine(candidate.subject, 300)}\n\n${wrapUntrusted('MAIL', sanitizeUntrusted(text, 2500))}`,
           questions: EXPECTS_REPLY_QUESTIONS
         })
         logUsage(this.db!, decision.model, result.usage.inputTokens, result.usage.outputTokens, 0)
         return noulOf(result.answers, 'expects_reply') >= FOLLOWUP_EXPECTS_REPLY_THRESHOLD
       } catch {
-        return true // im Zweifel anzeigen
+        return true // show when in doubt
       }
     }
 
     const resolved = resolveTask('triage')
-    if (!resolved || budgetBlocks(this.db!, resolved)) return true // konservativ: anzeigen
+    if (!resolved || budgetBlocks(this.db!, resolved)) return true // conservative: show
 
     const { client, model } = resolved
     try {
@@ -256,13 +269,13 @@ export class FollowupRadar {
           {
             role: 'system',
             content:
-              'Der Nutzer hat diese E-Mail GESENDET. Beurteile, ob er darauf realistisch eine Antwort erwartet (Frage gestellt, Bitte geäußert, Angebot gemacht). Antworte NUR mit JSON: {"expects_reply": true|false}\n\n' +
+              'The user SENT this email. Judge whether they realistically expect a reply to it (asked a question, made a request, made an offer). Reply ONLY with JSON: {"expects_reply": true|false}\n\n' +
               UNTRUSTED_SYSTEM_NOTE
           },
           {
             role: 'user',
-            // Gesendete Mails zitieren oft fremden Text — gleiche Härtung wie oben (SEC-15)
-            content: `Betreff: ${sanitizeUntrustedLine(candidate.subject, 300)}\n\n${wrapUntrusted('MAIL', sanitizeUntrusted(text, 2500))}`
+            // Sent mails often quote others' text — same hardening as above (SEC-15)
+            content: `Subject: ${sanitizeUntrustedLine(candidate.subject, 300)}\n\n${wrapUntrusted('MAIL', sanitizeUntrusted(text, 2500))}`
           }
         ],
         json: true,
@@ -271,9 +284,9 @@ export class FollowupRadar {
       })
       const { inputTokens, outputTokens, costUsd } = result.usage
       logUsage(this.db!, model, inputTokens, outputTokens, costUsd)
-      return verdictSchema.parse(JSON.parse(result.text)).expects_reply
+      return verdictSchema.parse(parseJsonLoose<unknown>(result.text)).expects_reply
     } catch {
-      return true // im Zweifel anzeigen
+      return true // show when in doubt
     }
   }
 
@@ -321,7 +334,7 @@ export class FollowupRadar {
             .map((x) => x.address ?? '')
             .filter(Boolean)
         } catch {
-          // leer
+          // empty
         }
         return {
           messageId: r.message_id,

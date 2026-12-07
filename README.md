@@ -141,8 +141,8 @@ The same codebase builds a branded company edition from an optional JSON
 file (`build/org-config.json` or `NOCTUA_ORG_CONFIG`), embedded at build time:
 product name and bundle ID, update feed (or none), managed AI profiles, OAuth
 clients, defaults and help links. Without the file the build is the unchanged
-upstream app. The schema lives in `src/shared/org-config.ts`, an example in
-`build/org-config.example.json`; signing uses the variables described above.
+upstream app. See [docs/ORG-CONFIG.md](docs/ORG-CONFIG.md); signing uses the
+variables described above.
 
 ## Architecture
 

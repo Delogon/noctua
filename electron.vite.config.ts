@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { parseOrgConfig, type OrgConfig } from './src/shared/org-config'
 
-// Org-Konfiguration (Company Edition, src/shared/org-config.ts): Pfad aus
+// Org-Konfiguration (Company Edition, docs/ORG-CONFIG.md): Pfad aus
 // NOCTUA_ORG_CONFIG, sonst build/org-config.json, sonst keine. Ungültig =
 // Build-Abbruch. Wird in den Main-Bundle eingebettet, zur Laufzeit nie gelesen.
 function loadOrgConfig(): OrgConfig | null {
