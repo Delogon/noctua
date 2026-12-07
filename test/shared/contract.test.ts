@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { invokeContract, pushContract, INVOKE_CHANNELS, PUSH_CHANNELS } from '@shared/ipc-contract'
+import { assertSettingValue } from '@shared/settings-keys'
 
 describe('ipc-contract', () => {
   it('validiert korrekte accounts:add-Payloads', () => {
@@ -243,12 +244,51 @@ describe('ipc-contract', () => {
     expect(() => spec.input.parse({ model: 'moonshotai/kimi-k2' })).toThrow()
     expect(() => spec.input.parse({ profileId: 'Ungültig!', model: 'x' })).toThrow()
     expect(() => spec.input.parse({ profileId: 'openrouter', model: '' })).toThrow()
-    expect(spec.output.parse({ ok: true, latencyMs: 812, costUsd: 0.0004, detail: null }).ok).toBe(
-      true
-    )
-    expect(
-      spec.output.parse({ ok: false, latencyMs: 90, costUsd: null, detail: 'HTTP 404' }).detail
-    ).toBe('HTTP 404')
+    const ok = spec.output.parse({
+      ok: true,
+      latencyMs: 812,
+      costUsd: 0.0004,
+      detail: null,
+      reason: 'ok',
+      excerpt: '{"category":"work","priority":3}',
+      finishReason: 'stop',
+      reasoningChars: 0,
+      attempts: 1,
+      hint: null
+    })
+    expect(ok.ok).toBe(true)
+    expect(ok.excerpt).toContain('category')
+    // Failure diagnostics carry the reason, the verbatim answer and a hint
+    const failed = spec.output.parse({
+      ok: false,
+      latencyMs: 90,
+      costUsd: null,
+      detail: 'Modell hat nur gedacht (756 Zeichen) und keine Antwort geliefert',
+      reason: 'thinking-only',
+      excerpt: '',
+      finishReason: 'length',
+      reasoningChars: 756,
+      attempts: 2,
+      hint: 'Denk-Modus im Server abschalten'
+    })
+    expect(failed.reason).toBe('thinking-only')
+    expect(() =>
+      spec.output.parse({ ok: false, latencyMs: 1, costUsd: null, detail: 'x' })
+    ).toThrow()
+    expect(() =>
+      spec.output.parse({
+        ok: false,
+        latencyMs: 1,
+        costUsd: null,
+        detail: 'x',
+        reason: 'erfunden',
+        excerpt: '',
+        finishReason: null,
+        reasoningChars: 0,
+        attempts: 1,
+        hint: null
+      })
+    ).toThrow()
   })
 
   it('accounts:list trägt messageCount für die Mail-Zähler (Default 0)', () => {
@@ -279,6 +319,23 @@ describe('ipc-contract', () => {
     expect(() =>
       pushContract['sync:state'].parse({ accountId: 1, state: 'schwebt', detail: null })
     ).toThrow()
+  })
+
+  it('validiert die Denk-Meldung im Entwurf-Push (ai:draftChunk)', () => {
+    const chunk = (extra: Record<string, unknown>): { thinking?: boolean } =>
+      pushContract['ai:draftChunk'].parse({
+        draftId: 'd1',
+        chunk: '',
+        done: false,
+        error: null,
+        subject: null,
+        ...extra
+      })
+    // A local model reports progress before the first token
+    expect(chunk({ thinking: true }).thinking).toBe(true)
+    // Existing chunks stay valid without the flag
+    expect(chunk({ chunk: 'Hallo' }).thinking).toBeUndefined()
+    expect(() => chunk({ thinking: 'ja' })).toThrow()
   })
 
   it('validiert die Eulen-Gespräche (owl:save als Upsert, owl:list mit Gist)', () => {
@@ -356,6 +413,11 @@ describe('ipc-contract', () => {
     // Style profiles are readable but not writable by the renderer
     expect(() => set.parse({ key: 'ai.styleProfile.3', value: '{}' })).toThrow()
     expect(() => set.parse({ key: 'sig.12', value: 'x' })).not.toThrow()
+    // Thinking for drafts: the key is writable, the value is checked by the handler
+    expect(() => set.parse({ key: 'ai.localThinking', value: 'writing' })).not.toThrow()
+    expect(() => assertSettingValue('ai.localThinking', 'writing')).not.toThrow()
+    expect(() => assertSettingValue('ai.localThinking', 'off')).not.toThrow()
+    expect(() => assertSettingValue('ai.localThinking', 'always')).toThrow()
     for (const key of [
       'google.clientId',
       'google.clientSecret',

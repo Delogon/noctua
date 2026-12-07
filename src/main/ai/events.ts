@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
 import { htmlToText } from '../mail/parser'
+import { answerIssue, parseJsonLoose } from './json-extract'
 import { textBeforeForwardedMessage } from '../mail/forwarded'
 import { isUserAuthoredMail } from '../db/repos/tasks'
 import { isValidIana } from '../calendar/tz'
@@ -210,11 +211,8 @@ export function resolveEvent(raw: RawEvent, mailMs: number): ResolvedEvent | nul
 
 /** JSON (possibly in a ``` fence) → validated, resolved events. Throws on invalid JSON/schema. */
 export function parseEventExtraction(raw: string, mailMs: number): ResolvedEvent[] {
-  const text = raw
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '')
-  const parsed = eventExtractionSchema.parse(JSON.parse(text))
+  // Tolerates code fences, surrounding text and nested objects (json-extract).
+  const parsed = eventExtractionSchema.parse(parseJsonLoose<unknown>(raw))
   const out: ResolvedEvent[] = []
   for (const item of parsed.events) {
     const event = resolveEvent(item, mailMs)
@@ -394,6 +392,11 @@ export async function runEventExtraction(
     logUsage(db, model, inputTokens, outputTokens, costUsd)
 
     let events: ResolvedEvent[]
+    const issue = answerIssue(result.text, result)
+    if (issue) {
+      lastError = issue
+      continue
+    }
     try {
       events = parseEventExtraction(result.text, mailMs)
     } catch (error) {

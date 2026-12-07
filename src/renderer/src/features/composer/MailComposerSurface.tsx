@@ -102,6 +102,7 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
 
     const busy =
       props.activity === 'transcribing' ||
+      props.activity === 'thinking' ||
       props.activity === 'generating' ||
       props.activity === 'sending'
     const listening = props.activity === 'listening'
@@ -462,6 +463,13 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
             <div className="mail-composer__status" role="status" aria-live="polite">
               <span className="mail-composer__status-label">{t('composerTranscribing')}</span>
               <span className="mail-composer__status-note">{t('composerKeepsText')}</span>
+            </div>
+          )}
+
+          {props.activity === 'thinking' && (
+            <div className="mail-composer__status" role="status" aria-live="polite">
+              <span className="mail-composer__status-label">{t('composerThinking')}</span>
+              <span className="mail-composer__status-note">{t('composerThinkingNote')}</span>
             </div>
           )}
 

@@ -839,6 +839,17 @@ const table = {
   customModelApply: { en: 'USE MODEL', de: 'ÜBERNEHMEN' },
   customModelOk: { en: '✓ works — {ms} ms · ~{cost}', de: '✓ funktioniert – {ms} ms · ca. {cost}' },
   customModelFailed: { en: 'test failed', de: 'Test fehlgeschlagen' },
+  customModelOkShort: { en: '✓ works', de: '✓ funktioniert' },
+  customModelHint: { en: 'What to do', de: 'Abhilfe' },
+  customModelAnswer: { en: 'Model answer (verbatim)', de: 'Antwort des Modells (wörtlich)' },
+  customModelNoAnswer: {
+    en: 'The model returned no text at all.',
+    de: 'Das Modell hat überhaupt keinen Text geliefert.'
+  },
+  customModelMeta: {
+    en: '{n} attempt(s) · finish: {finish} · reasoning: {reasoning} characters',
+    de: '{n} Versuch(e) · finish: {finish} · Denken: {reasoning} Zeichen'
+  },
   zdrHead: { en: 'PRIVACY', de: 'DATENSCHUTZ' },
   zdrLabel: {
     en: 'ZERO-DATA-RETENTION PROVIDERS ONLY',
@@ -1632,6 +1643,23 @@ const table = {
     en: 'Takes effect once a calendar account is connected.',
     de: 'Wirkt, sobald ein Kalender verbunden ist.'
   },
+  localThinkingHead: { en: 'THINKING MODELS', de: 'DENKENDE MODELLE' },
+  localThinkingSub: {
+    en: 'Local models may reason while writing',
+    de: 'Lokale Modelle dürfen beim Schreiben nachdenken'
+  },
+  localThinkingToggle: {
+    en: 'Let local models think while drafting replies',
+    de: 'Lokale Modelle beim Entwerfen nachdenken lassen'
+  },
+  localThinkingNoteOn: {
+    en: 'Measured on a 9B model: a better reply, but 50–90 s per draft instead of 0.3 s. The composer shows "thinking…" while the model works. If an answer still comes back empty, Noctua repeats the request without thinking.',
+    de: 'Gemessen an einem 9B-Modell: bessere Antwort, aber 50–90 s pro Entwurf statt 0,3 s. Der Editor zeigt so lange „denkt nach …“. Kommt trotzdem nichts zurück, wiederholt Noctua die Anfrage ohne Nachdenken.'
+  },
+  localThinkingNoteOff: {
+    en: 'Drafts are written immediately. Thinking stays off for local models; it does not affect cloud providers.',
+    de: 'Entwürfe entstehen sofort. Für lokale Modelle bleibt das Nachdenken aus; für Cloud-Anbieter ändert sich nichts.'
+  },
 
   tasksAutoHead: { en: 'TASKS FROM EMAIL', de: 'AUFGABEN AUS E-MAILS' },
   tasksAutoSub: {
@@ -1847,6 +1875,11 @@ const table = {
   composerTranscribing: { en: 'PROCESSING DICTATION', de: 'DIKTAT WIRD VERARBEITET' },
   composerKeepsText: { en: 'YOUR TEXT STAYS IN PLACE', de: 'DEIN TEXT BLEIBT ERHALTEN' },
   composerGenerating: { en: 'THE OWL IS WRITING', de: 'DIE EULE FORMULIERT' },
+  composerThinking: { en: 'THE OWL IS THINKING', de: 'DIE EULE DENKT NACH' },
+  composerThinkingNote: {
+    en: 'A local thinking model — this can take a minute. Your text stays in place.',
+    de: 'Ein lokales Modell denkt nach – das kann eine Minute dauern. Dein Text bleibt erhalten.'
+  },
   composerNoRecording: {
     en: 'No usable recording was found. You can keep typing.',
     de: 'Es wurde keine brauchbare Aufnahme erkannt. Du kannst einfach weiterschreiben.'

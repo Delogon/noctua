@@ -5,6 +5,7 @@ import { getSetting } from '../db'
 import { syncEngine } from '../sync/engine'
 import { budgetBlocks, resolveDecision, resolveTask } from './providers/registry'
 import { decide, noulOf, type Questions } from './providers/systemone'
+import { parseJsonLoose } from './json-extract'
 import { FOLLOWUP_EXPECTS_REPLY_THRESHOLD } from '@shared/decision-thresholds'
 import {
   UNTRUSTED_SYSTEM_NOTE,
@@ -283,7 +284,7 @@ export class FollowupRadar {
       })
       const { inputTokens, outputTokens, costUsd } = result.usage
       logUsage(this.db!, model, inputTokens, outputTokens, costUsd)
-      return verdictSchema.parse(JSON.parse(result.text)).expects_reply
+      return verdictSchema.parse(parseJsonLoose<unknown>(result.text)).expects_reply
     } catch {
       return true // show when in doubt
     }

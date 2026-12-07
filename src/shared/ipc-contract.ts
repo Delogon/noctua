@@ -695,7 +695,27 @@ export const invokeContract = {
       ok: z.boolean(),
       latencyMs: z.number(),
       costUsd: z.number().nullable(),
-      detail: z.string().nullable()
+      detail: z.string().nullable(),
+      /** Machine-readable reason behind `detail` (why the answer was unusable). */
+      reason: z.enum([
+        'ok',
+        'truncated',
+        'thinking-only',
+        'empty',
+        'no-json',
+        'invalid-json',
+        'invalid-fields',
+        'request-failed'
+      ]),
+      /** Verbatim model answer (trimmed) so the failure can be debugged. */
+      excerpt: z.string(),
+      /** finish_reason of the last attempt (null if the server sent none). */
+      finishReason: z.string().nullable(),
+      /** Reasoning characters of the last attempt that are not part of the answer. */
+      reasoningChars: z.number(),
+      attempts: z.number(),
+      /** What to do about the failure (null on success). */
+      hint: z.string().nullable()
     })
   },
   // A profile's model list (OpenRouter: live catalog, otherwise GET /models).
@@ -1159,7 +1179,10 @@ export const pushContract = {
     error: z.string().nullable().default(null),
     // Subject suggestion for new mails (SUBJECT protocol in drafts.ts)
     subject: z.string().nullable().default(null),
-    compositionMode: z.enum(['dictation', 'idea']).nullable().optional()
+    compositionMode: z.enum(['dictation', 'idea']).nullable().optional(),
+    // Local model is thinking before the answer arrives (ai.localThinking);
+    // the composer shows progress instead of looking frozen.
+    thinking: z.boolean().optional()
   }),
   'sync:state': z.object({
     accountId: z.number(),

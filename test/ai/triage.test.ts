@@ -214,4 +214,54 @@ describe('runTriage (Adressat-Erkennung, Modell gemockt)', () => {
       /<<<BEGIN HEADER \(UNTRUSTED DATA\)>>>\nFrom: Marie[^\n]*\nSubject: [^\n]*\n<<<END HEADER>>>/
     )
   })
+
+  // Local models often wrap the answer in a code fence or add a sentence; the
+  // old strict JSON.parse threw that away and burned the retry.
+  it('JSON im Code-Zaun mit Vorrede wird akzeptiert', async () => {
+    db = createAiTestDb()
+    const msgId = seedMail(db, {
+      accountEmail: 'lena.hartmann@example.org',
+      to: ['lena.hartmann@example.org'],
+      body: 'kannst du mir bis Freitag antworten?'
+    })
+    fakeCreate.mockResolvedValueOnce({
+      choices: [
+        {
+          finish_reason: 'stop',
+          message: {
+            content: `Gerne!\n\`\`\`json\n${JSON.stringify({ ...baseReply, addressed_to_me: true })}\n\`\`\``
+          }
+        }
+      ],
+      usage: { prompt_tokens: 100, completion_tokens: 50, cost: 0.0001 }
+    })
+
+    expect(await runTriage(db, msgId)).toBe('done')
+    expect(
+      db.prepare('SELECT category FROM ai_annotations WHERE message_id = ?').get(msgId)
+    ).toEqual({ category: 'personal' })
+    expect(fakeCreate).toHaveBeenCalledTimes(1)
+  })
+
+  // Regression (bonsai-2:9b): a thinking model returns empty content and spends
+  // the budget on reasoning — the error must say that, not "invalid answer".
+  it('meldet „nur gedacht“ statt „kein JSON“, wenn die Antwort leer bleibt', async () => {
+    db = createAiTestDb()
+    const msgId = seedMail(db, {
+      accountEmail: 'lena.hartmann@example.org',
+      to: ['lena.hartmann@example.org'],
+      body: 'kannst du mir bis Freitag antworten?'
+    })
+    for (let i = 0; i < 2; i++) {
+      fakeCreate.mockResolvedValueOnce({
+        choices: [
+          { finish_reason: 'length', message: { content: '', reasoning: 'denkt …'.repeat(100) } }
+        ],
+        usage: { prompt_tokens: 100, completion_tokens: 1200, cost: 0.0001 }
+      })
+    }
+
+    await expect(runTriage(db, msgId)).rejects.toThrow(/nur gedacht/)
+    expect(fakeCreate).toHaveBeenCalledTimes(2)
+  })
 })

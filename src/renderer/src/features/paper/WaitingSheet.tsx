@@ -23,6 +23,7 @@ import {
   textToComposerHtml,
   type ComposerActivity
 } from '@renderer/features/composer/composer-state'
+import { draftActivity, useDraftThinking } from '@renderer/features/composer/draft-thinking'
 import { useListeningAudio } from '@renderer/features/paper/useListeningAudio'
 import { useVoiceTag } from '@renderer/features/paper/useVoiceTag'
 import { buildNudgeSend, nudgedToday } from '@renderer/features/paper/nudge-send'
@@ -37,6 +38,8 @@ const SAVE_DEBOUNCE_MS = 800
 
 export function WaitingSheet(): React.JSX.Element {
   const t = useT()
+  // Which draft is waiting on a local model's reasoning (before any early return)
+  const thinkingDraftId = useDraftThinking((state) => state.draftId)
   const queryClient = useQueryClient()
   const followups = useFollowups()
   const accounts = useAccounts()
@@ -157,6 +160,11 @@ export function WaitingSheet(): React.JSX.Element {
       onPush('ai:draftChunk', (payload) => {
         const st = useNudge.getState()
         if (st.messageId == null || payload.draftId !== st.draftId) return
+        // A local thinking model reports progress before the first token
+        if (payload.thinking) useDraftThinking.getState().mark(payload.draftId)
+        if (payload.error || payload.chunk || payload.done) {
+          useDraftThinking.getState().clear(payload.draftId)
+        }
         if (payload.error) {
           st.setNudge({
             mode: st.originalText.trim() ? 'ready' : 'idle',
@@ -551,7 +559,7 @@ export function WaitingSheet(): React.JSX.Element {
   const composerActivity: ComposerActivity = !nudgeHere
     ? 'idle'
     : nudge.mode === 'drafting'
-      ? 'generating'
+      ? draftActivity(thinkingDraftId)
       : nudge.mode === 'ready' || nudge.mode === 'idle'
         ? 'idle'
         : nudge.mode

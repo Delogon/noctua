@@ -34,6 +34,7 @@ import {
   appendTranscriptionHtml,
   type ComposerActivity
 } from '@renderer/features/composer/composer-state'
+import { draftActivity, useDraftThinking } from '@renderer/features/composer/draft-thinking'
 import { MessageAttachments } from '@renderer/features/paper/MessageAttachments'
 import { InvitationCards } from '@renderer/features/paper/InvitationCard'
 import { MailSecurityBanner } from '@renderer/features/paper/MailSecurityBanner'
@@ -588,6 +589,8 @@ export function EmailSheet(): React.JSX.Element {
   // harness (lib/render-probe.ts). A single boolean read, no-op for real users.
   probeRender('sheet')
   const t = useT()
+  // Which draft is waiting on a local model's reasoning (before any early return)
+  const thinkingDraftId = useDraftThinking((state) => state.draftId)
   const lang = useI18n((s) => s.lang)
   const queryClient = useQueryClient()
   const {
@@ -746,6 +749,11 @@ export function EmailSheet(): React.JSX.Element {
       onPush('ai:draftChunk', (payload) => {
         const { comp: c, setComp: set } = usePaper.getState()
         if (payload.draftId !== c.draftId) return
+        // A local thinking model reports progress before the first token
+        if (payload.thinking) useDraftThinking.getState().mark(payload.draftId)
+        if (payload.error || payload.chunk || payload.done) {
+          useDraftThinking.getState().clear(payload.draftId)
+        }
         if (payload.error) {
           const restoredText = c.originalText
           set({
@@ -1402,7 +1410,7 @@ export function EmailSheet(): React.JSX.Element {
   const composerActivity: ComposerActivity = !compHere
     ? 'idle'
     : comp.mode === 'drafting'
-      ? 'generating'
+      ? draftActivity(thinkingDraftId)
       : comp.mode === 'ready'
         ? 'idle'
         : comp.mode

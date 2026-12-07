@@ -348,6 +348,56 @@ model may serve at once (default 2; 1 always leaves a slot free). `NOCTUA_EMBED_
 `NOCTUA_EMBED_AC_PAUSE_MS` and `NOCTUA_EMBED_IDLE_UNLOAD_MS` are the knobs a run on the real
 embedding model should compare.
 
+## Local model check (developers)
+
+```bash
+NOCTUA_LOCAL_LLM_EVAL=1 NOCTUA_OLLAMA_URL=http://127.0.0.1:11434 \
+  NOCTUA_LOCAL_MODELS=bonsai-2:9b npm run test:local-llm
+```
+
+Runs the real model test (Settings → AI → „TESTEN", i.e. `runModelTest`) against a local Ollama
+server and writes `test/local/out/local-model-test-<timestamp>.json` with the verdict per model:
+`reason`, the verbatim answer excerpt, `finishReason`, the number of reasoning characters and the
+attempts. It answers one question: does the model deliver usable JSON under the same request shape
+as the scanner (`json: true`, `temperature 0.1`, `max_tokens 1200`)?
+
+The second case is a counter-example: a profile that is *not* marked local gets no
+`reasoning_effort`, so a thinking model spends its budget on reasoning. That is what made
+`bonsai-2:9b` look broken — measured here with thinking on: 10–16 s and thousands of reasoning
+characters, sometimes an empty answer; with thinking off: 221 ms and correct JSON. The check passes
+when the failure is at least diagnosed as `thinking-only` rather than "no JSON".
+
+### Token budgets and thinking (measured 2026-12-07, `bonsai-2:9b`)
+
+Same machine and model, two request shapes:
+
+| request | output tokens | time | answer |
+|---|---|---|---|
+| triage JSON, thinking off, budget 1200 — short mail | 105 | 1.6 s | valid JSON |
+| triage JSON, thinking off — newsletter | 76 | 1.2 s | valid JSON |
+| triage JSON, thinking off — long invoice mail | 156 | 2.3 s | valid JSON |
+| triage JSON, thinking **on**, budget 1200 | 1,200 (cut off) | 16 s | none |
+| draft, thinking off, budget 1500 | 14 | 0.3 s | vague, partly invented |
+| draft, thinking on, budget 4000 | 4,000 (cut off) | 53 s | none |
+| draft, thinking on, budget 8000 | 6,493 | 90 s | correct, 36 characters |
+
+Three consequences, which the code follows:
+
+1. **1200 tokens is not the bottleneck for triage** — the answers use 76–156. Raising the budget does
+   not rescue a thinking model either; it needs 2,500–6,500 tokens for the same answer.
+2. **`reasoning_effort: low/medium/high` is not a dial on this model.** All three levels behave like
+   "on": 10,000 characters of reasoning and no answer within 2,500 tokens. Only `none` takes effect.
+3. **Thinking helps writing, but is too expensive to default to**: 50–90 s per draft instead of 0.3 s.
+   The adapter therefore keeps it off for local providers, and a reply that comes back empty after
+   thinking is retried once with reasoning off — so an answer always arrives.
+
+Settings → AI → „Thinking models“ (`ai.localThinking = writing`) allows thinking for **reply drafts
+only** on local providers, and raises their budget to 8,000 tokens so the answer still fits after the
+reasoning. The composer then shows „Die Eule denkt nach" while the model works (throttled
+`ai:draftChunk` pings with `thinking: true`). The same request path, measured end to end through
+`runModelTest`/the adapter: thinking on → 11,506 reasoning characters, 40.9 s, one draft; thinking
+off → 0.3 s. `npm run test:local-llm` covers both.
+
 ## Export
 
 "Export diagnostics (.zip)" asks where to save, optionally runs the benchmark first, and writes:

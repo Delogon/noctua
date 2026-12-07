@@ -5,6 +5,7 @@ import { getSetting, setSetting } from '../db'
 import { resolveTask } from './providers/registry'
 import { logUsage } from './budget'
 import { outputLanguageName } from './output-language'
+import { parseJsonLoose } from './json-extract'
 
 const STYLE_KEY = 'ai.styleProfile'
 
@@ -119,10 +120,9 @@ Write formality and style_notes in ${outputLanguageName()}; copy greetings and c
   logUsage(db, model, inputTokens, outputTokens, costUsd)
 
   const raw = result.text
-  const jsonText = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)
   let parsed: unknown
   try {
-    parsed = JSON.parse(jsonText)
+    parsed = parseJsonLoose<unknown>(raw)
   } catch {
     // Answer contains excerpts from sent mails — in release only the length
     console.warn(

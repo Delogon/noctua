@@ -19,6 +19,7 @@ import {
   type ComposerActivity
 } from '@renderer/features/composer/composer-state'
 import { useAccountSignature } from '@renderer/features/composer/useAccountSignature'
+import { draftActivity, useDraftThinking } from '@renderer/features/composer/draft-thinking'
 import { FromAccountPicker } from '@renderer/features/composer/FromAccountPicker'
 import { FROM_AUTOPILOT_NOTE_MS, planAutoSwitch } from '@renderer/features/composer/from-autopilot'
 import { classifyAddress, parseAddresses } from '@renderer/features/composer/address-check'
@@ -254,6 +255,11 @@ export function ComposeSheet(): React.JSX.Element {
     () =>
       onPush('ai:draftChunk', (payload) => {
         if (payload.draftId !== draftIdRef.current) return
+        // A local thinking model reports progress before the first token
+        if (payload.thinking) useDraftThinking.getState().mark(payload.draftId)
+        if (payload.error || payload.chunk || payload.done) {
+          useDraftThinking.getState().clear(payload.draftId)
+        }
         if (payload.error) {
           const original = activeOriginalRef.current
           if (original) {
@@ -526,7 +532,12 @@ export function ComposeSheet(): React.JSX.Element {
     setView('inbox')
   }, [setView])
 
-  const activity: ComposerActivity = sending ? 'sending' : mode === 'drafting' ? 'generating' : mode
+  const thinkingDraftId = useDraftThinking((state) => state.draftId)
+  const activity: ComposerActivity = sending
+    ? 'sending'
+    : mode === 'drafting'
+      ? draftActivity(thinkingDraftId)
+      : mode
 
   const surfaceError: ComposerError | null = failure
     ? {
