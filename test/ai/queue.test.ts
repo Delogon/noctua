@@ -12,13 +12,25 @@ vi.mock('@main/ai/triage', () => ({
 }))
 vi.mock('@main/notifications', () => ({ maybeNotify: vi.fn(), updateBadge: vi.fn() }))
 
-import { AiQueue, classifyAiError } from '@main/ai/queue'
+import { AiQueue, TRIAGE_DISCOVERY_SQL, TRIAGE_WINDOW_MS, classifyAiError } from '@main/ai/queue'
+import { metrics } from '@main/diagnostics/metrics'
 
 interface JobRow {
   status: string
   attempts: number
   next_attempt_at: number | null
   last_error: string | null
+}
+
+/** Reported breaker deadline (0 = queue not paused). */
+const pausedGauge = (): number => metrics.snapshot().gauges['ai.queue.pausedUntilMs'] ?? 0
+
+/** Polls with real time (safe while only Date is faked). */
+async function waitRealFor(condition: () => boolean, timeoutMs = 3_000): Promise<void> {
+  const start = performance.now()
+  while (!condition() && performance.now() - start < timeoutMs) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
 }
 
 describe('AiQueue (REL-2)', () => {
@@ -106,15 +118,88 @@ describe('AiQueue (REL-2)', () => {
     queue.kick()
     await vi.waitFor(() => expect(runTriage.mock.calls.length).toBeGreaterThanOrEqual(5))
     await new Promise((r) => setTimeout(r, 50))
-    // Parallelität 2: ein bereits gestarteter Job kann die Schwelle überholen
+    // Concurrency 2: an already started job can overshoot the threshold
     const calls = runTriage.mock.calls.length
     expect(calls).toBeLessThanOrEqual(6)
-    // kein Job wurde als error verbraucht
+    // no job was consumed as error
     for (const id of ids) expect(job(id).status).not.toBe('error')
-    // weiteres kick() während der Pause startet nichts
+    // further kick() during the pause starts nothing
     queue.kick()
     await new Promise((r) => setTimeout(r, 30))
     expect(runTriage.mock.calls.length).toBe(calls)
+  })
+
+  // The gauge must describe the breaker state that drain() actually applies.
+  // CONCURRENCY is 2, so a job that just tripped the breaker and a job that
+  // finishes successfully can overlap; the success must not report "active".
+  it('meldet die Breaker-Pause auch dann, wenn parallel ein Job erfolgreich endet', async () => {
+    metrics.reset()
+    const ids = [0, 1, 2, 3, 4, 5].map((i) => addJob(i))
+    let calls = 0
+    let releaseHeldJob: (() => void) | null = null
+    runTriage.mockImplementation(async () => {
+      calls += 1
+      if (calls <= 5) throw new Error('fetch failed')
+      // 6. Job hängt, bis der Breaker ausgelöst hat, und endet dann erfolgreich
+      await new Promise<void>((resolve) => {
+        releaseHeldJob = resolve
+      })
+      return 'done'
+    })
+
+    queue.kick()
+    await vi.waitFor(() => expect(calls).toBe(6))
+    await vi.waitFor(() => expect(metrics.snapshot().counters['ai.queue.breakerTripped']).toBe(1))
+    const pausedUntil = pausedGauge()
+    expect(pausedUntil).toBeGreaterThan(Date.now())
+    expect(releaseHeldJob).not.toBeNull()
+
+    // Der parallel laufende Job endet erfolgreich, während die Pause gilt
+    releaseHeldJob!()
+    await vi.waitFor(() => expect(job(ids[5]).status).toBe('done'))
+    expect(metrics.snapshot().counters['ai.job.triage.completed']).toBe(1)
+    // ... und die Queue gilt weiterhin als pausiert (kein Reset auf 0)
+    expect(pausedGauge()).toBe(pausedUntil)
+
+    // drain() blockiert weiterhin wirklich: kein neuer Job startet
+    const callsAfterSuccess = calls
+    queue.kick()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(calls).toBe(callsAfterSuccess)
+    expect(metrics.snapshot().counters['ai.queue.blocked.breaker']).toBeGreaterThan(0)
+  })
+
+  it('gibt die Breaker-Pause nach Ablauf wieder frei und meldet die Queue als aktiv', async () => {
+    metrics.reset()
+    const ids = [0, 1, 2, 3, 4].map((i) => addJob(i))
+    runTriage.mockRejectedValue(new Error('fetch failed'))
+    queue.kick()
+    await vi.waitFor(() => expect(pausedGauge()).toBeGreaterThan(0))
+    const pausedUntil = pausedGauge()
+    expect(pausedUntil).toBeGreaterThan(Date.now())
+    expect(metrics.snapshot().counters['ai.queue.breakerTripped']).toBe(1)
+    for (const id of ids) expect(job(id).status).toBe('pending')
+
+    // Während der Pause startet auch ein kick() nichts
+    const callsWhilePaused = runTriage.mock.calls.length
+    queue.kick()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(runTriage.mock.calls.length).toBe(callsWhilePaused)
+
+    // Zeit über das Pausenende schieben: die Pause ist abgelaufen
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(pausedUntil + 1)
+      runTriage.mockResolvedValue('done')
+      db.prepare(`UPDATE ai_jobs SET next_attempt_at = NULL WHERE status = 'pending'`).run()
+      queue.kick()
+      await waitRealFor(() => pausedGauge() === 0 && job(ids[0]).status === 'done')
+      expect(pausedGauge()).toBe(0)
+      expect(metrics.snapshot().counters['ai.queue.breakerExpired']).toBe(1)
+      expect(runTriage.mock.calls.length).toBeGreaterThan(callsWhilePaused)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('requeueFailed holt error-Jobs zurück; PROMPT_VERSION-Wechsel tut es beim Start', () => {
@@ -153,5 +238,69 @@ describe('Budget-Settings (REL-2)', () => {
     setSetting('ai.monthlyBudgetUsd', '0')
     expect(getDailyBudgetUsd()).toBe(1.25)
     expect(getMonthlyBudgetUsd()).toBe(0)
+  })
+})
+
+describe('triage discovery', () => {
+  let db: Database.Database
+  afterEach(() => closeTestDb(db))
+
+  it('enqueues recent Inbox mails with a body from AI-enabled accounts only', () => {
+    db = createTestDb()
+    const account = seedAccount(db, { email: 'tim@test.de' })
+    const inbox = seedFolder(db, account, '\\Inbox', 'INBOX')
+    const archive = seedFolder(db, account, '\\Archive', 'Archive')
+    const off = seedAccount(db, { email: 'off@test.de' })
+    db.prepare('UPDATE accounts SET ai_enabled = 0 WHERE id = ?').run(off)
+    const offInbox = seedFolder(db, off, '\\Inbox', 'INBOX')
+    const now = Date.now()
+    const day = 24 * 3600_000
+    let uid = 0
+    const add = (
+      folder: number,
+      accountId: number,
+      over: { date?: number | null; internalDate?: number; body?: 'full' | 'none' }
+    ): number => {
+      uid += 1
+      const id = upsertEnvelope(
+        db,
+        accountId,
+        folder,
+        makeEnvelope({
+          uid,
+          messageId: `<d${uid}@test>`,
+          date: over.date === undefined ? now - day : over.date,
+          internalDate: over.internalDate ?? now - day
+        })
+      )!.messageId
+      db.prepare('UPDATE messages SET body_state = ? WHERE id = ?').run(over.body ?? 'full', id)
+      return id
+    }
+    const recent = add(inbox, account, {})
+    const internalOnly = add(inbox, account, { date: null, internalDate: now - 2 * day })
+    add(inbox, account, { date: now - 40 * day, internalDate: now - 40 * day })
+    add(inbox, account, { body: 'none' })
+    add(archive, account, {})
+    add(offInbox, off, {})
+
+    db.prepare(TRIAGE_DISCOVERY_SQL).run(now - TRIAGE_WINDOW_MS, 1)
+    const jobs = db
+      .prepare(`SELECT message_id FROM ai_jobs WHERE kind = 'triage' ORDER BY message_id`)
+      .pluck()
+      .all()
+    expect(jobs).toEqual([recent, internalOnly])
+  })
+
+  it('seeks the date window per Inbox instead of scanning all messages', () => {
+    db = createTestDb()
+    const plan = (
+      db.prepare(`EXPLAIN QUERY PLAN ${TRIAGE_DISCOVERY_SQL}`).all(0, 1) as Array<{
+        detail: string
+      }>
+    )
+      .map((row) => row.detail)
+      .join('\n')
+    expect(plan).toMatch(/SEARCH m USING INDEX idx_msg_folder_date \(folder_id=\? AND <expr>>\?\)/)
+    expect(plan).not.toMatch(/SCAN m\b/)
   })
 })
