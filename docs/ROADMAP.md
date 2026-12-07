@@ -96,8 +96,8 @@ with demo seeding (`scripts/demo-tour.sh`, screenshots in `docs/screenshots/comp
 live servers yet — see [VERIFICATION.md](VERIFICATION.md) for the acceptance checklist.
 
 Next candidates: replace `hunspell-asm` (nanoid advisory), Proton Bridge cert pinning, SEC-15
-for chat/Owl prompts, imapflow 2 / openai 7 / msal 7 majors, CONDSTORE/QRESYNC for long-lived
-inboxes, upstream PRs per phase.
+for chat/Owl prompts, imapflow 2 / openai 7 majors (msal 7 landed with the authorization-code
+flow), CONDSTORE/QRESYNC for long-lived inboxes, upstream PRs per phase.
 
 Phase 4 (decision models) is implemented and unit-tested against a faked System One endpoint; it has
 not been run against a real Ollama + `clef-flash` yet (checklist in [DECISIONS.md](DECISIONS.md)).
