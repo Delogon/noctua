@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
+import { ArmoredKeyInput } from '@renderer/components/ArmoredKeyInput'
 import { useAccounts } from '@renderer/queries/accounts'
 import { cleanIpcError } from '@renderer/features/paper/account-states'
 import { shortFingerprint } from '@renderer/features/paper/encryption-status'
 import type { InvokeOutput } from '@shared/ipc-contract'
+import type { StringKey } from '@renderer/i18n/strings'
 
 /**
  * Settings → Encryption (OpenPGP). Per account: create or import a key,
@@ -16,6 +18,15 @@ import type { InvokeOutput } from '@shared/ipc-contract'
  */
 
 type OwnKey = InvokeOutput<'pgp:keys'>['own'][number]
+type PeerSource = InvokeOutput<'pgp:keys'>['peers'][number]['source']
+
+const SOURCE_LABEL: Record<PeerSource, StringKey> = {
+  autocrypt: 'pgpSourceAutocrypt',
+  manual: 'pgpSourceManual',
+  wkd: 'pgpSourceWkd',
+  keyserver: 'pgpSourceKeyserver',
+  carddav: 'pgpSourceManual'
+}
 
 const linkStyle: React.CSSProperties = {
   font: '500 10.5px var(--mono)',
@@ -57,7 +68,7 @@ export function EncryptionSection(): React.JSX.Element {
         />
       ))}
       <PeerKeys peers={keys.data?.peers ?? []} run={run} />
-      <AiPolicyRow />
+      <SendingSettings />
       {error && (
         <div role="alert" style={{ ...noteStyle, color: 'var(--ac)', marginTop: 8 }}>
           {error}
@@ -98,6 +109,7 @@ function AccountKeyRow({
             {key.expiresAt !== null && key.expiresAt > now && (
               <> · {t('pgpExpiresOn', { date: new Date(key.expiresAt).toLocaleDateString() })}</>
             )}
+            {key.postQuantum && <> · {t('pgpPqBadge')}</>}
           </div>
           {key.expiresAt !== null && key.expiresAt <= now && (
             <div
@@ -148,6 +160,19 @@ function AccountKeyRow({
             >
               {t('pgpExportPublic')}
             </button>
+            {!key.postQuantum && (
+              <button
+                type="button"
+                className="btn-bare"
+                style={linkStyle}
+                title={key.origin === 'generated' ? undefined : t('pgpPqAddNote')}
+                onClick={() =>
+                  run(() => invoke('pgp:addPostQuantum', { fingerprint: key.fingerprint }))
+                }
+              >
+                {t('pgpPqAdd')}
+              </button>
+            )}
             {confirmDelete === key.fingerprint ? (
               <button
                 type="button"
@@ -223,7 +248,7 @@ function AccountKeyRow({
         </div>
       )}
       {importing && !key && (
-        <ArmoredInput
+        <ArmoredKeyInput
           withPassphrase
           onSubmit={(armored, passphrase) =>
             run(async () => {
@@ -276,14 +301,13 @@ function PeerKeys({
         <ul style={{ margin: '4px 0 0', paddingLeft: 0, listStyle: 'none' }}>
           {peers.map((p) => (
             <li key={`${p.address}:${p.fingerprint}`} style={noteStyle}>
-              {p.address} · {shortFingerprint(p.fingerprint)} ·{' '}
-              {t(p.source === 'autocrypt' ? 'pgpSourceAutocrypt' : 'pgpSourceManual')}
+              {p.address} · {shortFingerprint(p.fingerprint)} · {t(SOURCE_LABEL[p.source])}
             </li>
           ))}
         </ul>
       )}
       {importing && (
-        <ArmoredInput
+        <ArmoredKeyInput
           onSubmit={(armored) =>
             run(async () => {
               await invoke('pgp:importPeer', { armored })
@@ -298,102 +322,106 @@ function PeerKeys({
 }
 
 /** Paste a key or pick an .asc file; optional passphrase for private keys. */
-function ArmoredInput({
-  withPassphrase = false,
-  onSubmit
+type ChoiceKey =
+  'pgp.aiPolicy' | 'pgp.encryptDefault' | 'pgp.autocrypt' | 'pgp.keyLookup' | 'pgp.postQuantum'
+
+/** One setting as a row of radio links; the first option is the default. */
+function ChoiceRow({
+  settingKey,
+  options,
+  head,
+  note
 }: {
-  withPassphrase?: boolean
-  onSubmit: (armored: string, passphrase: string) => void
+  settingKey: ChoiceKey
+  options: ReadonlyArray<{ value: string; label: StringKey }>
+  head: StringKey
+  note: StringKey
 }): React.JSX.Element {
   const t = useT()
-  const [armored, setArmored] = useState('')
-  const [passphrase, setPassphrase] = useState('')
+  const [value, setValue] = useState(options[0].value)
+  useEffect(() => {
+    void invoke('settings:get', { key: settingKey }).then((r) => {
+      if (r.value && options.some((o) => o.value === r.value)) setValue(r.value)
+    })
+  }, [settingKey, options])
+  const choose = (next: string): void => {
+    setValue(next)
+    void invoke('settings:set', { key: settingKey, value: next })
+  }
   return (
-    <div style={{ marginTop: 6, display: 'grid', gap: 4, maxWidth: 520 }}>
-      <textarea
-        aria-label={t('pgpPasteLabel')}
-        placeholder={t('pgpPastePlaceholder')}
-        value={armored}
-        onChange={(e) => setArmored(e.target.value)}
-        rows={4}
-        spellCheck={false}
-        style={{ font: '400 10px var(--mono)', padding: 6, border: '1px solid var(--hairline)' }}
-      />
-      <input
-        type="file"
-        accept=".asc,.gpg,.pgp,.key,text/plain"
-        aria-label={t('pgpFileLabel')}
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file && file.size < 1_000_000) void file.text().then(setArmored)
-        }}
-        style={noteStyle}
-      />
-      {withPassphrase && (
-        <input
-          type="password"
-          autoComplete="off"
-          placeholder={t('pgpPassphrasePlaceholder')}
-          value={passphrase}
-          onChange={(e) => setPassphrase(e.target.value)}
-          style={{ font: '400 10px var(--mono)', padding: 4, border: '1px solid var(--hairline)' }}
-        />
-      )}
-      <button
-        type="button"
-        className="btn-bare"
-        style={{ ...linkStyle, justifySelf: 'start' }}
-        disabled={!armored.trim()}
-        onClick={() => onSubmit(armored, passphrase)}
-      >
-        {t('pgpImportSubmit')}
-      </button>
+    <div style={{ marginTop: 14 }}>
+      <div style={{ font: '400 10px var(--mono)', color: 'var(--ink)' }}>{t(head)}</div>
+      <div className="flex flex-wrap items-center gap-3" role="radiogroup" style={{ marginTop: 4 }}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            className="btn-bare"
+            style={{
+              ...linkStyle,
+              textDecoration: value === o.value ? 'none' : 'underline',
+              fontWeight: value === o.value ? 700 : 500
+            }}
+            onClick={() => choose(o.value)}
+          >
+            {t(o.label)}
+          </button>
+        ))}
+      </div>
+      <div style={{ ...noteStyle, marginTop: 3 }}>{t(note)}</div>
     </div>
   )
 }
 
-const POLICIES = ['local', 'off', 'all'] as const
-const POLICY_LABEL = {
-  local: 'pgpAiLocal',
-  off: 'pgpAiOff',
-  all: 'pgpAiAll'
-} as const
+const ENCRYPT_OPTIONS = [
+  { value: '1', label: 'pgpEncryptAuto' },
+  { value: '0', label: 'pgpEncryptAsk' }
+] as const
+const AUTOCRYPT_OPTIONS = [
+  { value: '1', label: 'pgpOn' },
+  { value: '0', label: 'pgpOff' }
+] as const
+const LOOKUP_OPTIONS = [
+  { value: 'wkd+keyserver', label: 'pgpLookupAll' },
+  { value: 'wkd', label: 'pgpLookupWkd' },
+  { value: 'off', label: 'pgpLookupOff' }
+] as const
+const AI_OPTIONS = [
+  { value: 'local', label: 'pgpAiLocal' },
+  { value: 'off', label: 'pgpAiOff' },
+  { value: 'all', label: 'pgpAiAll' }
+] as const
 
-function AiPolicyRow(): React.JSX.Element {
-  const t = useT()
-  const [policy, setPolicy] = useState<(typeof POLICIES)[number]>('local')
-  useEffect(() => {
-    void invoke('settings:get', { key: 'pgp.aiPolicy' }).then((r) =>
-      setPolicy(r.value === 'all' || r.value === 'off' ? r.value : 'local')
-    )
-  }, [])
-  const choose = (next: (typeof POLICIES)[number]): void => {
-    setPolicy(next)
-    void invoke('settings:set', { key: 'pgp.aiPolicy', value: next })
-  }
+function SendingSettings(): React.JSX.Element {
   return (
-    <div style={{ marginTop: 14 }}>
-      <div style={{ font: '400 10px var(--mono)', color: 'var(--ink)' }}>{t('pgpAiHead')}</div>
-      <div className="flex items-center gap-3" role="radiogroup" style={{ marginTop: 4 }}>
-        {POLICIES.map((p) => (
-          <button
-            key={p}
-            type="button"
-            role="radio"
-            aria-checked={policy === p}
-            className="btn-bare"
-            style={{
-              ...linkStyle,
-              textDecoration: policy === p ? 'none' : 'underline',
-              fontWeight: policy === p ? 700 : 500
-            }}
-            onClick={() => choose(p)}
-          >
-            {t(POLICY_LABEL[p])}
-          </button>
-        ))}
-      </div>
-      <div style={{ ...noteStyle, marginTop: 3 }}>{t('pgpAiNote')}</div>
-    </div>
+    <>
+      <ChoiceRow
+        settingKey="pgp.encryptDefault"
+        options={ENCRYPT_OPTIONS}
+        head="pgpEncryptHead"
+        note="pgpEncryptNote"
+      />
+      <ChoiceRow
+        settingKey="pgp.autocrypt"
+        options={AUTOCRYPT_OPTIONS}
+        head="pgpAutocryptHead"
+        note="pgpAutocryptNote"
+      />
+      <ChoiceRow
+        settingKey="pgp.postQuantum"
+        options={AUTOCRYPT_OPTIONS}
+        head="pgpPqHead"
+        note="pgpPqNote"
+      />
+      <ChoiceRow
+        settingKey="pgp.keyLookup"
+        options={LOOKUP_OPTIONS}
+        head="pgpLookupHead"
+        note="pgpLookupNote"
+      />
+      <ChoiceRow settingKey="pgp.aiPolicy" options={AI_OPTIONS} head="pgpAiHead" note="pgpAiNote" />
+    </>
   )
 }

@@ -109,7 +109,11 @@ import { isLocalOnly, setLocalOnly } from '../privacy'
 import { transcribeAudio } from '../ai/transcribe'
 import { followupRadar } from '../ai/followups'
 import { openExternalSafe } from '../util/links'
+import * as openpgp from 'openpgp'
 import {
+  addPostQuantumSubkey,
+  hasPostQuantumSubkey,
+  shareablePublicKey,
   deleteOwnKey,
   exportOwnKeyBackup,
   extendOwnKey,
@@ -121,6 +125,8 @@ import {
   listPeerKeys,
   refreshOwnKeyExpiry
 } from '../pgp/keystore'
+import { EncryptionUnavailableError, planEncryption } from '../pgp/outgoing'
+import { configuredKeyLookup } from '../pgp/lookup'
 import { stripTrackingParams } from '@shared/link-check'
 import { searchSemantic } from '../search'
 import { getMessageHeaderDetails, storeMessageHeaderDetails } from '../db/repos/message-headers'
@@ -850,7 +856,8 @@ export const handlers: IpcHandlers = {
         })),
         localOnly,
         feed: resolveUpdateFeed(),
-        embeddingsCached: isEmbeddingModelCached()
+        embeddingsCached: isEmbeddingModelCached(),
+        keyLookup: configuredKeyLookup()
       })
     }
   },
@@ -901,8 +908,44 @@ export const handlers: IpcHandlers = {
     draftModel: getDraftModel()
   }),
 
-  'compose:send': ({ accountId, to, cc, bcc, subject, textBody, htmlBody, replyToMessageId }) =>
-    outboxWorker.enqueue(accountId, { to, cc, bcc, subject, textBody, htmlBody, replyToMessageId }),
+  'compose:send': async ({
+    accountId,
+    to,
+    cc,
+    bcc,
+    subject,
+    textBody,
+    htmlBody,
+    replyToMessageId,
+    encrypt
+  }) => {
+    // Encryption switched on explicitly: refuse right away (composer shows it)
+    // instead of failing in the outbox after the undo window.
+    if (encrypt === true) {
+      const plan = await planEncryption(getDb(), {
+        accountId,
+        recipients: [...to, ...cc, ...bcc],
+        encrypt,
+        lookup: false
+      })
+      if (!plan.encrypt) {
+        throw new EncryptionUnavailableError(
+          plan.recipients.filter((r) => r.state === 'missing').map((r) => r.address),
+          plan.missingOwnKey
+        )
+      }
+    }
+    return outboxWorker.enqueue(accountId, {
+      to,
+      cc,
+      bcc,
+      subject,
+      textBody,
+      htmlBody,
+      replyToMessageId,
+      ...(encrypt !== undefined ? { encrypt } : {})
+    })
+  },
 
   'outbox:cancel': ({ outboxId }) => outboxWorker.cancel(outboxId),
 
@@ -999,17 +1042,26 @@ export const handlers: IpcHandlers = {
     const db = getDb()
     await refreshOwnKeyExpiry(db)
     return {
-      own: listOwnKeys(db).map((key) => ({
-        fingerprint: key.fingerprint,
-        accountId: key.accountId,
-        userIds: key.userIds,
-        createdAt: key.createdAt,
-        backedUpAt: key.backedUpAt,
-        expiresAt: key.expiresAt
-      })),
+      own: await Promise.all(
+        listOwnKeys(db).map(async (key) => ({
+          fingerprint: key.fingerprint,
+          accountId: key.accountId,
+          userIds: key.userIds,
+          createdAt: key.createdAt,
+          backedUpAt: key.backedUpAt,
+          expiresAt: key.expiresAt,
+          origin: key.origin,
+          postQuantum: await hasPostQuantumSubkey(
+            await openpgp.readKey({ armoredKey: key.armoredPublic })
+          )
+        }))
+      ),
       peers: listPeerKeys(db)
     }
   },
+
+  'pgp:recipients': ({ accountId, recipients, encrypt, lookup }) =>
+    planEncryption(getDb(), { accountId, recipients, encrypt, lookup }),
 
   'pgp:generate': async ({ accountId }) => {
     const db = getDb()
@@ -1035,6 +1087,10 @@ export const handlers: IpcHandlers = {
     return { fingerprint: info.fingerprint, expiresAt: info.expiresAt }
   },
 
+  'pgp:addPostQuantum': async ({ fingerprint }) => ({
+    fingerprint: (await addPostQuantumSubkey(getDb(), fingerprint)).fingerprint
+  }),
+
   'pgp:importPeer': async ({ armored }) => ({
     addresses: await importPeerKey(getDb(), armored)
   }),
@@ -1051,7 +1107,10 @@ export const handlers: IpcHandlers = {
       defaultPath: join(app.getPath('downloads'), `${fingerprint.slice(-16)}.asc`)
     })
     if (canceled || !filePath) return { savedPath: null }
-    await writeFile(filePath, info.armoredPublic)
+    // Classic part only: the file may well end up in GnuPG 2.4, which breaks
+    // on the ML-KEM subkey. RFC 9980 contacts get it via Autocrypt.
+    const key = await openpgp.readKey({ armoredKey: info.armoredPublic })
+    await writeFile(filePath, shareablePublicKey(key, false).armor())
     return { savedPath: filePath }
   },
 

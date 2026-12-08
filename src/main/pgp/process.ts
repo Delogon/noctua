@@ -149,7 +149,7 @@ async function importAutocrypt(
   if (forSender.length !== 1 || !fromAddr) return null
   const header = forSender[0]!
   try {
-    const key = await openpgp.readKey({ binaryKey: header.keydata })
+    const key = await openpgp.readKey({ binaryKey: new Uint8Array(header.keydata) })
     const dateHeader = headerValue(fields, 'date')
     const sent = dateHeader ? Date.parse(dateHeader) : NaN
     // A date in the future must not push last_seen ahead of real mail

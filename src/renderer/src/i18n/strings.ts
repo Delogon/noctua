@@ -2200,6 +2200,7 @@ const table = {
   techNetLocalOnlyOff: { en: 'LOCAL ONLY: OFF', de: 'NUR LOKAL: AUS' },
   techNetKindMail: { en: 'EMAIL SERVER', de: 'E-MAIL-SERVER' },
   techNetKindCalendar: { en: 'CALENDAR SERVER', de: 'KALENDERSERVER' },
+  techNetKindKeys: { en: 'KEY LOOKUP', de: 'SCHLÜSSELSUCHE' },
   techNetKindOauth: { en: 'SIGN-IN (OAUTH)', de: 'ANMELDUNG (OAUTH)' },
   techNetKindAi: { en: 'AI PROFILE', de: 'KI-PROFIL' },
   techNetKindUpdates: { en: 'UPDATE CHECK', de: 'UPDATE-PRÜFUNG' },
@@ -2317,6 +2318,77 @@ const table = {
     de: 'Passwort des Schlüssels (falls vorhanden)'
   },
   pgpImportSubmit: { en: 'Import', de: 'Importieren' },
+  pgpSourceWkd: { en: 'from their domain (WKD)', de: 'von ihrer Domain (WKD)' },
+  pgpSourceKeyserver: { en: 'from keys.openpgp.org', de: 'von keys.openpgp.org' },
+  pgpOn: { en: 'on', de: 'an' },
+  pgpOff: { en: 'off', de: 'aus' },
+  pgpEncryptHead: { en: 'Encrypt when possible', de: 'Verschlüsseln, wenn möglich' },
+  pgpEncryptAuto: { en: 'automatically', de: 'automatisch' },
+  pgpEncryptAsk: { en: 'only when I switch it on', de: 'nur wenn ich es einschalte' },
+  pgpEncryptNote: {
+    en: 'An email is encrypted when every recipient has a key. Otherwise it is sent as usual. You can switch it per email in the composer.',
+    de: 'Eine E-Mail wird verschlüsselt, wenn alle Empfänger einen Schlüssel haben. Sonst geht sie wie gewohnt raus. Du kannst es pro E-Mail im Editor umschalten.'
+  },
+  pgpAutocryptHead: {
+    en: 'Share my key automatically (Autocrypt)',
+    de: 'Meinen Schlüssel automatisch mitsenden (Autocrypt)'
+  },
+  pgpAutocryptNote: {
+    en: 'Creates a key for each account and attaches its public part to every email, so contacts can reply encrypted without any setup.',
+    de: 'Erzeugt für jedes Konto einen Schlüssel und hängt den öffentlichen Teil an jede E-Mail, damit Kontakte ohne Einrichtung verschlüsselt antworten können.'
+  },
+  pgpLookupHead: { en: 'Look up recipient keys', de: 'Schlüssel von Empfängern suchen' },
+  pgpLookupAll: { en: 'their domain + keys.openpgp.org', de: 'ihre Domain + keys.openpgp.org' },
+  pgpLookupWkd: { en: 'their domain only', de: 'nur ihre Domain' },
+  pgpLookupOff: { en: 'never', de: 'nie' },
+  pgpLookupNote: {
+    en: 'Asks the recipient’s domain (WKD) and then keys.openpgp.org for a key. The server learns which address you look up. Off while “Local only” is on.',
+    de: 'Fragt die Domain des Empfängers (WKD) und danach keys.openpgp.org nach einem Schlüssel. Der Server erfährt, welche Adresse du suchst. Aus, solange „Nur lokal“ an ist.'
+  },
+  pgpComposeEncrypted: { en: 'ENCRYPTED', de: 'VERSCHLÜSSELT' },
+  pgpComposeEncryptedPq: { en: 'ENCRYPTED · QUANTUM-SAFE', de: 'VERSCHLÜSSELT · QUANTENSICHER' },
+  pgpPqHead: {
+    en: 'Quantum-safe encryption (RFC 9980)',
+    de: 'Quantensichere Verschlüsselung (RFC 9980)'
+  },
+  pgpPqNote: {
+    en: 'Keys get an extra ML-KEM-768 + X25519 part. Contacts whose app supports it encrypt quantum-safe; everyone else keeps using X25519. Signatures stay Ed25519.',
+    de: 'Schlüssel bekommen einen zusätzlichen ML-KEM-768 + X25519-Teil. Kontakte, deren App das kann, verschlüsseln quantensicher; alle anderen nutzen weiter X25519. Signaturen bleiben Ed25519.'
+  },
+  pgpPqBadge: { en: 'quantum-safe', de: 'quantensicher' },
+  pgpPqAdd: { en: 'Add quantum-safe encryption', de: 'Quantensichere Verschlüsselung ergänzen' },
+  pgpPqAddNote: {
+    en: 'This key was imported. If you also use it in GnuPG, that copy cannot read email encrypted to the new part.',
+    de: 'Dieser Schlüssel wurde importiert. Nutzt du ihn auch in GnuPG, kann diese Kopie E-Mails nicht lesen, die an den neuen Teil verschlüsselt sind.'
+  },
+  pgpComposeChecking: { en: 'CHECKING KEYS…', de: 'SCHLÜSSEL WERDEN GEPRÜFT…' },
+  pgpComposePlain: { en: 'NOT ENCRYPTED', de: 'NICHT VERSCHLÜSSELT' },
+  pgpComposeBlocked: { en: 'CAN’T ENCRYPT', de: 'VERSCHLÜSSELN NICHT MÖGLICH' },
+  pgpComposeMissing: { en: 'no key for {addrs}', de: 'kein Schlüssel für {addrs}' },
+  pgpComposeNoOwnKey: {
+    en: 'this account has no key yet (Settings → Encryption)',
+    de: 'dieses Konto hat noch keinen Schlüssel (Einstellungen → Verschlüsselung)'
+  },
+  pgpComposeEncrypt: { en: 'Encrypt', de: 'Verschlüsseln' },
+  pgpComposeAddKey: { en: 'Add their key', de: 'Schlüssel hinzufügen' },
+  pgpComposeAddKeys: { en: 'Add their keys', de: 'Schlüssel hinzufügen' },
+  pgpComposeSendPlain: { en: 'Send unencrypted', de: 'Unverschlüsselt senden' },
+  pgpComposeAddKeyHead: {
+    en: 'Public key for {addrs}: paste it or choose the file they sent you.',
+    de: 'Öffentlicher Schlüssel für {addrs}: einfügen oder die Datei wählen, die du bekommen hast.'
+  },
+  pgpComposeKeyOther: {
+    en: 'Saved, but this key belongs to {addrs}, not to the recipient.',
+    de: 'Gespeichert, aber dieser Schlüssel gehört zu {addrs}, nicht zum Empfänger.'
+  },
+  pgpComposeSwitchOff: {
+    en: 'End-to-end encrypted. Click to send this email unencrypted.',
+    de: 'Ende-zu-Ende-verschlüsselt. Klicken, um diese E-Mail unverschlüsselt zu senden.'
+  },
+  pgpComposeSwitchOn: {
+    en: 'Click to encrypt this email end-to-end.',
+    de: 'Klicken, um diese E-Mail Ende-zu-Ende zu verschlüsseln.'
+  },
   pgpAiHead: { en: 'AI and encrypted email', de: 'KI und verschlüsselte E-Mails' },
   pgpAiLocal: { en: 'local AI only', de: 'nur lokale KI' },
   pgpAiOff: { en: 'no AI', de: 'keine KI' },

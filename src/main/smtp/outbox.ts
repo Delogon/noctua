@@ -18,6 +18,8 @@ export interface OutboxPayload {
   replyToMessageId?: number
   /** Calendar invitation/response (iMIP, RFC 6047): sent as a text/calendar alternative. */
   icalEvent?: { method: string; content: string }
+  /** OpenPGP: undefined = automatic, true/false = composer toggle */
+  encrypt?: boolean
 }
 
 /** Maximum send attempts (incl. the first) on transient errors. */

@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { encryptionToggleState } from '@renderer/features/composer/encryption-toggle'
+
+const plan = (
+  over: Partial<{
+    possible: boolean
+    encrypt: boolean
+    missingOwnKey: boolean
+    postQuantum: boolean
+  }> = {}
+): Parameters<typeof encryptionToggleState>[0] => ({
+  possible: false,
+  encrypt: false,
+  missingOwnKey: false,
+  postQuantum: false,
+  recipients: [
+    { address: 'anna@example.org', state: 'key' },
+    { address: 'bert@example.net', state: 'missing' }
+  ],
+  ...over
+})
+
+describe('composer encryption line', () => {
+  it('shows nothing only before the first answer', () => {
+    expect(encryptionToggleState(undefined, undefined)).toBeNull()
+    expect(encryptionToggleState(undefined, true)).toBeNull()
+  })
+  it('says plainly when the email goes out unencrypted, and why', () => {
+    expect(encryptionToggleState(plan(), undefined)).toEqual({
+      kind: 'plain',
+      missing: ['bert@example.net'],
+      missingOwnKey: false
+    })
+    expect(encryptionToggleState(plan({ missingOwnKey: true }), false)).toEqual({
+      kind: 'plain',
+      missing: ['bert@example.net'],
+      missingOwnKey: true
+    })
+  })
+  it('shows encrypted, or off-but-possible', () => {
+    expect(encryptionToggleState(plan({ possible: true, encrypt: true }), undefined)).toEqual({
+      kind: 'encrypted',
+      postQuantum: false
+    })
+    expect(
+      encryptionToggleState(plan({ possible: true, encrypt: true, postQuantum: true }), undefined)
+    ).toEqual({ kind: 'encrypted', postQuantum: true })
+    expect(encryptionToggleState(plan({ possible: true }), false)).toEqual({ kind: 'off' })
+  })
+  it('names who is missing a key when encryption was asked for', () => {
+    expect(encryptionToggleState(plan(), true)).toEqual({
+      kind: 'blocked',
+      missing: ['bert@example.net'],
+      missingOwnKey: false
+    })
+  })
+})

@@ -14,7 +14,8 @@ const KIND_LABEL: Record<NetworkConnection['kind'], StringKey> = {
   ai: 'techNetKindAi',
   updates: 'techNetKindUpdates',
   embeddings: 'techNetKindEmbeddings',
-  calendar: 'techNetKindCalendar'
+  calendar: 'techNetKindCalendar',
+  keys: 'techNetKindKeys'
 }
 
 const STATUS_LABEL: Record<NetworkConnection['status'], StringKey> = {

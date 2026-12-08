@@ -2792,8 +2792,10 @@ kbd,
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 172px;
+  /* Room to write a real reply; drag the corner for more */
+  min-height: clamp(240px, 36vh, 520px);
   overflow: auto;
+  resize: vertical;
   background: transparent;
 }
 
@@ -3353,6 +3355,116 @@ kbd,
   white-space: nowrap;
 }
 
+/* Encryption band above the send actions: always says whether the email is
+   encrypted. Unencrypted is in the accent colour so it is hard to miss, but
+   it is only a line, never a dialog. */
+.mail-composer__security {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--hairline);
+  border-left: 3px solid var(--hairline);
+  color: var(--muted);
+  font: 500 9.5px/1.4 var(--mono);
+  letter-spacing: 0.6px;
+}
+
+.mail-composer__security[data-encryption='encrypted'] {
+  border-left-color: var(--ink);
+  color: var(--ink);
+}
+
+.mail-composer__security[data-encryption='plain'],
+.mail-composer__security[data-encryption='off'],
+.mail-composer__security[data-encryption='blocked'] {
+  border-left-color: var(--ac);
+  color: var(--ac);
+}
+
+.mail-composer__security[data-encryption='blocked'] {
+  background: var(--highlight);
+}
+
+.mail-composer__security-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.mail-composer__security-reason {
+  min-width: 0;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+
+.mail-composer__security-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-left: auto;
+}
+
+.mail-composer__security-action {
+  border: none;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 10px var(--mono);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mail-composer__security-action--quiet {
+  color: var(--muted);
+}
+
+.mail-composer__security-action:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.mail-composer__security-panel {
+  padding: 8px 12px 10px 15px;
+  border-top: 1px dashed var(--hairline);
+  font: 400 10px/1.4 var(--mono);
+  color: var(--secondary);
+}
+
+.mail-composer__security-panel .armored-key-input {
+  max-width: none;
+}
+
+.mail-composer__security-panel-note {
+  margin-top: 4px;
+  color: var(--ac);
+}
+
+.armored-key-input {
+  display: grid;
+  max-width: 520px;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.armored-key-input__link {
+  justify-self: start;
+  color: var(--ink);
+  font: 500 10.5px var(--mono);
+  text-decoration: underline;
+}
+
+.armored-key-input__link:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
 .mail-composer .composer-action:disabled {
   cursor: default;
   opacity: 0.42;
@@ -3415,7 +3527,7 @@ kbd,
   }
 
   .mail-composer__editor-shell {
-    min-height: 150px;
+    min-height: 200px;
   }
 }
 

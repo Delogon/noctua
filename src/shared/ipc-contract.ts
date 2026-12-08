@@ -918,7 +918,9 @@ export const invokeContract = {
       subject: z.string().max(500),
       textBody: z.string().max(500_000),
       htmlBody: z.string().max(1_000_000).optional(),
-      replyToMessageId: z.number().optional()
+      replyToMessageId: z.number().optional(),
+      /** OpenPGP: omitted = automatic, true/false = composer toggle */
+      encrypt: z.boolean().optional()
     }),
     output: z.object({ outboxId: z.number(), sendAt: z.number() })
   },
@@ -1059,7 +1061,10 @@ export const invokeContract = {
           createdAt: z.number(),
           backedUpAt: z.number().nullable(),
           /** ms epoch; null = never expires */
-          expiresAt: z.number().nullable()
+          expiresAt: z.number().nullable(),
+          /** has the ML-KEM-768+X25519 (RFC 9980) encryption subkey */
+          postQuantum: z.boolean(),
+          origin: z.enum(['generated', 'imported', 'unknown'])
         })
       ),
       peers: z.array(
@@ -1073,6 +1078,24 @@ export const invokeContract = {
           verified: z.boolean()
         })
       )
+    })
+  },
+  /** Composer: which recipients have a key, would the mail go out encrypted. */
+  'pgp:recipients': {
+    input: z.object({
+      accountId: z.number(),
+      recipients: z.array(z.string().email().max(320)).max(150),
+      encrypt: z.boolean().optional(),
+      /** false = only keys already on this device (no network) */
+      lookup: z.boolean().default(true)
+    }),
+    output: z.object({
+      possible: z.boolean(),
+      encrypt: z.boolean(),
+      missingOwnKey: z.boolean(),
+      /** encrypted, and every key used is post-quantum (RFC 9980) */
+      postQuantum: z.boolean(),
+      recipients: z.array(z.object({ address: z.string(), state: z.enum(['key', 'missing']) }))
     })
   },
   'pgp:generate': {
@@ -1090,6 +1113,11 @@ export const invokeContract = {
   'pgp:extend': {
     input: z.object({ fingerprint: z.string().regex(/^[0-9A-F]{40,64}$/) }),
     output: z.object({ fingerprint: z.string(), expiresAt: z.number().nullable() })
+  },
+  /** Adds the post-quantum encryption subkey to an own key (same fingerprint). */
+  'pgp:addPostQuantum': {
+    input: z.object({ fingerprint: z.string().regex(/^[0-9A-F]{40,64}$/) }),
+    output: z.object({ fingerprint: z.string() })
   },
   'pgp:importPeer': {
     input: z.object({ armored: z.string().max(1_000_000) }),

@@ -22,6 +22,8 @@ export interface NetworkConnectionsInput {
   localOnly: boolean
   feed: UpdateFeed
   embeddingsCached: boolean
+  /** OpenPGP recipient key lookup setting (pgp.keyLookup); absent = default */
+  keyLookup?: 'wkd+keyserver' | 'wkd' | 'off'
 }
 
 const OAUTH_HOSTS: Record<string, { label: string; hosts: string[] }> = {
@@ -125,6 +127,28 @@ export function buildNetworkConnections(input: NetworkConnectionsInput): Network
     host: 'huggingface.co',
     scope: 'external',
     status: input.embeddingsCached ? 'cached' : input.localOnly ? 'manual-only' : 'on-demand',
+    tasks: []
+  })
+
+  // OpenPGP key lookup when composing to someone without a known key:
+  // the recipient's own domain (WKD), then the keyserver. Local only = none.
+  const lookup = input.keyLookup ?? 'wkd+keyserver'
+  const keyStatus = (on: boolean): NetworkConnection['status'] =>
+    !on ? 'off' : input.localOnly ? 'blocked' : 'on-demand'
+  out.push({
+    kind: 'keys',
+    label: 'WKD',
+    host: 'openpgpkey.<recipient domain>',
+    scope: 'external',
+    status: keyStatus(lookup !== 'off'),
+    tasks: []
+  })
+  out.push({
+    kind: 'keys',
+    label: '',
+    host: 'keys.openpgp.org',
+    scope: 'external',
+    status: keyStatus(lookup === 'wkd+keyserver'),
     tasks: []
   })
 

@@ -14,6 +14,9 @@ import {
   type SignatureImageShape
 } from '@shared/signature'
 import { renderSignatureImage } from './signature-image'
+import { randomUUID } from 'node:crypto'
+import type Mail from 'nodemailer/lib/mailer'
+import { buildEncryptedMail, outgoingSecurity } from '../pgp/outgoing'
 
 export interface OutgoingMail {
   accountId: number
@@ -28,6 +31,8 @@ export interface OutgoingMail {
   icalEvent?: { method: string; content: string }
   /** Stable Message-ID (from the outbox) — makes a sent mail recognizable. */
   messageId?: string
+  /** OpenPGP: undefined = automatic (all recipients have keys), true/false = composer toggle */
+  encrypt?: boolean
 }
 
 interface StoredSignature {
@@ -122,6 +127,21 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
       inReplyTo = original.message_id
       references = [original.refs, original.message_id].filter(Boolean).join(' ')
     }
+  }
+
+  // OpenPGP before connecting: an explicit "encrypt" that cannot be honoured
+  // fails here, before anything is sent.
+  // In automatic mode a key problem (vault locked, broken key) never stops
+  // the mail; it then simply goes out as before, without Autocrypt.
+  let security: Awaited<ReturnType<typeof outgoingSecurity>>
+  try {
+    security = await outgoingSecurity(db, mail, account.email)
+  } catch (error) {
+    if (mail.encrypt === true) throw error
+    console.warn(
+      `[pgp] Ausgehende Verschlüsselung übersprungen: ${error instanceof Error ? error.message.slice(0, 120) : 'unbekannt'}`
+    )
+    security = { autocrypt: null, encryption: null }
   }
 
   // Public servers: the mode follows the port convention (465 = SSL,
@@ -225,7 +245,8 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
       plainText = appendSignatureText(mail.textBody, account.signature?.trim() ?? '')
     }
 
-    await transport.sendMail({
+    const domain = account.email.split('@')[1] || 'noctua.local'
+    const message: Mail.Options & { messageId: string; date: Date } = {
       from: account.display_name
         ? { name: account.display_name, address: account.email }
         : account.email,
@@ -235,11 +256,30 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
       subject: mail.subject,
       text: plainText,
       ...(html ? { html, attachments } : {}),
-      ...(mail.messageId ? { messageId: mail.messageId } : {}),
+      messageId: mail.messageId ?? `<${randomUUID()}@${domain}>`,
+      date: new Date(),
       ...(mail.icalEvent ? { icalEvent: mail.icalEvent } : {}),
       inReplyTo,
       references
-    })
+    }
+
+    if (security.encryption) {
+      const raw = await buildEncryptedMail(message, security.encryption, security.autocrypt)
+      await transport.sendMail({
+        envelope: {
+          from: account.email,
+          to: [...mail.to, ...mail.cc, ...(mail.bcc ?? [])]
+        },
+        raw
+      })
+    } else {
+      await transport.sendMail({
+        ...message,
+        ...(security.autocrypt
+          ? { headers: { Autocrypt: { prepared: true, value: security.autocrypt } } }
+          : {})
+      })
+    }
   } catch (error) {
     // Misdetected mode (e.g. Bridge reconfigured)? On the
     // next attempt detect again instead of sticking to the cache.

@@ -48,6 +48,8 @@ interface MailComposerSurfaceProps {
   canSend: boolean
   /** Subtle mono hint next to the send actions — e.g. NO SUBJECT (Design 3a). */
   sendNote?: string | null
+  /** Encryption line (OpenPGP), a band right above the send actions. */
+  securityControl?: React.ReactNode
   /** reply: total TO+CC count for reply-all — the send label becomes "SEND TO {n}". */
   sendRecipientCount?: number | null
   autoFocus?: boolean
@@ -518,6 +520,8 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
               )}
             </div>
           )}
+
+          {props.securityControl}
 
           <div className="mail-composer__actions">
             <div className="mail-composer__action-grid">

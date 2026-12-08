@@ -27,6 +27,7 @@ import {
   type ComposerDocument,
   type MailComposerHandle
 } from '@renderer/features/composer/MailComposerSurface'
+import { EncryptionToggle } from '@renderer/features/composer/EncryptionToggle'
 import { composerHtmlForSend } from '@renderer/features/composer/composer-html'
 import { useAccountSignature } from '@renderer/features/composer/useAccountSignature'
 import {
@@ -666,6 +667,11 @@ export function EmailSheet(): React.JSX.Element {
   // Typed recipient not yet turned into a chip — only as yes/no, so the
   // send enablement is right without re-rendering on every keystroke.
   const [hasPendingExtra, setHasPendingExtra] = useState(false)
+  // OpenPGP for the reply: the user's choice, else encrypted when the thread
+  // was encrypted (the quote must not go out in plain text), else automatic.
+  const [encryptChoice, setEncryptChoice] = useState<boolean | undefined>(undefined)
+  const threadEncrypted = (messages.data ?? []).some((m) => m.security?.encrypted)
+  const replyEncrypt = encryptChoice ?? (threadEncrypted ? true : undefined)
   const resetExtras = useCallback((): void => {
     setExtrasOpen(false)
     setExtraTo([])
@@ -688,6 +694,7 @@ export function EmailSheet(): React.JSX.Element {
     setExtraBcc([])
     setDroppedRecipients([])
     setHasPendingExtra(false)
+    setEncryptChoice(undefined)
   }
   useEffect(() => {
     extraToText.current = ''
@@ -1090,7 +1097,8 @@ export function EmailSheet(): React.JSX.Element {
       subject: reply.subject,
       textBody: c.text,
       htmlBody,
-      replyToMessageId: reply.replyToMessageId
+      replyToMessageId: reply.replyToMessageId,
+      ...(replyEncrypt !== undefined ? { encrypt: replyEncrypt } : {})
     })
       .then(({ outboxId, sendAt }) => {
         // Don't archive immediately: the thread is only hidden and archived
@@ -1130,7 +1138,8 @@ export function EmailSheet(): React.JSX.Element {
     extraCc,
     extraBcc,
     droppedRecipients,
-    resetExtras
+    resetExtras,
+    replyEncrypt
   ])
 
   const updateDocument = useCallback(
@@ -1764,6 +1773,14 @@ export function EmailSheet(): React.JSX.Element {
             }
             onToggleReplyScope={
               replyAllExtras.length > 0 ? (isReplyAll ? manualReply : replyAllReply) : undefined
+            }
+            securityControl={
+              <EncryptionToggle
+                accountId={account?.id ?? null}
+                recipients={[...replyToLive, ...replyCcLive, ...extraTo, ...extraCc, ...extraBcc]}
+                encrypt={replyEncrypt}
+                onChange={setEncryptChoice}
+              />
             }
           />
         </div>

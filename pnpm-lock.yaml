@@ -46,8 +46,8 @@ importers:
         specifier: ^7.31.0
         version: 7.31.0(undici@7.30.0)(zod@4.6.7)
       openpgp:
-        specifier: ^6.3.3
-        version: 6.3.3
+        specifier: npm:@protontech/openpgp@6.3.1
+        version: '@protontech/openpgp@6.3.1'
       postal-mime:
         specifier: ^2.7.5
         version: 2.7.5
@@ -1008,6 +1008,15 @@ packages:
 
   '@protobufjs/utf8@1.1.2':
     resolution: {integrity: sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==}
+
+  '@protontech/openpgp@6.3.1':
+    resolution: {integrity: sha512-+NUfnF0rbw553xwT09YROb3TBmitumSSgOEx3eQh8LOx7CAKQzo2CLfsbBQz7KFc3+d9iMIMOKLrLzerYCtLIw==}
+    engines: {node: '>= 18.0.0', typescript: '>= 5.0.0'}
+    peerDependencies:
+      '@openpgp/web-stream-tools': ~0.3.0
+    peerDependenciesMeta:
+      '@openpgp/web-stream-tools':
+        optional: true
 
   '@radix-ui/primitive@1.1.4':
     resolution: {integrity: sha512-7AdCK9PQyiljKoBDbN8OuctCbd/esdwZPQ8RtOE3SsyQtUpiPb+ND75q0jEhC1m1ecBI0MFNeLJvwIh9iKHRcQ==}
@@ -1981,9 +1990,6 @@ packages:
 
   ecdsa-sig-formatter@1.0.11:
     resolution: {integrity: sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ==}
-
-  eckey-utils@0.7.14:
-    resolution: {integrity: sha512-s/mENS+mMnJjDSydy0muBQQHMTWJ1nPe8EiphANZrf+lv/1u35aP9WvWHTWqCBJ21blNIurGF7UoLjtaOpoCFw==}
 
   ejs@3.1.10:
     resolution: {integrity: sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA==}
@@ -3071,15 +3077,6 @@ packages:
       ws:
         optional: true
       zod:
-        optional: true
-
-  openpgp@6.3.3:
-    resolution: {integrity: sha512-W0foQI+Zb7/TCy7Z50gqZejYe3oJkiZJ9OSV4ImuRT8MmoKOJhtAMvRm6w9STlyYluLiuezG7+0Qdqbcmmx7ig==}
-    engines: {node: '>= 18.0.0', typescript: '>= 5.0.0'}
-    peerDependencies:
-      '@openpgp/web-stream-tools': ~0.3.0
-    peerDependenciesMeta:
-      '@openpgp/web-stream-tools':
         optional: true
 
   optionator@0.9.4:
@@ -4669,6 +4666,8 @@ snapshots:
 
   '@protobufjs/utf8@1.1.2': {}
 
+  '@protontech/openpgp@6.3.1': {}
+
   '@radix-ui/primitive@1.1.4': {}
 
   '@radix-ui/react-compose-refs@1.1.3(@types/react@19.3.3)(react@19.3.1)':
@@ -5737,8 +5736,6 @@ snapshots:
   ecdsa-sig-formatter@1.0.11:
     dependencies:
       safe-buffer: 5.2.1
-
-  eckey-utils@0.7.14: {}
 
   ejs@3.1.10:
     dependencies:
@@ -7015,10 +7012,6 @@ snapshots:
     optionalDependencies:
       undici: 7.30.0
       zod: 4.6.7
-
-  openpgp@6.3.3:
-    dependencies:
-      eckey-utils: 0.7.14
 
   optionator@0.9.4:
     dependencies:

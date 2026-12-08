@@ -12,6 +12,7 @@ import {
   type ComposerResultKind,
   type MailComposerHandle
 } from '@renderer/features/composer/MailComposerSurface'
+import { EncryptionToggle } from '@renderer/features/composer/EncryptionToggle'
 import { composerHtmlForSend } from '@renderer/features/composer/composer-html'
 import {
   appendTranscription,
@@ -65,6 +66,8 @@ export function ComposeSheet(): React.JSX.Element {
   const [ccText, setCcText] = useState('')
   const [bcc, setBcc] = useState<string[]>([])
   const [bccText, setBccText] = useState('')
+  // OpenPGP: undefined = automatic (encrypt when every recipient has a key)
+  const [encrypt, setEncrypt] = useState<boolean | undefined>(undefined)
   const [showCc, setShowCc] = useState(false)
   const [showBcc, setShowBcc] = useState(false)
   const [subject, setSubject] = useState('')
@@ -490,7 +493,8 @@ export function ComposeSheet(): React.JSX.Element {
       subject,
       textBody: bodyValueRef.current,
       htmlBody,
-      replyToMessageId: replyToRef.current ?? undefined
+      replyToMessageId: replyToRef.current ?? undefined,
+      ...(encrypt !== undefined ? { encrypt } : {})
     })
       .then(({ outboxId, sendAt }) => {
         skipDraftSaveRef.current = true
@@ -513,7 +517,21 @@ export function ComposeSheet(): React.JSX.Element {
         })
         setSending(false)
       })
-  }, [account, bcc, bccText, beginSend, cc, ccText, sending, setView, subject, t, toList, toastNow])
+  }, [
+    account,
+    bcc,
+    bccText,
+    beginSend,
+    cc,
+    ccText,
+    encrypt,
+    sending,
+    setView,
+    subject,
+    t,
+    toList,
+    toastNow
+  ])
 
   const retryFailure = useCallback((): void => {
     if (failure?.kind === 'transcription' && lastRecordingRef.current) {
@@ -709,6 +727,20 @@ export function ComposeSheet(): React.JSX.Element {
         error={surfaceError}
         canSend={canSend}
         sendNote={subject.trim() ? null : t('composeNoSubject')}
+        securityControl={
+          <EncryptionToggle
+            accountId={account?.id ?? null}
+            recipients={[
+              ...toList,
+              ...cc,
+              ...parseAddresses(ccText),
+              ...bcc,
+              ...parseAddresses(bccText)
+            ]}
+            encrypt={encrypt}
+            onChange={setEncrypt}
+          />
+        }
         onDocumentChange={(nextDocument) => {
           replaceBody(nextDocument.text, nextDocument.html)
           setFailure(null)

@@ -288,7 +288,7 @@ export const draftItemSchema = z.object({
 export type Recipient = z.infer<typeof recipientSchema>
 /** A network connection of the app (technical page, "Network connections" section). */
 export const networkConnectionSchema = z.object({
-  kind: z.enum(['mail', 'oauth', 'ai', 'updates', 'embeddings', 'calendar']),
+  kind: z.enum(['mail', 'oauth', 'ai', 'updates', 'embeddings', 'calendar', 'keys']),
   /** Account/profile/provider; empty for updates and embeddings */
   label: z.string().max(200),
   /** Target host; null if nothing connects (update check off) */
