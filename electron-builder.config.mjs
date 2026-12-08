@@ -61,7 +61,8 @@ export default {
     '**/node_modules/sqlite-vec-darwin-arm64/**',
     '**/node_modules/better-sqlite3-multiple-ciphers/prebuilds/**',
     '**/node_modules/onnxruntime-node/**',
-    '**/node_modules/@huggingface/transformers/**'
+    '**/node_modules/@huggingface/transformers/**',
+    '**/node_modules/@img/**'
   ],
   // Electron-Fuses (werden beim Packen in die Electron-Binary geschrieben).
   // grantFileProtocolExtraPrivileges bleibt bewusst auf dem Default: die App laedt
