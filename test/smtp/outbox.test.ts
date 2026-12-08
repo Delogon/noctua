@@ -74,6 +74,25 @@ describe('outbox (Undo Send)', () => {
     expect(states).toEqual(['pending', 'sending', 'sent'])
   })
 
+  it('sendNow ends the undo window and sends right away', async () => {
+    const acc = setup()
+    const { outboxId } = outboxWorker.enqueue(acc, payload)
+    vi.mocked(sendMail).mockClear()
+    expect(outboxWorker.sendNow(outboxId).ok).toBe(true)
+    await vi.waitFor(() => {
+      const row = db.prepare('SELECT state FROM outbox WHERE id = ?').get(outboxId) as {
+        state: string
+      }
+      expect(row.state).toBe('sent')
+    })
+    expect(sendMail).toHaveBeenCalledTimes(1)
+    // Already sent (or canceled): nothing to speed up
+    expect(outboxWorker.sendNow(outboxId).ok).toBe(false)
+    const other = outboxWorker.enqueue(acc, payload).outboxId
+    outboxWorker.cancel(other)
+    expect(outboxWorker.sendNow(other).ok).toBe(false)
+  })
+
   it('cancel auf eine bereits abgebrochene Mail liefert ok=false', () => {
     const acc = setup()
     const { outboxId } = outboxWorker.enqueue(acc, payload)

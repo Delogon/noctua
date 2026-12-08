@@ -117,6 +117,11 @@ export const useSendState = create<SendState>((set, get) => ({
         label: t('toastUndo'),
         kbd: '⌘Z',
         run: () => void useSendState.getState().cancel(send.outboxId)
+      },
+      // Skip the rest of the undo window
+      secondary: {
+        label: t('toastSendNow'),
+        run: () => void invoke('outbox:sendNow', { outboxId: send.outboxId })
       }
     })
     sendToasts.set(send.outboxId, { toastId, fromAddr: send.fromAddr })

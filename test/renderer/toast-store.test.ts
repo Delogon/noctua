@@ -187,6 +187,27 @@ describe('Toast-Store — Timer und Auto-Swap', () => {
     expect(useToast.getState().current).toBeNull()
   })
 
+  it('runSecondary ("Send now") ends the countdown and shows its done text', () => {
+    const sendNow = vi.fn()
+    const undo = vi.fn()
+    const id = toast.countdown({
+      until: NOW + 30_000,
+      textFor: (n) => `in ${n}s`,
+      doneText: 'Sending…',
+      action: { label: 'Undo', kbd: '⌘Z', run: undo },
+      secondary: { label: 'Send now', run: sendNow }
+    })
+    useToast.getState().runSecondary(id)
+    expect(sendNow).toHaveBeenCalledOnce()
+    expect(undo).not.toHaveBeenCalled()
+    const current = useToast.getState().current
+    expect(current?.id).toBe(id)
+    expect(current?.kind).toBe('info')
+    expect(current?.text).toBe('Sending…')
+    expect(current?.action).toBeUndefined()
+    expect(current?.secondary).toBeUndefined()
+  })
+
   it('dismiss entfernt auch Wartende gezielt (Cancel eines verdrängten Countdowns)', () => {
     const id = toast.countdown({
       until: NOW + 10_000,

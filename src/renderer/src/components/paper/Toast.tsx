@@ -16,6 +16,7 @@ export function showOwlEyes(toast: Pick<Toast, 'owl' | 'countdown'>): boolean {
 export function ToastHost(): React.JSX.Element | null {
   const current = useToast((s) => s.current)
   const runAction = useToast((s) => s.runAction)
+  const runSecondary = useToast((s) => s.runSecondary)
   const dismiss = useToast((s) => s.dismiss)
   const t = useT()
   const [clock, setClock] = useState(0)
@@ -47,7 +48,7 @@ export function ToastHost(): React.JSX.Element | null {
       <div className="toast-bar" data-kind={current.kind}>
         <div
           className="toast-bar__row"
-          data-buttons={current.action || showDismiss ? '' : undefined}
+          data-buttons={current.action || current.secondary || showDismiss ? '' : undefined}
         >
           {showOwlEyes(current) ? (
             // Owl origin: two accent eyes instead of a square — the countdown's
@@ -60,6 +61,15 @@ export function ToastHost(): React.JSX.Element | null {
             <span className="toast-bar__dot" data-rec={cd ? '' : undefined} aria-hidden="true" />
           )}
           <span className="toast-bar__text">{text}</span>
+          {current.secondary && (
+            <button
+              type="button"
+              className="toast-btn toast-btn--ghost"
+              onClick={() => runSecondary(current.id)}
+            >
+              {current.secondary.label}
+            </button>
+          )}
           {current.action && (
             <button type="button" className="toast-btn" onClick={() => runAction(current.id)}>
               {current.action.label}

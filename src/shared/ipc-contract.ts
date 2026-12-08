@@ -940,6 +940,10 @@ export const invokeContract = {
     input: z.object({ threadKey: z.string().min(1).max(512) }),
     output: z.object({ ok: z.boolean() })
   },
+  'outbox:sendNow': {
+    input: z.object({ outboxId: z.number() }),
+    output: z.object({ ok: z.boolean() })
+  },
   'outbox:cancel': {
     input: z.object({ outboxId: z.number() }),
     output: z.object({

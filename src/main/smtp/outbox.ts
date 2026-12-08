@@ -178,6 +178,19 @@ class OutboxWorker {
     return { ok: true, accountId: row.account_id, draft: { ...draft, bcc: draft.bcc ?? [] } }
   }
 
+  /**
+   * Ends the undo window early ("Send now"). Only a mail still waiting in
+   * its window qualifies; a retry waiting for its backoff keeps its schedule.
+   */
+  sendNow(outboxId: number): { ok: boolean } {
+    const result = this.db!.prepare(
+      `UPDATE outbox SET send_at = ? WHERE id = ? AND state = 'pending' AND attempts = 0`
+    ).run(Date.now(), outboxId)
+    if (result.changes === 0) return { ok: false }
+    void this.tick()
+    return { ok: true }
+  }
+
   private async tick(): Promise<void> {
     // No overlapping run: otherwise a slow SMTP send would be triggered
     // again by the next one-second tick.

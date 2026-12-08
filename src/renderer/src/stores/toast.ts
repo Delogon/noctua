@@ -20,6 +20,8 @@ export interface Toast {
   kind: ToastKind
   text: string
   action?: ToastAction
+  /** Second, quieter button before the action (countdown: "Send now"). */
+  secondary?: ToastAction
   /** Text comes from the owl (model) — the bar shows eyes instead of a square. */
   owl?: boolean
   /** Show the CLOSE button; the toast then lives until clicked. */
@@ -112,6 +114,8 @@ interface ToastStore extends ToastQueueState {
   dismiss: (id: number) => void
   /** Run the action button (or its key); the toast expires in the process. */
   runAction: (id: number) => void
+  /** Run the secondary button; a visible countdown switches to its done text. */
+  runSecondary: (id: number) => void
   /** Countdown end of the visible toast: switch to the done text. */
   swapDone: () => void
   /** Clear the visible toast and show the next one (timer path). */
@@ -163,6 +167,14 @@ export const useToast = create<ToastStore>((set, get) => ({
     get().dismiss(id)
     target.action.run()
   },
+  runSecondary: (id) => {
+    const s = get()
+    const target = s.current?.id === id ? s.current : s.queue.find((t) => t.id === id)
+    if (!target?.secondary) return
+    if (s.current?.id === id && s.current.countdown) get().swapDone()
+    else get().dismiss(id)
+    target.secondary.run()
+  },
   swapDone: () => {
     set((s) => (s.current ? { current: swapToDone(s.current, Date.now()) } : {}))
     schedule()
@@ -197,12 +209,14 @@ export const toast = {
     textFor: (secondsLeft: number) => string
     doneText: string
     action: ToastAction
+    secondary?: ToastAction
   }): number {
     const secondsLeft = Math.max(0, Math.ceil((opts.until - Date.now()) / 1000))
     return useToast.getState().push({
       kind: 'countdown',
       text: opts.textFor(secondsLeft),
       action: opts.action,
+      ...(opts.secondary ? { secondary: opts.secondary } : {}),
       countdown: { until: opts.until, textFor: opts.textFor, doneText: opts.doneText }
     })
   },

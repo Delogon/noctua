@@ -11,6 +11,7 @@ const table = {
 
   // ── The one toast bar (Design 1c) ──
   toastUndo: { en: 'Undo', de: 'Rückgängig' },
+  toastSendNow: { en: 'Send now', de: 'Jetzt senden' },
   toastDismiss: { en: 'Dismiss', de: 'Schließen' },
   toastSendingIn: { en: 'Sending as {addr} in {n}s', de: 'Wird in {n} s als {addr} gesendet' },
   toastSending: { en: 'Sending…', de: 'Wird gesendet…' },
