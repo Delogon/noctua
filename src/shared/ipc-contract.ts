@@ -1057,7 +1057,9 @@ export const invokeContract = {
           accountId: z.number().nullable(),
           userIds: z.array(z.string()),
           createdAt: z.number(),
-          backedUpAt: z.number().nullable()
+          backedUpAt: z.number().nullable(),
+          /** ms epoch; null = never expires */
+          expiresAt: z.number().nullable()
         })
       ),
       peers: z.array(
@@ -1083,7 +1085,11 @@ export const invokeContract = {
       armored: z.string().max(1_000_000),
       passphrase: z.string().max(1000).optional()
     }),
-    output: z.object({ fingerprint: z.string() })
+    output: z.object({ fingerprint: z.string(), expiresAt: z.number().nullable() })
+  },
+  'pgp:extend': {
+    input: z.object({ fingerprint: z.string().regex(/^[0-9A-F]{40,64}$/) }),
+    output: z.object({ fingerprint: z.string(), expiresAt: z.number().nullable() })
   },
   'pgp:importPeer': {
     input: z.object({ armored: z.string().max(1_000_000) }),

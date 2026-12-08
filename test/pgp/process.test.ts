@@ -7,7 +7,9 @@ import {
   importPeerKey,
   listOwnKeys,
   listPeerKeys,
-  exportOwnKeyBackup
+  exportOwnKeyBackup,
+  extendOwnKey,
+  isExpired
 } from '@main/pgp/keystore'
 import { openSecureSource, parseSecureMail } from '@main/pgp/process'
 import { closeTestDb, createTestDb } from '../helpers/db'
@@ -350,5 +352,41 @@ describe('Own keys', () => {
     const unlocked = await openpgp.decryptKey({ privateKey: locked, passphrase: recoveryCode })
     expect(unlocked.getFingerprint().toUpperCase()).toBe(info.fingerprint)
     expect(listOwnKeys(db)[0].backedUpAt).not.toBeNull()
+  })
+})
+
+describe('Expired own keys', () => {
+  async function expiredKey(): Promise<string> {
+    const { privateKey } = await openpgp.generateKey({
+      type: 'ecc',
+      curve: 'curve25519Legacy',
+      userIDs: [{ name: 'Tim', email: 'tim@me.example' }],
+      keyExpirationTime: 365 * 86400,
+      date: new Date(Date.now() - 3 * 365 * 86400_000),
+      format: 'armored'
+    })
+    return privateKey
+  }
+
+  it('imports an expired key but reports the expiry', async () => {
+    const info = await importOwnKey(db, { accountId: null, armored: await expiredKey() })
+    expect(info.expiresAt).not.toBeNull()
+    expect(isExpired(info)).toBe(true)
+    expect(isExpired(listOwnKeys(db)[0])).toBe(true)
+  })
+
+  it('extends it: same fingerprint, no expiry, usable for encryption again', async () => {
+    const info = await importOwnKey(db, { accountId: null, armored: await expiredKey() })
+    const extended = await extendOwnKey(db, info.fingerprint)
+    expect(extended.fingerprint).toBe(info.fingerprint)
+    expect(extended.expiresAt).toBeNull()
+    expect(listOwnKeys(db)).toHaveLength(1)
+    const pub = await openpgp.readKey({ armoredKey: extended.armoredPublic })
+    await expect(pub.getEncryptionKey()).resolves.toBeTruthy()
+  })
+
+  it('new keys never expire', async () => {
+    const info = await generateOwnKey(db, { accountId: null, name: null, email: 'tim@me.example' })
+    expect(info.expiresAt).toBeNull()
   })
 })

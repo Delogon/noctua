@@ -17,6 +17,8 @@ export interface OwnKeyInfo {
   userIds: string[]
   createdAt: number
   backedUpAt: number | null
+  /** ms epoch; null = never expires */
+  expiresAt: number | null
   armoredPublic: string
 }
 
@@ -35,6 +37,20 @@ export type PeerKeySource = 'autocrypt' | 'manual' | 'wkd' | 'keyserver' | 'card
 const passphraseKey = (fingerprint: string): string => `pgp.passphrase.${fingerprint}`
 
 const fpr = (key: openpgp.Key): string => key.getFingerprint().toUpperCase()
+
+/** Expiry of the primary key in ms; null = never. */
+async function keyExpiry(key: openpgp.Key): Promise<number | null> {
+  try {
+    const time = await key.getExpirationTime()
+    return time instanceof Date ? time.getTime() : null
+  } catch {
+    return null
+  }
+}
+
+export function isExpired(info: Pick<OwnKeyInfo, 'expiresAt'>, now = Date.now()): boolean {
+  return info.expiresAt !== null && info.expiresAt <= now
+}
 
 /** Email addresses of a key's user IDs (lower case). */
 export function keyAddresses(key: openpgp.Key): string[] {
@@ -63,6 +79,8 @@ export async function generateOwnKey(
 /**
  * Imports an existing private key (armored). An encrypted key needs its
  * passphrase once; it is then re-locked with a fresh vault passphrase.
+ * Expired keys are accepted on purpose: they still decrypt old mail, and the
+ * settings offer to extend them (see extendOwnKey).
  */
 export async function importOwnKey(
   db: Database.Database,
@@ -93,18 +111,28 @@ async function storeOwnKey(
   const fingerprint = fpr(key)
   const userIds = key.getUserIDs()
   const armoredPublic = key.toPublic().armor()
+  const expiresAt = await keyExpiry(key)
   const now = Date.now()
   setSecret(passphraseKey(fingerprint), passphrase)
   db.prepare(
     `INSERT INTO pgp_own_keys
-       (fingerprint, account_id, user_ids_json, armored_private, armored_public, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+       (fingerprint, account_id, user_ids_json, armored_private, armored_public, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(fingerprint) DO UPDATE SET
        account_id = excluded.account_id,
        user_ids_json = excluded.user_ids_json,
        armored_private = excluded.armored_private,
-       armored_public = excluded.armored_public`
-  ).run(fingerprint, accountId, JSON.stringify(userIds), armoredPrivate, armoredPublic, now)
+       armored_public = excluded.armored_public,
+       expires_at = excluded.expires_at`
+  ).run(
+    fingerprint,
+    accountId,
+    JSON.stringify(userIds),
+    armoredPrivate,
+    armoredPublic,
+    now,
+    expiresAt
+  )
   // Mails that could not be opened so far may be readable with this key
   db.prepare(
     `UPDATE messages SET body_state = 'none', body_attempts = 0
@@ -120,6 +148,7 @@ interface OwnKeyRow {
   armored_public: string
   created_at: number
   backed_up_at: number | null
+  expires_at: number | null
 }
 
 function toOwnKeyInfo(row: OwnKeyRow): OwnKeyInfo {
@@ -129,6 +158,7 @@ function toOwnKeyInfo(row: OwnKeyRow): OwnKeyInfo {
     userIds: JSON.parse(row.user_ids_json) as string[],
     createdAt: row.created_at,
     backedUpAt: row.backed_up_at,
+    expiresAt: row.expires_at,
     armoredPublic: row.armored_public
   }
 }
@@ -136,7 +166,8 @@ function toOwnKeyInfo(row: OwnKeyRow): OwnKeyInfo {
 export function getOwnKey(db: Database.Database, fingerprint: string): OwnKeyInfo | null {
   const row = db
     .prepare(
-      `SELECT fingerprint, account_id, user_ids_json, armored_public, created_at, backed_up_at
+      `SELECT fingerprint, account_id, user_ids_json, armored_public, created_at, backed_up_at,
+              expires_at
        FROM pgp_own_keys WHERE fingerprint = ?`
     )
     .get(fingerprint) as OwnKeyRow | undefined
@@ -147,7 +178,8 @@ export function listOwnKeys(db: Database.Database): OwnKeyInfo[] {
   return (
     db
       .prepare(
-        `SELECT fingerprint, account_id, user_ids_json, armored_public, created_at, backed_up_at
+        `SELECT fingerprint, account_id, user_ids_json, armored_public, created_at, backed_up_at,
+                expires_at
          FROM pgp_own_keys ORDER BY created_at`
       )
       .all() as OwnKeyRow[]
@@ -180,6 +212,39 @@ export async function unlockedOwnKeys(db: Database.Database): Promise<openpgp.Pr
     }
   }
   return keys
+}
+
+/**
+ * Extends an own key: same key material and fingerprint, fresh self-signatures
+ * without an expiry date (like `gpg --quick-set-expire <fpr> 0`). Contacts need
+ * the updated public key — export it again (Phase 2 sends it via Autocrypt).
+ */
+export async function extendOwnKey(
+  db: Database.Database,
+  fingerprint: string
+): Promise<OwnKeyInfo> {
+  const key = (await unlockedOwnKeys(db)).find((k) => fpr(k) === fingerprint)
+  if (!key) throw new Error('Schlüssel nicht gefunden')
+  const row = db
+    .prepare('SELECT account_id FROM pgp_own_keys WHERE fingerprint = ?')
+    .get(fingerprint) as { account_id: number | null }
+  const userIDs = key.users
+    .map((u) => u.userID)
+    .filter((u): u is NonNullable<typeof u> => !!u)
+    .map((u) => ({
+      name: u.name || undefined,
+      email: u.email || undefined,
+      comment: u.comment || undefined
+    }))
+  const passphrase = randomBytes(32).toString('base64url')
+  const { privateKey } = await openpgp.reformatKey({
+    privateKey: key,
+    userIDs,
+    keyExpirationTime: 0,
+    passphrase,
+    format: 'armored'
+  })
+  return storeOwnKey(db, row.account_id, privateKey, passphrase)
 }
 
 /**

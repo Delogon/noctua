@@ -112,6 +112,7 @@ import { openExternalSafe } from '../util/links'
 import {
   deleteOwnKey,
   exportOwnKeyBackup,
+  extendOwnKey,
   generateOwnKey,
   getOwnKey,
   importOwnKey,
@@ -1001,7 +1002,8 @@ export const handlers: IpcHandlers = {
         accountId: key.accountId,
         userIds: key.userIds,
         createdAt: key.createdAt,
-        backedUpAt: key.backedUpAt
+        backedUpAt: key.backedUpAt,
+        expiresAt: key.expiresAt
       })),
       peers: listPeerKeys(db)
     }
@@ -1021,9 +1023,15 @@ export const handlers: IpcHandlers = {
     return { fingerprint: info.fingerprint }
   },
 
-  'pgp:importOwn': async ({ accountId, armored, passphrase }) => ({
-    fingerprint: (await importOwnKey(getDb(), { accountId, armored, passphrase })).fingerprint
-  }),
+  'pgp:importOwn': async ({ accountId, armored, passphrase }) => {
+    const info = await importOwnKey(getDb(), { accountId, armored, passphrase })
+    return { fingerprint: info.fingerprint, expiresAt: info.expiresAt }
+  },
+
+  'pgp:extend': async ({ fingerprint }) => {
+    const info = await extendOwnKey(getDb(), fingerprint)
+    return { fingerprint: info.fingerprint, expiresAt: info.expiresAt }
+  },
 
   'pgp:importPeer': async ({ armored }) => ({
     addresses: await importPeerKey(getDb(), armored)

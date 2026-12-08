@@ -2278,6 +2278,13 @@ const table = {
   pgpBackedUp: { en: 'backup saved', de: 'Sicherung gespeichert' },
   pgpNoBackup: { en: 'no backup yet', de: 'noch keine Sicherung' },
   pgpBackup: { en: 'Save backup', de: 'Sicherung speichern' },
+  pgpExpiresOn: { en: 'valid until {date}', de: 'gültig bis {date}' },
+  pgpExpired: { en: 'This key expired on {date}', de: 'Dieser Schlüssel ist am {date} abgelaufen' },
+  pgpExpiredNote: {
+    en: 'It still opens your older email, but others can no longer encrypt to it. Extending keeps the same key; export the public key again afterwards.',
+    de: 'Ältere E-Mails öffnet er weiterhin, aber andere können nicht mehr an ihn verschlüsseln. Verlängern behält denselben Schlüssel; exportiere danach den öffentlichen Schlüssel erneut.'
+  },
+  pgpExtend: { en: 'Extend key (no expiry)', de: 'Schlüssel verlängern (ohne Ablauf)' },
   pgpExportPublic: { en: 'Export public key', de: 'Öffentlichen Schlüssel exportieren' },
   pgpDelete: { en: 'Remove', de: 'Entfernen' },
   pgpDeleteConfirm: {

@@ -82,6 +82,8 @@ function AccountKeyRow({
   const [importing, setImporting] = useState(false)
   const [recovery, setRecovery] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  // Expiry is judged once per mount; a key does not expire while the sheet is open
+  const [now] = useState(() => Date.now())
   const key = keys[0]
 
   return (
@@ -93,7 +95,35 @@ function AccountKeyRow({
             {t('pgpKeyLine', { fpr: shortFingerprint(key.fingerprint) })}
             {' · '}
             {key.backedUpAt ? t('pgpBackedUp') : t('pgpNoBackup')}
+            {key.expiresAt !== null && key.expiresAt > now && (
+              <> · {t('pgpExpiresOn', { date: new Date(key.expiresAt).toLocaleDateString() })}</>
+            )}
           </div>
+          {key.expiresAt !== null && key.expiresAt <= now && (
+            <div
+              role="alert"
+              data-key-expired
+              style={{
+                marginTop: 6,
+                padding: '6px 10px',
+                borderLeft: '3px solid var(--ac)',
+                background: 'var(--card-tint)'
+              }}
+            >
+              <div style={{ font: '600 11px var(--mono)', color: 'var(--ink)' }}>
+                {t('pgpExpired', { date: new Date(key.expiresAt).toLocaleDateString() })}
+              </div>
+              <div style={noteStyle}>{t('pgpExpiredNote')}</div>
+              <button
+                type="button"
+                className="btn-bare"
+                style={{ ...linkStyle, marginTop: 4 }}
+                onClick={() => run(() => invoke('pgp:extend', { fingerprint: key.fingerprint }))}
+              >
+                {t('pgpExtend')}
+              </button>
+            </div>
+          )}
           <div className="flex items-center gap-3" style={{ marginTop: 4 }}>
             <button
               type="button"
