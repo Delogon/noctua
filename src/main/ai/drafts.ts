@@ -26,6 +26,11 @@ import {
   type SignatureConfig
 } from '@shared/signature'
 import { outputLanguage } from './output-language'
+import {
+  ENCRYPTED_AI_BLOCKED,
+  encryptedMailAiAllowed,
+  threadHasEncryptedMessage
+} from '../pgp/ai-policy'
 import { writingRequestOptions } from './local-thinking'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
@@ -222,6 +227,9 @@ async function runDraft(
     model,
     profile: aiProfile
   } = requireTaskWithBudget(db, 'draft', 'KI-Budget aufgebraucht – Entwurf nicht gestartet')
+  if (threadHasEncryptedMessage(db, input.threadKey) && !encryptedMailAiAllowed(['draft'])) {
+    throw new Error(ENCRYPTED_AI_BLOCKED)
+  }
 
   const messages = db
     .prepare(

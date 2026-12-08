@@ -28,6 +28,11 @@ a real Mac and against real servers. Tick them off before the first company roll
 - [ ] Remote-image sender approval: loads automatically for a DMARC-pass sender, stays blocked for
       the same From address without `Authentication-Results` (check your provider adds the header,
       incl. Proton Bridge); Settings → Privacy switch turns the check off
+- [ ] OpenPGP reading: a PGP/MIME mail from Thunderbird, Proton and GnuPG (`gpg --encrypt --sign
+      --armor`, sent as PGP/MIME) opens, shows "encrypted and signed", attachments save; a mail to
+      a key you do not hold shows the missing-key notice and opens after importing the key
+- [ ] Settings → Encryption: create key, save backup (restore it with `gpg --import` + the
+      recovery code), export public key, import a passphrase-protected key
 - [ ] Look-alike/IP/user-info links ask before opening; `utm_*`/`fbclid` are gone in the browser
 - [ ] Microphone permission prompt on first dictation; mic still works with the deny-by-default
       permission handler

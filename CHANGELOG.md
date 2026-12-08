@@ -6,6 +6,13 @@ die Versionierung folgt [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Added
+
+- **Encrypted email opens in Noctua (OpenPGP, reading)**: PGP/MIME and inline PGP messages are decrypted on this Mac and shown like any other mail, attachments included; protected subjects replace the "..." placeholder. Signatures are checked and shown in one calm line above the mail ("End-to-end encrypted and signed by anna@…"); an invalid signature, a signature from someone other than the sender, or a missing key gets a clear notice instead. Only messages that are encrypted as a whole are decrypted, and remote images of an encrypted mail never load on their own (EFAIL).
+- **Keys without fuss**: Settings → Encryption creates a key per account (Ed25519/Curve25519, readable by GnuPG, Thunderbird and Proton) or imports an existing one, saves a backup protected by a recovery code and exports the public key. The private key is stored in the encrypted database, locked with a passphrase from the macOS keychain, so there are no password prompts. Mail that could not be opened is retried as soon as a matching key is added.
+- **Contacts' keys from their email (Autocrypt)**: keys in the Autocrypt header of incoming mail are remembered — only when the provider confirmed the sender's domain, so a forged sender cannot plant a key. Keys can also be imported by hand.
+- **Encrypted email stays away from cloud AI**: by default, triage, the spam check, the Owl and reply drafts only use encrypted mail with local AI (Apple, Ollama, …). Settings → Encryption offers "no AI" and "like other email" as well.
+
 ### Security
 
 - **Image approvals need a verified sender**: "Always load images from this sender" now only applies when your mail provider confirmed the sender's domain (DMARC pass, or a passing DKIM signature of the same domain). A forged From line can no longer use an approved sender to load tracking images. Settings → Privacy can switch the check off.

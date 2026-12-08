@@ -20,6 +20,7 @@ import {
   type StateBlocks
 } from './decision-triage'
 import { logUsage } from './budget'
+import { encryptedMailAiAllowed, isEncryptedMessage } from '../pgp/ai-policy'
 import { sanitizeUntrusted, sanitizeUntrustedLine, wrapUntrusted } from './untrusted'
 
 // Spam and phishing detection: local rules (threat-signals) + decision model.
@@ -180,6 +181,7 @@ export function getMailSecurity(
       (aiPhishing === null || aiSpam === null) &&
       row.ai_enabled !== 0 &&
       (row.text_plain !== null || row.html_raw !== null) &&
+      (!isEncryptedMessage(db, messageId) || encryptedMailAiAllowed(['decision'])) &&
       resolveDecision() !== null,
     inJunk: row.special_use === '\\Junk'
   }
@@ -200,6 +202,7 @@ export async function runThreatCheck(
   const row = loadRow(db, messageId)
   if (!row || row.ai_enabled === 0) return null
   if (row.text_plain === null && row.html_raw === null) return null
+  if (isEncryptedMessage(db, messageId) && !encryptedMailAiAllowed(['decision'])) return null
   const input = loadThreatInput(db, messageId, row)!
   const signals = computeMailSignals(input)
   const body = sanitizeUntrusted(input.text ?? '', 6000)

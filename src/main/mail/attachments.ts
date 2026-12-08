@@ -5,6 +5,8 @@ import type Database from 'better-sqlite3-multiple-ciphers'
 import PostalMime from 'postal-mime'
 import { syncEngine } from '../sync/engine'
 import { sanitizeFilename } from './filename'
+import { openSecureSource } from '../pgp/process'
+import { getDb } from '../db'
 
 interface AttachmentRow {
   id: number
@@ -29,8 +31,10 @@ async function loadParsedAttachments(messageId: number): Promise<
     content: Uint8Array
   }>
 > {
-  const source = await syncEngine.fetchRawSource(messageId)
-  if (!source) throw new Error('Nachricht nicht abrufbar (Konto offline?)')
+  const raw = await syncEngine.fetchRawSource(messageId)
+  if (!raw) throw new Error('Nachricht nicht abrufbar (Konto offline?)')
+  // OpenPGP: attachments of an encrypted mail live inside the ciphertext
+  const source = await openSecureSource(getDb(), raw)
   const email = await PostalMime.parse(source, { maxNestingDepth: 64 })
   return (email.attachments ?? []).map((att, index) => ({
     index,

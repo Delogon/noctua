@@ -2268,6 +2268,92 @@ const table = {
   },
 
   // Phishing warning in the mail view
+  // ── OpenPGP settings ──
+  pgpHead: { en: 'ENCRYPTION (OPENPGP)', de: 'VERSCHLÜSSELUNG (OPENPGP)' },
+  pgpIntro: {
+    en: 'Noctua opens encrypted and signed email. Your key stays on this Mac.',
+    de: 'Noctua öffnet verschlüsselte und signierte E-Mails. Dein Schlüssel bleibt auf diesem Mac.'
+  },
+  pgpKeyLine: { en: 'your key {fpr}', de: 'dein Schlüssel {fpr}' },
+  pgpBackedUp: { en: 'backup saved', de: 'Sicherung gespeichert' },
+  pgpNoBackup: { en: 'no backup yet', de: 'noch keine Sicherung' },
+  pgpBackup: { en: 'Save backup', de: 'Sicherung speichern' },
+  pgpExportPublic: { en: 'Export public key', de: 'Öffentlichen Schlüssel exportieren' },
+  pgpDelete: { en: 'Remove', de: 'Entfernen' },
+  pgpDeleteConfirm: {
+    en: 'Really remove? Email encrypted to it can then no longer be opened',
+    de: 'Wirklich entfernen? Damit verschlüsselte E-Mails lassen sich dann nicht mehr öffnen'
+  },
+  pgpRecoveryNote: {
+    en: 'Write down this recovery code. You need it to restore the backup; Noctua does not keep it.',
+    de: 'Schreib diesen Wiederherstellungscode auf. Du brauchst ihn, um die Sicherung einzuspielen; Noctua speichert ihn nicht.'
+  },
+  pgpRecoveryDone: { en: 'I wrote it down', de: 'Habe ich notiert' },
+  pgpGenerate: { en: 'Create key', de: 'Schlüssel erzeugen' },
+  pgpImportOwn: { en: 'Import my key', de: 'Meinen Schlüssel importieren' },
+  pgpNoKey: {
+    en: 'no key yet — needed to open email encrypted to you',
+    de: 'noch kein Schlüssel – nötig, um an dich verschlüsselte E-Mails zu öffnen'
+  },
+  pgpPeerKeys: { en: 'Keys of contacts ({n})', de: 'Schlüssel von Kontakten ({n})' },
+  pgpImportPeer: { en: 'Import a contact’s key', de: 'Schlüssel eines Kontakts importieren' },
+  pgpSourceAutocrypt: { en: 'from their email', de: 'aus einer E-Mail' },
+  pgpSourceManual: { en: 'imported', de: 'importiert' },
+  pgpPasteLabel: { en: 'Key', de: 'Schlüssel' },
+  pgpPastePlaceholder: {
+    en: '-----BEGIN PGP … KEY BLOCK----- (paste, or pick a file below)',
+    de: '-----BEGIN PGP … KEY BLOCK----- (einfügen oder unten eine Datei wählen)'
+  },
+  pgpFileLabel: { en: 'Key file', de: 'Schlüsseldatei' },
+  pgpPassphrasePlaceholder: {
+    en: 'Password of the key (if it has one)',
+    de: 'Passwort des Schlüssels (falls vorhanden)'
+  },
+  pgpImportSubmit: { en: 'Import', de: 'Importieren' },
+  pgpAiHead: { en: 'AI and encrypted email', de: 'KI und verschlüsselte E-Mails' },
+  pgpAiLocal: { en: 'local AI only', de: 'nur lokale KI' },
+  pgpAiOff: { en: 'no AI', de: 'keine KI' },
+  pgpAiAll: { en: 'like other email', de: 'wie andere E-Mails' },
+  pgpAiNote: {
+    en: 'external providers would see the decrypted text — “local AI only” keeps it on this Mac',
+    de: 'externe Anbieter sähen den entschlüsselten Text – „nur lokale KI“ hält ihn auf diesem Mac'
+  },
+  // ── OpenPGP status in the mail view ──
+  pgpEncrypted: { en: 'End-to-end encrypted', de: 'Ende-zu-Ende-verschlüsselt' },
+  pgpEncryptedSigned: {
+    en: 'End-to-end encrypted and signed by {addr}',
+    de: 'Ende-zu-Ende-verschlüsselt und signiert von {addr}'
+  },
+  pgpSigned: { en: 'Signed by {addr}', de: 'Signiert von {addr}' },
+  pgpUnknownKey: {
+    en: 'Signed with a key Noctua does not know yet',
+    de: 'Signiert mit einem Schlüssel, den Noctua noch nicht kennt'
+  },
+  pgpUnsignedNote: {
+    en: 'not signed — the sender is not confirmed by a signature',
+    de: 'nicht signiert – der Absender ist nicht per Signatur bestätigt'
+  },
+  pgpUnknownKeyNote: {
+    en: 'the sender is not confirmed until their key is known',
+    de: 'der Absender ist erst bestätigt, wenn sein Schlüssel bekannt ist'
+  },
+  pgpKeyNote: { en: 'key {fpr}', de: 'Schlüssel {fpr}' },
+  pgpInvalid: {
+    en: 'Invalid signature: this email was changed after signing, or the signature is broken',
+    de: 'Ungültige Signatur: Diese E-Mail wurde nach dem Signieren verändert oder die Signatur ist beschädigt'
+  },
+  pgpMismatch: {
+    en: 'Signed by {addr} — not by the sender shown above',
+    de: 'Signiert von {addr} – nicht vom oben angezeigten Absender'
+  },
+  pgpFailed: {
+    en: 'This email is encrypted, but the matching key is missing on this Mac',
+    de: 'Diese E-Mail ist verschlüsselt, aber auf diesem Mac fehlt der passende Schlüssel'
+  },
+  pgpFailedNote: {
+    en: 'Import your key under Settings → Encryption; the email then opens automatically',
+    de: 'Importiere deinen Schlüssel unter Einstellungen → Verschlüsselung, dann öffnet sich die E-Mail von selbst'
+  },
   phishingBanner: {
     en: 'This email looks like phishing — do not click links or enter credentials.',
     de: 'Diese E-Mail sieht nach Phishing aus – klicke keine Links, gib keine Zugangsdaten ein.'

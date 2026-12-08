@@ -34,6 +34,8 @@ const WRITABLE_EXACT = new Set([
   'mail.remoteImagesVerifiedOnly',
   // Strip tracking parameters (utm_*, fbclid, …) from links before opening; '0' = off
   'privacy.stripLinkTracking',
+  // Encrypted mail and AI: 'local' (default) | 'all' | 'off'
+  'pgp.aiPolicy',
   'ai.zdrOnly',
   'ai.triageModel',
   'ai.draftModel',
@@ -71,7 +73,8 @@ const ALLOWED_VALUES: Record<string, string[]> = {
   'tasks.autoCreate': BOOL,
   'security.autoJunk': BOOL,
   'mail.remoteImagesVerifiedOnly': BOOL,
-  'privacy.stripLinkTracking': BOOL
+  'privacy.stripLinkTracking': BOOL,
+  'pgp.aiPolicy': ['local', 'all', 'off']
 }
 
 /** Additionally read-only: style profiles computed by main, profile assignment, Local only. */

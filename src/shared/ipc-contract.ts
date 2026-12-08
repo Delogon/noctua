@@ -1047,6 +1047,60 @@ export const invokeContract = {
     input: z.object({ messageId: z.number() }),
     output: z.object({ images: z.record(z.string(), z.string()) })
   },
+  // ── OpenPGP keys (private key material never crosses IPC outward) ──
+  'pgp:keys': {
+    input: z.void(),
+    output: z.object({
+      own: z.array(
+        z.object({
+          fingerprint: z.string(),
+          accountId: z.number().nullable(),
+          userIds: z.array(z.string()),
+          createdAt: z.number(),
+          backedUpAt: z.number().nullable()
+        })
+      ),
+      peers: z.array(
+        z.object({
+          address: z.string(),
+          fingerprint: z.string(),
+          source: z.enum(['autocrypt', 'manual', 'wkd', 'keyserver', 'carddav']),
+          preferEncrypt: z.enum(['mutual', 'nopreference']),
+          firstSeen: z.number(),
+          lastSeen: z.number(),
+          verified: z.boolean()
+        })
+      )
+    })
+  },
+  'pgp:generate': {
+    input: z.object({ accountId: z.number() }),
+    output: z.object({ fingerprint: z.string() })
+  },
+  'pgp:importOwn': {
+    input: z.object({
+      accountId: z.number().nullable(),
+      armored: z.string().max(1_000_000),
+      passphrase: z.string().max(1000).optional()
+    }),
+    output: z.object({ fingerprint: z.string() })
+  },
+  'pgp:importPeer': {
+    input: z.object({ armored: z.string().max(1_000_000) }),
+    output: z.object({ addresses: z.array(z.string()) })
+  },
+  'pgp:deleteOwn': {
+    input: z.object({ fingerprint: z.string().regex(/^[0-9A-F]{40,64}$/) }),
+    output: z.object({ ok: z.literal(true) })
+  },
+  'pgp:exportPublic': {
+    input: z.object({ fingerprint: z.string().regex(/^[0-9A-F]{40,64}$/) }),
+    output: z.object({ savedPath: z.string().nullable() })
+  },
+  'pgp:exportBackup': {
+    input: z.object({ fingerprint: z.string().regex(/^[0-9A-F]{40,64}$/) }),
+    output: z.object({ savedPath: z.string().nullable(), recoveryCode: z.string().nullable() })
+  },
   'images:allowSender': {
     input: z.object({ addr: z.string().max(500), allow: z.boolean() }),
     output: z.object({ ok: z.literal(true) })
