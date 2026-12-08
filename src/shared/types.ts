@@ -151,6 +151,17 @@ export const attachmentInfoSchema = z.object({
   size: z.number().nullable()
 })
 
+/** OpenPGP state of a message (Noctua's own check, see main/pgp/process.ts). */
+export const messageSecuritySchema = z.object({
+  format: z.enum(['pgp-mime', 'inline']),
+  encrypted: z.boolean(),
+  decryption: z.enum(['none', 'ok', 'failed']),
+  signature: z.enum(['none', 'valid', 'invalid', 'unknown_key', 'mismatch']),
+  signerFingerprint: z.string().nullable(),
+  signerAddress: z.string().nullable()
+})
+export type MessageSecurityInfo = z.infer<typeof messageSecuritySchema>
+
 export const messageDetailSchema = z.object({
   id: z.number(),
   accountId: z.number(),
@@ -173,7 +184,9 @@ export const messageDetailSchema = z.object({
   attachments: z.array(attachmentInfoSchema),
   /** Remote images allowed for this sender (sender allowlist). */
   remoteImagesAllowed: z.boolean(),
-  listUnsubscribe: z.boolean()
+  listUnsubscribe: z.boolean(),
+  /** OpenPGP encryption/signature state; null for ordinary mail */
+  security: messageSecuritySchema.nullable().optional()
 })
 
 export const mailAuthenticationStatusSchema = z.enum([

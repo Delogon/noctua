@@ -91,6 +91,19 @@ describe('AiQueue (REL-2)', () => {
     expect(row.next_attempt_at!).toBeGreaterThanOrEqual(before + 120_000)
   })
 
+  it('schickt Ende-zu-Ende-verschlüsselte Mails nicht an eine externe KI', async () => {
+    db.prepare(
+      `INSERT INTO message_security (message_id, format, encrypted, decryption, signature, checked_at)
+       VALUES (?, 'pgp-mime', 1, 'ok', 'none', 0)`
+    ).run(messageIds[0])
+    const id = addJob(0)
+    runTriage.mockResolvedValue('done')
+    queue.kick()
+    await vi.waitFor(() => expect(job(id).status).toBe('done'))
+    expect(job(id).last_error).toMatch(/pgp/)
+    expect(runTriage).not.toHaveBeenCalled()
+  })
+
   it('Netzwerkfehler gelten als transient, 400er und Parse-Fehler als permanent', () => {
     expect(classifyAiError(new Error('fetch failed')).transient).toBe(true)
     expect(classifyAiError(Object.assign(new Error('x'), { code: 'ECONNREFUSED' })).transient).toBe(

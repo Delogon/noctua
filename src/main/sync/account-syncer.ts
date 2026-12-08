@@ -2,7 +2,8 @@ import { ImapFlow, type FetchMessageObject, type MessageAddressObject } from 'im
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { isTlsPinMismatch } from '../auth/loopback-tls'
 import { imapConnectOptions, type AccountRow, type MailCredentials } from '../auth/providers'
-import { parseMail, type ParsedMail } from '../mail/parser'
+import type { ParsedMail } from '../mail/parser'
+import { parseSecureMail, storeMessageSecurity, type MessageSecurity } from '../pgp/process'
 import {
   applyFlagUpdates,
   deleteByUids,
@@ -887,8 +888,13 @@ export class AccountSyncer {
         lock.release()
       }
 
-      const stored: Array<{ id: number; threadKey: string; source: Buffer; parsed: ParsedMail }> =
-        []
+      const stored: Array<{
+        id: number
+        threadKey: string
+        source: Buffer
+        parsed: ParsedMail
+        security: MessageSecurity | null
+      }> = []
       for (const row of batch) {
         const source = sources.get(row.uid)
         if (!source) {
@@ -897,10 +903,12 @@ export class AccountSyncer {
         }
         metrics.count('sync.bodies.bytes', source.length)
         try {
-          const parsed = await metrics.timeAsync('mail.parse', () => parseMail(source), {
-            kb: Math.round(source.length / 1024)
-          })
-          stored.push({ id: row.id, threadKey: row.thread_key, source, parsed })
+          const { parsed, security } = await metrics.timeAsync(
+            'mail.parse',
+            () => parseSecureMail(this.db, source),
+            { kb: Math.round(source.length / 1024) }
+          )
+          stored.push({ id: row.id, threadKey: row.thread_key, source, parsed, security })
         } catch (error) {
           console.warn(`[sync:${this.account.email}] parse failed:`, error)
           failedIds.push(row.id)
@@ -911,7 +919,7 @@ export class AccountSyncer {
         'sync.bodies.store',
         () =>
           this.db.transaction(() => {
-            for (const s of stored) this.storeFetchedBody(s.id, s.source, s.parsed)
+            for (const s of stored) this.storeFetchedBody(s.id, s.source, s.parsed, s.security)
             const countAttempt = this.db.prepare(
               'UPDATE messages SET body_attempts = body_attempts + 1 WHERE id = ?'
             )
@@ -963,8 +971,14 @@ export class AccountSyncer {
   }
 
   /** Body, attachments, search index and header details of a fetched message. */
-  private storeFetchedBody(messageId: number, source: Buffer, parsed: ParsedMail): void {
+  private storeFetchedBody(
+    messageId: number,
+    source: Buffer,
+    parsed: ParsedMail,
+    security: MessageSecurity | null
+  ): void {
     storeBody(this.db, messageId, parsed)
+    storeMessageSecurity(this.db, messageId, security)
     storeMessageHeaderDetails(this.db, messageId, {
       from: parsed.from ? [parsed.from] : [],
       sender: parsed.sender ? [parsed.sender] : [],
@@ -995,11 +1009,13 @@ export class AccountSyncer {
     )
     if (!msg || !msg.source) return null
     metrics.count('sync.bodies.bytes', msg.source.length)
-    const parsed = await metrics.timeAsync('mail.parse', () => parseMail(msg.source!), {
-      kb: Math.round(msg.source.length / 1024)
-    })
+    const { parsed, security } = await metrics.timeAsync(
+      'mail.parse',
+      () => parseSecureMail(this.db, msg.source!),
+      { kb: Math.round(msg.source.length / 1024) }
+    )
     metrics.time('sync.bodies.store', () =>
-      this.db.transaction(() => this.storeFetchedBody(messageId, msg.source!, parsed))()
+      this.db.transaction(() => this.storeFetchedBody(messageId, msg.source!, parsed, security))()
     )
     this.applyIngestRules(messageId)
     return row.thread_key

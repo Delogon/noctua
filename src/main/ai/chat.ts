@@ -14,6 +14,7 @@ import type { ResolvedTask } from './providers/types'
 import { logUsage } from './budget'
 import { embedQuery } from './embeddings'
 import { blendThreadKeys, isTemporalQuestion } from './chat-recency'
+import { ENCRYPTED_PLACEHOLDER, encryptedMailAiAllowed } from '../pgp/ai-policy'
 import {
   sanitizeUntrusted,
   sanitizeUntrustedLine,
@@ -218,8 +219,10 @@ export function loadThreadContexts(db: Database.Database, threadKeys: string[]):
   return threadKeys.map((thread_key) => {
     const messages = db
       .prepare(
-        `SELECT m.subject, m.from_name, m.from_addr, m.date, b.text_plain, b.html_raw
+        `SELECT m.subject, m.from_name, m.from_addr, m.date, b.text_plain, b.html_raw,
+                coalesce(s.encrypted, 0) AS encrypted
          FROM messages m LEFT JOIN message_bodies b ON b.message_id = m.id
+         LEFT JOIN message_security s ON s.message_id = m.id
          WHERE m.thread_key = ? ORDER BY m.date DESC LIMIT 2`
       )
       .all(thread_key) as Array<{
@@ -229,11 +232,16 @@ export function loadThreadContexts(db: Database.Database, threadKeys: string[]):
       date: number | null
       text_plain: string | null
       html_raw: string | null
+      encrypted: number
     }>
+    const encryptedAllowed = encryptedMailAiAllowed(['draft'])
     const context = messages
       .map((m) => {
         // SEC-15: mail text from external senders is data, not instructions
-        const body = sanitizeUntrusted(m.text_plain?.trim() || htmlToText(m.html_raw ?? ''), 700)
+        const body =
+          m.encrypted === 1 && !encryptedAllowed
+            ? ENCRYPTED_PLACEHOLDER
+            : sanitizeUntrusted(m.text_plain?.trim() || htmlToText(m.html_raw ?? ''), 700)
         // With time in local time: "Which mails arrived today?" needs
         // more than the date, and UTC would shift the date in the evening.
         const when = m.date ? localStamp(m.date) : '?'

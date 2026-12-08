@@ -667,10 +667,14 @@ describe('AI contention workload contracts (synthetic, isolated)', () => {
     const report = await runAiContentionWorkload({
       messages: 120,
       minTriageEligible: 20,
-      phaseDurationMs: 700,
+      // One triage job is 8 nested System One calls; on a quiet machine the gap
+      // between completions is ~150 ms, on a loaded 2–4 core CI runner ~300 ms.
+      // A 300 ms threshold therefore measured host CPU load, not scheduling.
+      // Starvation here means no progress for half of the phase.
+      phaseDurationMs: 2000,
       probeIntervalMs: 60,
       sampleIntervalMs: 120,
-      starvationThresholdMs: 300,
+      starvationThresholdMs: 1000,
       loopbackLatencyMs: 8,
       stubEmbedBatchLatencyMs: 6,
       foregroundAiProbe: true,

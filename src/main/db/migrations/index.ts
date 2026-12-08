@@ -39,6 +39,8 @@ import m038 from './038_folder_thread_index.sql?raw'
 import m039 from './039_body_backfill.sql?raw'
 import m040 from './040_embedding_pending.sql?raw'
 import m041 from './041_folder_effdate_thread_index.sql?raw'
+import m042 from './042_pgp.sql?raw'
+import m043 from './043_pgp_key_expiry.sql?raw'
 
 /**
  * Migrations as ?raw imports so they get embedded into the main bundle
@@ -86,5 +88,7 @@ export const migrations: ReadonlyArray<{ version: number; name: string; sql: str
   { version: 38, name: '038_folder_thread_index', sql: m038 },
   { version: 39, name: '039_body_backfill', sql: m039 },
   { version: 40, name: '040_embedding_pending', sql: m040 },
-  { version: 41, name: '041_folder_effdate_thread_index', sql: m041 }
+  { version: 41, name: '041_folder_effdate_thread_index', sql: m041 },
+  { version: 42, name: '042_pgp', sql: m042 },
+  { version: 43, name: '043_pgp_key_expiry', sql: m043 }
 ]

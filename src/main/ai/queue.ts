@@ -7,6 +7,7 @@ import { applyRulesPostTriage } from './rules'
 import { maybeAutoJunk } from './threat-check'
 import { maybeNotify, updateBadge } from '../notifications'
 import { metrics } from '../diagnostics/metrics'
+import { encryptedMailAiAllowed, isEncryptedMessage } from '../pgp/ai-policy'
 import { runAsBackground } from './local-resource-gate'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
@@ -323,6 +324,19 @@ export class AiQueue {
     const db = this.db!
     const endJob = metrics.span(`ai.job.${job.kind ?? 'triage'}`)
     try {
+      // End-to-end encrypted mail only goes to AI the user allowed for it
+      // (default: local profiles only). Skipped jobs count as done.
+      if (
+        isEncryptedMessage(db, job.message_id) &&
+        !encryptedMailAiAllowed(job.kind === 'events' ? ['triage'] : ['triage', 'decision'])
+      ) {
+        db.prepare(`UPDATE ai_jobs SET status = 'done', last_error = ? WHERE id = ?`).run(
+          'pgp: encrypted, AI not allowed',
+          job.id
+        )
+        metrics.count('ai.job.skippedEncrypted')
+        return
+      }
       if (job.kind === 'events') {
         const outcome = await runEventExtraction(db, job.message_id)
         if (outcome === 'skipped-no-client') {

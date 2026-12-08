@@ -35,6 +35,7 @@ import {
 } from '@renderer/features/paper/account-states'
 import { contrastOn, PASTEL_COLORS, type AccountSummary } from '@shared/types'
 import { RulesSection } from '@renderer/features/settings/RulesSection'
+import { EncryptionSection } from '@renderer/features/settings/EncryptionSection'
 import { OwlGlyph } from '@renderer/components/paper/OwlGlyph'
 
 function SheetShell({
@@ -398,6 +399,7 @@ export function AccountsSheet(): React.JSX.Element {
       <div className="double-rule" style={{ marginTop: 18 }} />
       <RemoteImagesPrivacy />
       <SecuritySettings />
+      <EncryptionSection />
     </SheetShell>
   )
 }

@@ -617,10 +617,14 @@ export function getThreadMessages(db: Database.Database, threadKey: string): Mes
       `SELECT m.id, m.account_id, m.folder_id, m.subject, m.from_name, m.from_addr,
               m.to_json, m.cc_json, m.reply_to, m.date, m.seen, m.flagged, m.has_attachments,
               m.body_state, m.list_unsubscribe, b.text_plain, b.html_raw,
-              h.raw_headers, h.raw_headers_truncated
+              h.raw_headers, h.raw_headers_truncated,
+              s.format AS sec_format, s.encrypted AS sec_encrypted, s.decryption AS sec_decryption,
+              s.signature AS sec_signature, s.signer_fingerprint AS sec_signer_fpr,
+              s.signer_address AS sec_signer_addr
        FROM messages m
        LEFT JOIN message_bodies b ON b.message_id = m.id
        LEFT JOIN message_header_details h ON h.message_id = m.id
+       LEFT JOIN message_security s ON s.message_id = m.id
        WHERE m.thread_key = ?
        ORDER BY coalesce(m.date, m.internal_date, 0) ASC`
     )
@@ -683,7 +687,20 @@ export function getThreadMessages(db: Database.Database, threadKey: string): Mes
       // Default BLOCKED (design 3b, privacy promise): remote images load only
       // if the user allowed them globally ('1') OR the (verified) sender is on
       // the allowlist. Explicitly stored values keep their meaning.
-      remoteImagesAllowed: !localOnly && (remoteDefault || senderAllowed(r)),
+      // Remote content of an end-to-end encrypted mail never loads on its own:
+      // a request would tell the sender (or an attacker, EFAIL) it was decrypted.
+      remoteImagesAllowed:
+        !localOnly && r.sec_encrypted !== 1 && (remoteDefault || senderAllowed(r)),
+      security: r.sec_format
+        ? {
+            format: r.sec_format as 'pgp-mime' | 'inline',
+            encrypted: r.sec_encrypted === 1,
+            decryption: r.sec_decryption as 'none' | 'ok' | 'failed',
+            signature: r.sec_signature as 'none' | 'valid' | 'invalid' | 'unknown_key' | 'mismatch',
+            signerFingerprint: (r.sec_signer_fpr as string) ?? null,
+            signerAddress: (r.sec_signer_addr as string) ?? null
+          }
+        : null,
       id: r.id as number,
       accountId: r.account_id as number,
       folderId: r.folder_id as number,

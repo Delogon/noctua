@@ -38,6 +38,7 @@ import { draftActivity, useDraftThinking } from '@renderer/features/composer/dra
 import { MessageAttachments } from '@renderer/features/paper/MessageAttachments'
 import { InvitationCards } from '@renderer/features/paper/InvitationCard'
 import { MailSecurityBanner } from '@renderer/features/paper/MailSecurityBanner'
+import { EncryptionStatus } from '@renderer/features/paper/EncryptionStatus'
 import { EventSuggestionCards } from '@renderer/features/paper/EventSuggestionCard'
 import { OverrideMenu } from '@renderer/features/inbox/OverrideMenu'
 import { useUiStore } from '@renderer/stores/ui'
@@ -526,6 +527,7 @@ function MessageBox({
         )}
       </div>
       <div style={{ padding: '4px 14px 12px' }}>
+        <EncryptionStatus security={message.security} />
         <MailSecurityBanner messageId={message.id} />
         <InvitationCards messageId={message.id} />
         <EventSuggestionCards messageId={message.id} />

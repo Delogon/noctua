@@ -657,7 +657,7 @@ describe('bounded thread-list top-K & covering index (migration 041)', () => {
       configureCache(conn)
 
       const migrated = runMigrations(conn)
-      expect(migrated).toEqual({ from: 40, to: 41 })
+      expect(migrated).toEqual({ from: 40, to: migrations.length })
       expect(conn.pragma('temp_store', { simple: true })).toBe(2)
       expect(conn.pragma('integrity_check', { simple: true })).toBe('ok')
       expect(conn.pragma('foreign_key_check')).toEqual([])
