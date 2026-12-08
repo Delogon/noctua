@@ -186,6 +186,26 @@ export function listOwnKeys(db: Database.Database): OwnKeyInfo[] {
   ).map(toOwnKeyInfo)
 }
 
+/** Recomputes the stored expiry of all own keys (keys imported before migration 043). */
+export async function refreshOwnKeyExpiry(db: Database.Database): Promise<void> {
+  const rows = db
+    .prepare('SELECT fingerprint, armored_public, expires_at FROM pgp_own_keys')
+    .all() as Array<{ fingerprint: string; armored_public: string; expires_at: number | null }>
+  for (const row of rows) {
+    try {
+      const expiresAt = await keyExpiry(await openpgp.readKey({ armoredKey: row.armored_public }))
+      if (expiresAt !== row.expires_at) {
+        db.prepare('UPDATE pgp_own_keys SET expires_at = ? WHERE fingerprint = ?').run(
+          expiresAt,
+          row.fingerprint
+        )
+      }
+    } catch {
+      // unreadable entry — leave as is
+    }
+  }
+}
+
 export function deleteOwnKey(db: Database.Database, fingerprint: string): void {
   db.prepare('DELETE FROM pgp_own_keys WHERE fingerprint = ?').run(fingerprint)
   deleteSecret(passphraseKey(fingerprint))

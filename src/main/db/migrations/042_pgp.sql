@@ -10,9 +10,7 @@ CREATE TABLE IF NOT EXISTS pgp_own_keys (
   armored_private TEXT NOT NULL,
   armored_public  TEXT NOT NULL,
   created_at    INTEGER NOT NULL,
-  backed_up_at  INTEGER,
-  -- ms epoch; NULL = never expires
-  expires_at    INTEGER
+  backed_up_at  INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_pgp_own_keys_account ON pgp_own_keys(account_id);
 

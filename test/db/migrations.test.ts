@@ -17,7 +17,7 @@ describe('migrations', () => {
 
   it('wenden alle Migrationen sauber an und setzen user_version', () => {
     db = createTestDb()
-    expect(db.pragma('user_version', { simple: true })).toBe(42)
+    expect(db.pragma('user_version', { simple: true })).toBe(43)
   })
 
   it('erzwingt eindeutige Postfachnamen unabhängig von Großschreibung', () => {
@@ -225,7 +225,7 @@ describe('migrations', () => {
     db = createTestDb()
     const { runMigrations } = await import('@main/db/migrate')
     const result = runMigrations(db)
-    expect(result).toEqual({ from: 42, to: 42 })
+    expect(result).toEqual({ from: 43, to: 43 })
   })
 
   it('bereinigt Aufgaben aus kontenuebergreifenden Selbst-Sends', async () => {
@@ -283,10 +283,11 @@ describe('migrations', () => {
       DROP TABLE mail_threat_checks;
       DROP INDEX IF EXISTS idx_msg_body_pending;
       ALTER TABLE messages DROP COLUMN body_attempts;
+      ALTER TABLE pgp_own_keys DROP COLUMN expires_at;
     `)
     db.pragma('user_version = 11')
     const { runMigrations } = await import('@main/db/migrate')
-    expect(runMigrations(db)).toEqual({ from: 11, to: 42 })
+    expect(runMigrations(db)).toEqual({ from: 11, to: 43 })
     expect(db.prepare('SELECT count(*) count FROM tasks').get()).toEqual({ count: 0 })
     expect(
       db
@@ -336,9 +337,10 @@ describe('migrations', () => {
       conn.exec(`DROP TABLE mail_threat_checks`)
       conn.exec(`DROP INDEX IF EXISTS idx_msg_body_pending`)
       conn.exec(`ALTER TABLE messages DROP COLUMN body_attempts`)
+      conn.exec(`ALTER TABLE pgp_own_keys DROP COLUMN expires_at`)
       conn.pragma('user_version = 22')
 
-      expect(runMigrations(conn)).toEqual({ from: 22, to: 42 })
+      expect(runMigrations(conn)).toEqual({ from: 22, to: 43 })
       const backup = `${path}.bak-v22`
       expect(existsSync(backup)).toBe(true)
       const bak = new Database(backup)

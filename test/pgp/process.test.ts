@@ -9,7 +9,8 @@ import {
   listPeerKeys,
   exportOwnKeyBackup,
   extendOwnKey,
-  isExpired
+  isExpired,
+  refreshOwnKeyExpiry
 } from '@main/pgp/keystore'
 import { openSecureSource, parseSecureMail } from '@main/pgp/process'
 import { closeTestDb, createTestDb } from '../helpers/db'
@@ -388,5 +389,22 @@ describe('Expired own keys', () => {
   it('new keys never expire', async () => {
     const info = await generateOwnKey(db, { accountId: null, name: null, email: 'tim@me.example' })
     expect(info.expiresAt).toBeNull()
+  })
+})
+
+describe('Key expiry backfill (migration 043)', () => {
+  it('fills in the expiry of keys stored before the column existed', async () => {
+    const { privateKey } = await openpgp.generateKey({
+      userIDs: [{ email: 'tim@me.example' }],
+      keyExpirationTime: 86400,
+      date: new Date(Date.now() - 2 * 86400_000),
+      format: 'armored'
+    })
+    const info = await importOwnKey(db, { accountId: null, armored: privateKey })
+    db.prepare('UPDATE pgp_own_keys SET expires_at = NULL').run()
+    expect(isExpired(listOwnKeys(db)[0])).toBe(false)
+    await refreshOwnKeyExpiry(db)
+    expect(listOwnKeys(db)[0]).toMatchObject({ fingerprint: info.fingerprint })
+    expect(isExpired(listOwnKeys(db)[0])).toBe(true)
   })
 })

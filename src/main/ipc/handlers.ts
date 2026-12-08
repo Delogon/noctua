@@ -118,7 +118,8 @@ import {
   importOwnKey,
   importPeerKey,
   listOwnKeys,
-  listPeerKeys
+  listPeerKeys,
+  refreshOwnKeyExpiry
 } from '../pgp/keystore'
 import { stripTrackingParams } from '@shared/link-check'
 import { searchSemantic } from '../search'
@@ -994,8 +995,9 @@ export const handlers: IpcHandlers = {
     images: await getInlineImages(getDb(), messageId)
   }),
 
-  'pgp:keys': () => {
+  'pgp:keys': async () => {
     const db = getDb()
+    await refreshOwnKeyExpiry(db)
     return {
       own: listOwnKeys(db).map((key) => ({
         fingerprint: key.fingerprint,
