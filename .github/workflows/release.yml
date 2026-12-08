@@ -1,0 +1,279 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Untrusted third-party build steps run here with zero access to signing secrets.
+  build:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-26
+    timeout-minutes: 45
+    concurrency:
+      group: release-build-${{ github.ref }}
+      cancel-in-progress: false
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      dmg_name: ${{ steps.meta.outputs.dmg_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Resolve and validate version
+        id: meta
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          version="$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version in package.json: '$version'."
+            exit 1
+          fi
+          if [[ "$REF" == refs/tags/* ]]; then
+            if [[ "$REF_NAME" != "v$version" ]]; then
+              echo "::error::Tag $REF_NAME does not match package.json version ($version)."
+              exit 1
+            fi
+            # Only commits already on main can be released.
+            if ! git merge-base --is-ancestor "$SHA" origin/main; then
+              echo "::error::Tag $REF_NAME points to a commit that is not on main."
+              exit 1
+            fi
+            tag="$REF_NAME"
+          else
+            tag="v$version"
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              tag_commit="$(git rev-list -n 1 "refs/tags/$tag")"
+              if [[ "$tag_commit" != "$SHA" ]]; then
+                echo "::error::Tag $tag already exists at $tag_commit, not $SHA."
+                exit 1
+              fi
+            fi
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "dmg_name=noctua-${version}.dmg"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test:ci
+
+      - name: Build Swift helper
+        run: |
+          pnpm build:fm
+          native/fm-helper/bin/noctua-fm stt-check en-US
+
+      - name: Build (electron-vite)
+        run: pnpm exec electron-vite build
+
+      - name: Package (unsigned)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: pnpm exec electron-builder --config electron-builder.config.mjs --mac --dir
+
+      - name: Archive unsigned app
+        run: |
+          app_path=""
+          if [[ -d dist/mac-arm64/Noctua.app ]]; then
+            app_path="dist/mac-arm64/Noctua.app"
+          elif [[ -d dist/mac/Noctua.app ]]; then
+            app_path="dist/mac/Noctua.app"
+          else
+            echo "::error::Built app bundle not found in dist/mac-arm64/Noctua.app or dist/mac/Noctua.app"
+            exit 1
+          fi
+          test -x "$app_path/Contents/Resources/noctua-fm"
+          ditto -c -k --keepParent "$app_path" dist/Noctua-unsigned.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app
+          path: dist/Noctua-unsigned.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  # Isolated signing runner: runs no pnpm install / third-party build code.
+  # The `release` environment restricts signing secrets to main and v* tags.
+  sign:
+    needs: [build]
+    runs-on: macos-26
+    timeout-minutes: 200
+    environment: release
+    concurrency:
+      group: release-publish-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      TAG: ${{ needs.build.outputs.tag }}
+      DMG_NAME: ${{ needs.build.outputs.dmg_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned-app
+          path: dist
+
+      - name: Unpack unsigned app
+        run: |
+          mkdir -p dist/app
+          ditto -x -k dist/Noctua-unsigned.zip dist/app
+          rm -f dist/Noctua-unsigned.zip
+          xattr -cr dist/app/Noctua.app
+          test -d dist/app/Noctua.app/Contents
+
+      - name: Import signing certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          if [[ -z "$MACOS_CERT_P12" || -z "$MACOS_CERT_PASSWORD" ]]; then
+            echo "::error::MACOS_CERT_P12 / MACOS_CERT_PASSWORD are missing from the release environment."
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" \
+            -T /usr/bin/codesign >/dev/null
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          # codesign resolves the certificate chain via the user search list.
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" |
+            sed -nE 's/.*"(Developer ID Application: [^"]+)".*/\1/p' | head -n 1)"
+          if [[ -z "$identity" ]]; then
+            echo "::error::MACOS_CERT_P12 contains no Developer ID Application identity."
+            exit 1
+          fi
+          echo "Signing as: $identity"
+          echo "CODESIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Sign app bundle
+        run: |
+          python3 -B scripts/sign-app.py dist/app/Noctua.app \
+            --keychain "$SIGNING_KEYCHAIN" \
+            --entitlements build/entitlements.mac.plist
+          codesign --display --verbose=2 dist/app/Noctua.app/Contents/Resources/noctua-fm
+
+      - name: Create and sign DMG
+        run: |
+          dmg="dist/${DMG_NAME}"
+          root="$RUNNER_TEMP/dmg-root"
+          rm -rf "$root"
+          mkdir -p "$root"
+          ditto dist/app/Noctua.app "$root/Noctua.app"
+          ln -s /Applications "$root/Applications"
+          hdiutil create -volname "Noctua ${VERSION}" -srcfolder "$root" -format ULFO -ov "$dmg"
+          rm -rf "$root"
+          codesign --sign "$CODESIGN_IDENTITY" --keychain "$SIGNING_KEYCHAIN" --timestamp "$dmg"
+          codesign --verify --strict --verbose=2 "$dmg"
+
+      - name: Notarize and staple
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          NOTARY_TIMEOUT: 150m
+        run: |
+          if [[ -z "$APPLE_API_KEY_P8" || -z "$APPLE_API_KEY_ID" || -z "$APPLE_API_ISSUER_ID" ]]; then
+            echo "::error::APPLE_API_KEY_P8 / APPLE_API_KEY_ID / APPLE_API_ISSUER_ID are missing from the release environment."
+            exit 1
+          fi
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          if [[ "$APPLE_API_KEY_P8" == *"BEGIN PRIVATE KEY"* ]]; then
+            printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH"
+          else
+            printf '%s' "$APPLE_API_KEY_P8" | tr -d '[:space:]' | base64 --decode > "$APPLE_API_KEY_PATH"
+          fi
+          chmod 600 "$APPLE_API_KEY_PATH"
+          if ! grep -q "BEGIN PRIVATE KEY" "$APPLE_API_KEY_PATH"; then
+            echo "::error::APPLE_API_KEY_P8 did not decode to a valid PKCS#8 private key."
+            exit 1
+          fi
+          ./scripts/notarize-app.sh "dist/${DMG_NAME}"
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          if [[ -n "${SIGNING_KEYCHAIN:-}" ]]; then
+            security delete-keychain "$SIGNING_KEYCHAIN" || true
+          fi
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"
+
+      - name: Checksum
+        run: |
+          (cd dist && shasum -a 256 "${DMG_NAME}" > "${DMG_NAME}.sha256")
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          notes="$(awk -v want="## [${VERSION}]" '
+            index($0, want) == 1 { capture = 1; next }
+            capture && /^## \[/   { exit }
+            capture               { print }
+          ' CHANGELOG.md | sed -e '/./,$!d')"
+          if [[ -z "${notes//[[:space:]]/}" ]]; then
+            echo "::warning::No CHANGELOG.md section found for ${VERSION}; using fallback release notes."
+            notes="Signed and notarized macOS release for Noctua ${VERSION}."
+          fi
+          {
+            printf '%s\n\n' "$notes"
+            printf '### Install (macOS Apple Silicon)\n\n'
+            printf '1. Download `%s` and open it.\n' "$DMG_NAME"
+            printf '2. Drag **Noctua** onto **Applications**.\n\n'
+            printf 'Signed with Developer ID and notarized by Apple.\n'
+          } > dist/release-notes.md
+
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/${DMG_NAME}" "dist/${DMG_NAME}.sha256" \
+              --repo "$REPO" --clobber
+          else
+            tag_args=(--target "$SHA")
+            if gh api "repos/${REPO}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+              tag_args=(--verify-tag)
+            fi
+            gh release create "$TAG" "dist/${DMG_NAME}" "dist/${DMG_NAME}.sha256" \
+              --repo "$REPO" "${tag_args[@]}" --latest \
+              --title "Noctua ${VERSION}" --notes-file dist/release-notes.md
+          fi
