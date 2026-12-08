@@ -1,89 +1,84 @@
-# On-Device-Diktat (macOS-Spracherkennung)
+# On-device dictation (macOS speech recognition)
 
-## Funktionsweise
+## How it works
 
-Der Renderer nimmt weiterhin auf und liefert WAV. Statt per OpenRouter zu
-transkribieren, kann der Main-Prozess die Aufnahme an den Swift-Helper
-`noctua-fm` (native/fm-helper) geben:
+The renderer still records and delivers WAV. Instead of transcribing via OpenRouter, the main
+process can hand the recording to the Swift helper `noctua-fm` (native/fm-helper):
 
-1. `transcribeWithApple(wav, 'wav', locale)` (src/main/ai/apple-speech.ts)
-   schreibt die WAV nach `app.getPath('temp')` (`noctua-stt-<zufall>.wav`,
-   Modus 0600) und löscht sie im `finally` — auch bei Fehler oder Timeout.
-2. Der Helper läuft als Einmal-Prozess: `noctua-fm transcribe <wav> <locale>`.
-   Kein serve-Modus: Diktate sind selten und lang, ein Prozess je Diktat lässt
-   sich per Timeout (180 s, SIGKILL) hart beenden, und die Sprache soll auch
-   ohne aktives Apple Intelligence laufen (der FM-serve-Modus bricht dort ab).
-   Eine Binärdatei (`noctua-fm`) bleibt bewusst erhalten: ein Signier-/Bundle-
-   Artefakt, ein Build-Skript.
-3. Engine: `SpeechAnalyzer` + `SpeechTranscriber` (macOS 26, on-device). Ist die
-   Locale dort nicht unterstützt, Fallback auf `SFSpeechRecognizer` mit
-   `requiresOnDeviceRecognition = true` und nur wenn `supportsOnDeviceRecognition`.
-   Server-Erkennung wird nie verwendet.
-4. Antwort: eine JSON-Zeile `{"ok":true,"text":…}` oder
-   `{"ok":false,"error":"unavailable|assets-missing|permission-denied|failed"}`.
-   TS wirft `AppleSpeechError` mit `code` (zusätzlich `timeout`, `helper-missing`).
+1. `transcribeWithApple(wav, 'wav', locale)` (src/main/ai/apple-speech.ts) writes the WAV to
+   `app.getPath('temp')` (`noctua-stt-<random>.wav`, mode 0600) and deletes it in `finally`,
+   also on error or timeout.
+2. The helper runs as a one-shot process: `noctua-fm transcribe <wav> <locale>`. No serve mode:
+   dictations are rare and long, one process per dictation can be killed hard on timeout
+   (180 s, SIGKILL), and speech should also work without Apple Intelligence enabled (the FM
+   serve mode aborts there). A single binary (`noctua-fm`) is kept on purpose: one signing/bundle
+   artifact, one build script.
+3. Engine: `SpeechAnalyzer` + `SpeechTranscriber` (macOS 26, on-device). If the locale is not
+   supported there, it falls back to `SFSpeechRecognizer` with
+   `requiresOnDeviceRecognition = true`, and only if `supportsOnDeviceRecognition`. Server
+   recognition is never used.
+4. Response: one JSON line `{"ok":true,"text":…}` or
+   `{"ok":false,"error":"unavailable|assets-missing|permission-denied|failed"}`. TypeScript
+   throws `AppleSpeechError` with a `code` (additionally `timeout`, `helper-missing`).
 
-Weitere Modi: `stt-check <locale>` (Verfügbarkeit, ohne Download/Dialog) und
-`stt-install <locale>` (Sprachpaket laden, siehe unten).
+Other modes: `stt-check <locale>` (availability, without download or dialog) and
+`stt-install <locale>` (download the language pack, see below).
 
-## Voraussetzungen
+## Requirements
 
-- macOS 26 (Tahoe), Apple Silicon empfohlen. Der Helper wird nur mit
-  macOS-26-SDK gebaut (`pnpm build:fm`); ohne ihn meldet
-  `isAppleSpeechAvailable()` `helper-missing`.
-- Sprachpaket der Locale. `SpeechTranscriber` nutzt vom System verwaltete Assets
-  (`AssetInventory`). `transcribe` lädt nie selbst nach und meldet
-  `assets-missing`; die UI soll dann `ensureAppleSpeechAssets(locale)` anbieten
-  („Sprachpaket laden"). Das ist der einzige Pfad mit Netzzugriff und wird vom
-  System (nicht von Noctua) abgewickelt. Danach läuft alles offline.
-- Locale aus `ui.language`: `appleSpeechLocale('de' | 'en' | 'auto')` →
-  `de-DE` / `en-US`.
+- macOS 26 (Tahoe), Apple silicon recommended. The helper is only built with the macOS 26 SDK
+  (`pnpm build:fm`); without it `isAppleSpeechAvailable()` reports `helper-missing`.
+- Language pack for the locale. `SpeechTranscriber` uses system-managed assets
+  (`AssetInventory`). `transcribe` never downloads on its own and reports `assets-missing`; the
+  UI should then offer `ensureAppleSpeechAssets(locale)` ("Download language pack"). That is the
+  only path with network access, and it is handled by the system (not by Noctua). After that
+  everything runs offline.
+- Locale from `ui.language`: `appleSpeechLocale('de' | 'en' | 'auto')` → `de-DE` / `en-US`.
 
-## Berechtigungen
+## Permissions
 
-- `NSSpeechRecognitionUsageDescription` steht in `electron-builder.config.mjs`
-  (`mac.extendInfo`) und zusätzlich als eingebettetes Info.plist im Helper
-  (`native/fm-helper/Info.plist`, per `-sectcreate __TEXT __info_plist`).
-  Bei Kindprozessen ordnet macOS die Anfrage dem verantwortlichen Prozess (der
-  App) zu; das Embedding ist Absicherung für den Helper als Mach-O.
-- Der System-Dialog „Spracherkennung" erscheint beim ersten SFSpeech-Fallback
-  (`ensureSpeechAuthorization`). Ob `SpeechAnalyzer` überhaupt eine TCC-Freigabe
-  verlangt, ist auf einem Mac zu prüfen. Verweigerung → `permission-denied`
-  (Systemeinstellungen > Datenschutz > Spracherkennung).
-- `NSMicrophoneUsageDescription` ergänzt, da der Renderer per getUserMedia
-  aufnimmt (war nicht gesetzt).
-- Entitlements: unverändert. Keine Sandbox, kein Netzwerk-Entitlement, keine
-  Audio-Input-Entitlement für den Helper (liest nur eine Datei).
+- `NSSpeechRecognitionUsageDescription` is set in `electron-builder.config.mjs`
+  (`mac.extendInfo`) and also embedded as an Info.plist in the helper
+  (`native/fm-helper/Info.plist`, via `-sectcreate __TEXT __info_plist`). For child processes
+  macOS attributes the request to the responsible process (the app); the embedding is a
+  safeguard for the helper as a Mach-O binary.
+- The system dialog "Speech Recognition" appears on the first SFSpeech fallback
+  (`ensureSpeechAuthorization`). Whether `SpeechAnalyzer` needs a TCC grant at all has to be
+  checked on a Mac. Denied → `permission-denied` (System Settings > Privacy > Speech
+  Recognition).
+- `NSMicrophoneUsageDescription` was added, since the renderer records via getUserMedia (it was
+  not set before).
+- Entitlements: unchanged. No sandbox, no network entitlement, no audio-input entitlement for
+  the helper (it only reads a file).
 
-## Verdrahtung in die STT-Auswahl (Orchestrator)
+## Wiring into the STT choice (orchestrator)
 
-Pseudo-Profil `apple` neben den Provider-Profilen:
+Pseudo-profile `apple` next to the provider profiles:
 
 ```ts
-// Auswahl des STT-Tasks
+// Choosing the STT task
 if (profile === 'apple') {
   const locale = appleSpeechLocale(settings.get('ui.language'))
   const state = await isAppleSpeechAvailable(locale)
   if (!state.available) {
     if (state.reason === 'assets-missing') {
-      // UI: „Sprachpaket laden" → await ensureAppleSpeechAssets(locale)
+      // UI: "Download language pack" → await ensureAppleSpeechAssets(locale)
     }
-    throw new Error(`Apple-Diktat nicht verfügbar: ${state.reason}`) // oder Fallback auf Cloud-Profil
+    throw new Error(`Apple dictation not available: ${state.reason}`) // or fall back to a cloud profile
   }
   return transcribeWithApple(wavBuffer, 'wav', locale)
 }
 ```
 
-Hinweise: Der Apple-Pfad braucht WAV (MP3-Hörer-Audio vorher nach WAV
-wandeln oder beim Cloud-Pfad bleiben). `isAppleSpeechAvailable` startet einen
-Prozess — Ergebnis cachen (wie `appleFmStatus`, 60 s). Der Apple-Pfad
-verursacht keine Kosten und braucht keinen API-Key.
+Notes: the Apple path needs WAV (convert MP3 audio to WAV first, or stay on the cloud path).
+`isAppleSpeechAvailable` starts a process, so cache the result (like `appleFmStatus`, 60 s). The
+Apple path costs nothing and needs no API key.
 
-## Auf einem Mac zu prüfen
+## To check on a Mac
 
-- `pnpm build:fm` kompiliert (speech.swift gegen macOS-26-SDK; API-Namen
+- `pnpm build:fm` compiles (speech.swift against the macOS 26 SDK; API names
   `AssetInventory.status`, `analyzeSequence`, `finalizeAndFinish(through:)`).
 - `noctua-fm stt-check de-DE`, `stt-install de-DE`, `transcribe x.wav de-DE`.
-- TCC-Dialog/Usage-Text im paketierten Build, Verhalten bei Verweigerung.
-- Signierter Helper in `Contents/Resources` läuft (Hardened Runtime).
-- 2-Minuten-Diktat: Dauer und Qualität.
+- TCC dialog and usage text in the packaged build, behavior when denied.
+- The signed helper in `Contents/Resources` runs (hardened runtime).
+- A 2-minute dictation: duration and quality.

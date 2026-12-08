@@ -122,41 +122,37 @@ CI (`.github/workflows/ci.yml`) runs typecheck + tests on every push and PR.
 
 ## Signing & notarization
 
-`pnpm build:mac` baut ohne Zertifikat unsigniert (lokale Builds funktionieren
-unverändert). Offizielle Releases auf `main` werden in CI über
-[`.github/workflows/release.yml`](.github/workflows/release.yml) automatisch
-signiert, notarisiert und veröffentlicht:
+`pnpm build:mac` builds unsigned without a certificate (local builds work as before). Official
+releases on `main` are signed, notarized and published automatically in CI via
+[`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-- **Auslöser:** Push eines `v*`-Tags auf `main`, Erstellen eines GitHub-Releases
-  auf `main` (legt den Tag an) oder manueller Start (`workflow_dispatch`) auf
-  `main`. PRs laufen weiter unsigniert über `.github/workflows/ci.yml`.
-- **Zwei getrennte Jobs:** `build` erstellt die unsignierte App auf `macos-26`
-  ohne Secrets (inkl. `noctua-fm`); `sign` läuft im GitHub-Environment
-  `release`, importiert das Zertifikat in eine temporäre Keychain, signiert
-  inside-out mit [`scripts/sign-app.py`](scripts/sign-app.py), baut und
-  signiert das `.dmg`, notarisiert und stapelt über
-  [`scripts/notarize-app.sh`](scripts/notarize-app.sh) und veröffentlicht die
-  Release-Artefakte.
-- **Benötigte Secrets im GitHub-Environment `release`:**
-  - `MACOS_CERT_P12`, `MACOS_CERT_PASSWORD` (base64-kodiertes Developer-ID-Application-`.p12` + Passwort)
-  - `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` (App Store Connect API Key für `notarytool`)
+- **Triggers:** pushing a `v*` tag on `main`, creating a GitHub release on `main` (which creates
+  the tag), or a manual run (`workflow_dispatch`) on `main`. PRs keep running unsigned through
+  `.github/workflows/ci.yml`.
+- **Two separate jobs:** `build` creates the unsigned app on `macos-26` without secrets
+  (including `noctua-fm`); `sign` runs in the GitHub environment `release`, imports the
+  certificate into a temporary keychain, signs inside-out with
+  [`scripts/sign-app.py`](scripts/sign-app.py), builds and signs the `.dmg`, notarizes and
+  staples via [`scripts/notarize-app.sh`](scripts/notarize-app.sh), and publishes the release
+  artifacts.
+- **Secrets required in the GitHub environment `release`:**
+  - `MACOS_CERT_P12`, `MACOS_CERT_PASSWORD` (base64-encoded Developer ID Application `.p12` + password)
+  - `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID` (App Store Connect API key for `notarytool`)
 
-Für manuelle lokale Signierung/Notarisierung stehen entweder
-`scripts/sign-app.py` + `scripts/notarize-app.sh` oder die von
-`electron-builder` erkannten Umgebungsvariablen zur Verfügung:
+For manual local signing/notarization use either `scripts/sign-app.py` +
+`scripts/notarize-app.sh` or the environment variables `electron-builder` recognizes:
 
-- Signatur: `CSC_NAME` (Name der "Developer ID Application"-Identity im
-  Keychain) oder `CSC_LINK` + `CSC_KEY_PASSWORD` (.p12 als Pfad/base64).
-- Notarisierung (eine der drei Varianten, electron-builder erkennt sie selbst):
-  1. `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` (empfohlen)
+- Signing: `CSC_NAME` (name of the "Developer ID Application" identity in the keychain) or
+  `CSC_LINK` + `CSC_KEY_PASSWORD` (.p12 as path/base64).
+- Notarization (one of three variants, electron-builder detects it):
+  1. `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` (recommended)
   2. `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`
   3. `APPLE_KEYCHAIN`, `APPLE_KEYCHAIN_PROFILE`
-- `CSC_IDENTITY_AUTO_DISCOVERY=false` erzwingt einen unsignierten Build (CI).
+- `CSC_IDENTITY_AUTO_DISCOVERY=false` forces an unsigned build (CI).
 
-Hardened Runtime ist aktiv; die Entitlements stehen in
-`build/entitlements.mac.plist` (`allow-jit` und `device.audio-input` für das
-Diktat). Electron-Fuses sind in `electron-builder.config.mjs` (`electronFuses`)
-konfiguriert.
+Hardened runtime is on; the entitlements are in `build/entitlements.mac.plist` (`allow-jit` and
+`device.audio-input` for dictation). Electron fuses are configured in
+`electron-builder.config.mjs` (`electronFuses`).
 
 ## Company edition (org config)
 

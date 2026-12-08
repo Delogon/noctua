@@ -53,6 +53,7 @@ Performance and diagnostics harnesses are documented in `docs/DIAGNOSTICS.md`.
   `src/shared/settings-keys.ts`.
 - SQL values are always bound, never interpolated. Schema changes are a new numbered migration
   in `src/main/db/migrations/` (append to `index.ts`).
-- Note user-visible changes in `CHANGELOG.md`; anything only verifiable on a Mac or against
-  live servers goes into `docs/VERIFICATION.md`.
+- Note user-visible changes in `CHANGELOG.md`. Internal notes (`docs/AUDIT.md`,
+  `docs/VERIFICATION.md`, `docs/ROADMAP.md`, `docs/screenshots/`) are local only and not
+  tracked; list what is only verifiable on a Mac or against live servers in the PR description.
 - State plainly what you could not verify and why.

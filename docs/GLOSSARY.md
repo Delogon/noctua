@@ -1,43 +1,41 @@
-# Glossar und Schreibregeln (DE/EN)
+# Glossary and writing rules (DE/EN)
 
-Verbindlich für alle UI-Texte (`src/renderer/src/i18n/strings.ts`, lokale Tabellen
-wie `InvitationCard.tsx`, Fehlermeldungen aus dem Main-Prozess, Menü, Info.plist).
-`test/renderer/i18n-copy.test.ts` prüft einen Teil davon automatisch.
+Binding for all UI copy (`src/renderer/src/i18n/strings.ts`, local tables such as
+`InvitationCard.tsx`, error messages from the main process, menu, Info.plist).
+`test/renderer/i18n-copy.test.ts` checks part of it automatically.
 
-## Ton und Anrede
+## Tone and form of address
 
-- Deutsch: durchgehend **du / dein** (klein), nie „Sie“ für die Nutzerin oder den Nutzer.
-  Ruhig, knapp, leicht verspielt; die Eule darf vorkommen, ohne dass Witze erzwungen werden.
-- Englisch: US-Englisch (color, organization, canceled), klar und knapp.
-- Typografie DE: „…“ als Anführungszeichen, Gedankenstrich als „ – “ (Halbgeviertstrich mit
-  Leerzeichen), Auslassung als „…“, „z. B.“ mit geschütztem Leerzeichen-Stil wie im Bestand.
-  EN: Geviertstrich „—“ wie im Bestand.
-- GROSSBUCHSTABEN-Labels bleiben groß, wo das Englische groß ist. Deutsche Labels in engen
-  Elementen (Tabs, Badges, Buttons) sollen nicht mehr als etwa 40 % länger sein als das
-  englische.
+- German: always the informal **du / dein** (lowercase), never „Sie“ for the user. Calm,
+  brief, slightly playful; the owl may appear, without forcing jokes.
+- English: US English (color, organization, canceled), clear and brief.
+- German typography: „…“ as quotation marks, dash as „ – “ (en dash with spaces), ellipsis as
+  „…“, „z. B.“ spaced as in the existing copy. English: em dash „—“ as in the existing copy.
+- ALL-CAPS labels stay uppercase where the English is uppercase. German labels in tight
+  elements (tabs, badges, buttons) should be no more than about 40 % longer than the English.
 
-## Entscheidungen
+## Decisions
 
-| Thema                       | Entscheidung                                                                                                                                                                                                            |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **E-Mail vs. Mail**         | DE: „E-Mail“ / „E-Mails“ in Sätzen und Labels (auch „NEUE E-MAIL“). „Mail“ nur in festen Komposita wie „Mailserver“. Nie „Post“ als Wort für E-Mail („Posteingang“ bleibt). EN: „email“ (nicht „mail“, nicht „e-mail“). |
-| **Local only**              | Funktionsname, in DE **„Nur lokal“** (in Sätzen in Anführungszeichen, im Badge `NUR LOKAL`). In EN bleibt **Local only**.                                                                                               |
-| **KI**                      | DE: „KI“ (Settings-Bereich „KI“, „KI-Anbieter“, „KI-Profil“). EN: „AI“ (Settings → AI). „Apple Intelligence“ und „OpenRouter“ bleiben Produktnamen.                                                                     |
-| **Konto vs. Postfach**      | Immer **Konto** / **account**; „Postfach“ und „mailbox“ entfallen.                                                                                                                                                      |
-| **Thread**                  | DE: „Unterhaltung“ (in engen Labels „E-Mail“). EN: „thread“.                                                                                                                                                            |
-| **Stimme / voice**          | DE: „Stil“ bzw. „in deinem Stil“ (passt zum Bereich „Stil“). EN: „voice“ bleibt in „in your voice“.                                                                                                                     |
-| **Triage / Rang**           | DE: „Vorsortierung“, „Einschätzung“, „Priorität“ (nicht „Rang“).                                                                                                                                                        |
-| **Vault**                   | DE: „Tresor“.                                                                                                                                                                                                           |
-| **Gist**                    | DE: „Kurzfassung“. EN: „gist“ (Produktbegriff).                                                                                                                                                                         |
-| **Nudge**                   | DE: „Stups“ / „Stupser“ (Entwurf zum Nachfassen). EN: „nudge“.                                                                                                                                                          |
-| **Waiting**                 | DE: „Ausstehend“ (Ansicht für unbeantwortete Mails). EN: „Waiting“.                                                                                                                                                     |
-| **Filed / file away**       | Die Taste `e` archiviert: DE „archivieren“, EN „archive“.                                                                                                                                                               |
-| **Remote images**           | DE: „externe Bilder“. EN: „remote images“.                                                                                                                                                                              |
-| **Beschreibbarer Kalender** | DE: „Kalender mit Schreibzugriff“.                                                                                                                                                                                      |
+| Topic                  | Decision                                                                                                                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **E-Mail vs. Mail**    | DE: „E-Mail“ / „E-Mails“ in sentences and labels (also „NEUE E-MAIL“). „Mail“ only in fixed compounds such as „Mailserver“. Never „Post“ as a word for email („Posteingang“ stays). EN: "email" (not "mail", not "e-mail"). |
+| **Local only**         | Feature name; DE **„Nur lokal“** (in quotes in sentences, badge `NUR LOKAL`). EN stays **Local only**.                                                                                                                      |
+| **KI**                 | DE: „KI“ (settings section „KI“, „KI-Anbieter“, „KI-Profil“). EN: "AI" (Settings → AI). "Apple Intelligence" and "OpenRouter" stay product names.                                                                           |
+| **Konto vs. Postfach** | Always **Konto** / **account**; „Postfach“ and "mailbox" are not used.                                                                                                                                                      |
+| **Thread**             | DE: „Unterhaltung“ (in tight labels „E-Mail“). EN: "thread".                                                                                                                                                                |
+| **Stimme / voice**     | DE: „Stil“ or „in deinem Stil“ (matches the „Stil“ section). EN: "voice" stays in "in your voice".                                                                                                                          |
+| **Triage / Rang**      | DE: „Vorsortierung“, „Einschätzung“, „Priorität“ (not „Rang“).                                                                                                                                                              |
+| **Vault**              | DE: „Tresor“.                                                                                                                                                                                                               |
+| **Gist**               | DE: „Kurzfassung“. EN: "gist" (product term).                                                                                                                                                                               |
+| **Nudge**              | DE: „Stups“ / „Stupser“ (follow-up draft). EN: "nudge".                                                                                                                                                                     |
+| **Waiting**            | DE: „Ausstehend“ (view for unanswered emails). EN: "Waiting".                                                                                                                                                               |
+| **Filed / file away**  | The `e` key archives: DE „archivieren“, EN "archive".                                                                                                                                                                       |
+| **Remote images**      | DE: „externe Bilder“. EN: "remote images".                                                                                                                                                                                  |
+| **Writable calendar**  | DE: „Kalender mit Schreibzugriff“.                                                                                                                                                                                          |
 
-## Wörterbuch
+## Dictionary
 
-| Deutsch                                    | Englisch                     |
+| German                                     | English                      |
 | ------------------------------------------ | ---------------------------- |
 | E-Mail, E-Mails                            | email, emails                |
 | Konto, Konten                              | account, accounts            |

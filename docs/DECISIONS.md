@@ -188,8 +188,8 @@ needs a reachable Ollama with a decision model; results are written to `test/loc
 
 ### Rules with an AI condition
 
-A rule may carry `aiCondition` (natural-language yes/no question, ≤ 200 characters, e.g. "Ist das
-eine Rechnung?"). After triage Noctua asks the decision model all AI conditions of all enabled rules
+A rule may carry `aiCondition` (natural-language yes/no question, ≤ 200 characters, e.g. "Is this
+an invoice?"). After triage Noctua asks the decision model all AI conditions of all enabled rules
 whose other criteria already match, one `noul` call per rule (at most 16 per mail; 64 in one
 combined call with `ai.decisionMode = single`). A
 rule fires if its probability is ≥ 0.6 and all other conditions match. Without a decision model

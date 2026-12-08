@@ -21,3 +21,9 @@ native/fm-helper/bin/*
 # Firmenspezifische Org-Konfiguration (Vorlage: build/org-config.example.json)
 build/org-config.json
 test/local/out/
+
+# Internal working notes stay local (not part of the repository)
+docs/AUDIT.md
+docs/VERIFICATION.md
+docs/ROADMAP.md
+docs/screenshots/

@@ -1,84 +1,78 @@
-# Company Edition: Org-Konfiguration
+# Company Edition: organization config
 
-Aus derselben Codebasis entsteht sowohl der Upstream-Build als auch eine
-Firmenvariante — ohne Fork. Gesteuert wird das durch **eine optionale
-JSON-Datei**, die zur Build-Zeit in den Main-Bundle eingebettet wird. Ohne
-Datei verhält sich die App byte-für-byte wie der Upstream.
+The upstream build and a company variant come from the same codebase, without a fork. The
+difference is **one optional JSON file** that is embedded into the main bundle at build time.
+Without the file the app behaves byte for byte like upstream.
 
-## Firmen-Build in vier Schritten
+## Company build in four steps
 
-1. Vorlage kopieren und anpassen:
+1. Copy and adapt the template:
    `cp build/org-config.example.json build/org-config.json`
-   (`build/org-config.json` ist gitignored; alternativ beliebiger Pfad via
-   `NOCTUA_ORG_CONFIG=/pfad/zur/org-config.json`.)
-2. Bauen: `pnpm build:mac` (oder `build:win` / `build:linux` / `build:unpack`).
-   `electron-vite build` validiert die Datei gegen das zod-Schema
-   (`src/shared/org-config.ts`) und **bricht bei Fehlern ab** (unbekannte Felder
-   und Tippfehler eingeschlossen). `electron-builder.config.mjs` liest
-   `productName`, `appId` und `executableName` aus derselben Datei.
-3. Signieren und notarisieren über Umgebungsvariablen (`CSC_NAME` /
-   `CSC_LINK`, `APPLE_*`) — siehe README, Abschnitt „Signing & notarization".
-   Für die Firmen-`appId` braucht es ein passendes Provisioning/Developer-ID-
-   Zertifikat des Unternehmens.
-4. Update-Quelle bereitstellen (siehe `updates`).
+   (`build/org-config.json` is gitignored; any other path works via
+   `NOCTUA_ORG_CONFIG=/path/to/org-config.json`.)
+2. Build: `pnpm build:mac` (or `build:win` / `build:linux` / `build:unpack`).
+   `electron-vite build` validates the file against the zod schema
+   (`src/shared/org-config.ts`) and **stops on errors** (unknown fields and typos included).
+   `electron-builder.config.mjs` reads `productName`, `appId` and `executableName` from the
+   same file.
+3. Sign and notarize via environment variables (`CSC_NAME` / `CSC_LINK`, `APPLE_*`), see the
+   README section "Signing & notarization". The company `appId` needs a matching
+   provisioning/Developer ID certificate of the company.
+4. Provide an update source (see `updates`).
 
-Die Konfiguration steckt **im** Bundle und wird zur Laufzeit nie von der
-Platte gelesen: Nutzer können sie nicht per Datei umbiegen. Wer sie ändern
-will, braucht einen neuen Build.
+The configuration lives **inside** the bundle and is never read from disk at runtime: users
+cannot redirect it with a file. Changing it requires a new build.
 
-Eine Company Edition bekommt einen eigenen Datenordner und Safe-Storage-
-Schlüssel (abgeleitet aus `executableName`, sonst `productName`, sonst
-`appId`; Upstream: `noctua-prod`). Beide Editionen lassen sich daher
-nebeneinander installieren, ohne dieselbe Datenbank zu teilen.
+A Company Edition gets its own data folder and Safe Storage key (derived from `executableName`,
+else `productName`, else `appId`; upstream: `noctua-prod`). Both editions can therefore be
+installed side by side without sharing a database.
 
-## Felder
+## Fields
 
-Alle Felder sind optional. Unbekannte Felder sind ein Fehler.
+All fields are optional. Unknown fields are an error.
 
-| Feld                       | Typ                               | Wirkung                                                                                                                                                    |
-| -------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `productName`              | string (≤ 60)                     | Anzeigename: Fenstertitel, App-Menü, Über-Dialog, Bundle-Name, TCC-Texte. Default `Noctua`.                                                                |
-| `appId`                    | Reverse-DNS                       | Bundle-ID / AppUserModelId. Default `de.timsigl.noctua`.                                                                                                   |
-| `executableName`           | string                            | Dateiname der ausführbaren Datei.                                                                                                                          |
-| `updates`                  | siehe unten                       | Update-Quelle. Default: GitHub `Schereo/noctua`.                                                                                                           |
-| `links`                    | `{ homepage?, support? }` (https) | Hilfe-Menü: „Startseite" ersetzt „Noctua auf GitHub"; `support` fügt „Support" hinzu. Die Startseite ist außerdem der Link bei deaktiviertem Update-Check. |
-| `defaults`                 | siehe unten                       | Voreinstellungen, die nur gelten, solange der Nutzer nichts gewählt hat.                                                                                   |
-| `aiProfiles`               | Liste                             | Von der Organisation bereitgestellte KI-Profile (managed).                                                                                                 |
-| `oauth`                    | `{ google?, microsoft? }`         | Eigene OAuth-Clients statt der Thunderbird-Defaults.                                                                                                       |
-| `hideOpenRouterOnboarding` | boolean                           | Onboarding-Schritt 3 zeigt die Org-Profile statt der KI-Wahl (lokaler Server / Apple / Cloud / Überspringen).                                              |
-| `security`                 | siehe unten                       | Spam-/Phishing-Regeln: eigene geschützte Marken und vertrauenswürdige Domains.                                                                             |
+| Field                      | Type                              | Effect                                                                                                                                   |
+| -------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `productName`              | string (≤ 60)                     | Display name: window title, app menu, About dialog, bundle name, TCC texts. Default `Noctua`.                                            |
+| `appId`                    | reverse DNS                       | Bundle ID / AppUserModelId. Default `de.timsigl.noctua`.                                                                                 |
+| `executableName`           | string                            | File name of the executable.                                                                                                             |
+| `updates`                  | see below                         | Update source. Default: GitHub `Schereo/noctua`.                                                                                         |
+| `links`                    | `{ homepage?, support? }` (https) | Help menu: "Homepage" replaces "Noctua on GitHub"; `support` adds "Support". The homepage is also the link when the update check is off. |
+| `defaults`                 | see below                         | Presets that only apply as long as the user has not chosen anything.                                                                     |
+| `aiProfiles`               | list                              | AI profiles provided by the organization (managed).                                                                                      |
+| `oauth`                    | `{ google?, microsoft? }`         | Own OAuth clients instead of the Thunderbird defaults.                                                                                   |
+| `hideOpenRouterOnboarding` | boolean                           | Onboarding step 3 shows the organization's profiles instead of the AI choice (local server / Apple / cloud / skip).                      |
+| `security`                 | see below                         | Spam/phishing rules: own protected brands and trusted domains.                                                                           |
 
 ### `updates`
 
-Die App zeigt nur einen Hinweis mit Link, sie installiert **nie automatisch**.
+The app only shows a notice with a link; it **never installs automatically**.
 
 ```jsonc
-{ "mode": "github", "repo": "owner/name" }                       // Releases-API (anonym)
-{ "mode": "url", "url": "https://updates.example.com/latest.json" } // eigenes JSON
-{ "mode": "off" }                                                 // nie prüfen, auch nicht manuell
+{ "mode": "github", "repo": "owner/name" }                       // Releases API (anonymous)
+{ "mode": "url", "url": "https://updates.example.com/latest.json" } // own JSON
+{ "mode": "off" }                                                 // never check, not even manually
 ```
 
-Format der Datei im Modus `url`:
+File format in `url` mode:
 
 ```json
 { "version": "1.4.0", "url": "https://updates.example.com/Acme-1.4.0.dmg", "notes": "optional" }
 ```
 
-`url` muss `https://` sein. Local only (Einstellungen → Intelligenz) bleibt
-unabhängig vom Modus wirksam: automatische Prüfungen entfallen, der Knopf
-„Jetzt prüfen" funktioniert weiter — außer bei `off`.
+`url` must be `https://`. Local only (Settings → Intelligence) applies regardless of the mode:
+automatic checks are skipped, the "Check now" button still works, except with `off`.
 
 ### `defaults`
 
-Werden beim Start gesetzt, **nur wenn der Schlüssel noch nicht existiert**;
-Nutzerwahlen werden nie überschrieben.
+Set at startup **only if the key does not exist yet**; user choices are never overwritten.
 
-| Feld                      | Werte                                              | Setting                                                   |
-| ------------------------- | -------------------------------------------------- | --------------------------------------------------------- |
-| `localOnly`               | boolean                                            | `privacy.localOnly`                                       |
-| `remoteImagesDefault`     | `block` (Upstream) / `allow`                       | `mail.remoteImagesDefault` (`0`/`1`)                      |
-| `language`                | `de` / `en` / `auto` (Systemsprache: de, sonst en) | `ui.language`                                             |
-| `aiEnabledForNewAccounts` | boolean                                            | `ai_enabled` bei neuen Konten (gilt zum Anlege-Zeitpunkt) |
+| Field                     | Values                                                   | Setting                                                  |
+| ------------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
+| `localOnly`               | boolean                                                  | `privacy.localOnly`                                      |
+| `remoteImagesDefault`     | `block` (upstream) / `allow`                             | `mail.remoteImagesDefault` (`0`/`1`)                     |
+| `language`                | `de` / `en` / `auto` (system language: de, otherwise en) | `ui.language`                                            |
+| `aiEnabledForNewAccounts` | boolean                                                  | `ai_enabled` for new accounts (applies at creation time) |
 
 ### `aiProfiles`
 
@@ -98,20 +92,18 @@ Nutzerwahlen werden nie überschrieben.
 }
 ```
 
-- `id`: `a-z0-9_-`, max. 40 Zeichen, eindeutig; `openrouter` und `apple` sind reserviert.
-- Beim Start werden fehlende Profile angelegt (Datenbank-Spalte
-  `ai_profiles.managed = 1`, Migration 027). Bestehende managed-Profile werden
-  mit der Konfiguration synchron gehalten (neue URL im nächsten Build wirkt).
-  Ein eigenes Nutzerprofil mit gleicher ID bleibt unberührt.
-- **In der Oberfläche** sind Name, URL, API-Stil und lokal-Flag gesperrt, das
-  Profil trägt das Etikett ORGANISATION und lässt sich nicht löschen. Nur der
-  API-Key bleibt editierbar (er liegt im Vault, nie in der Konfiguration).
-- `tasks` (Aufgabe → Modell) wird **nur beim allerersten Anlegen** des Profils
-  zugewiesen. Spätere Änderungen des Nutzers bleiben bestehen.
-- `tasks.decision` weist ein **Entscheidungsmodell** zu (Ollama System One, z. B.
-  `clef-flash`, siehe `docs/DECISIONS.md`). Das Profil muss ein Ollama-Server
-  sein (≥ 0.35); nicht über OpenRouter.
-- `isLocal` steuert „Local only": externe Profile werden dort gesperrt.
+- `id`: `a-z0-9_-`, at most 40 characters, unique; `openrouter` and `apple` are reserved.
+- Missing profiles are created at startup (database column `ai_profiles.managed = 1`,
+  migration 027). Existing managed profiles are kept in sync with the configuration (a new URL
+  in the next build takes effect). A user's own profile with the same ID stays untouched.
+- **In the UI**, name, URL, API style and the local flag are locked, the profile carries the
+  label ORGANIZATION and cannot be deleted. Only the API key stays editable (it lives in the
+  vault, never in the configuration).
+- `tasks` (task → model) is assigned **only when the profile is first created**. Later changes
+  by the user are kept.
+- `tasks.decision` assigns a **decision model** (Ollama System One, e.g. `clef-flash`, see
+  `docs/DECISIONS.md`). The profile must be an Ollama server (≥ 0.35), not OpenRouter.
+- `isLocal` controls "Local only": external profiles are blocked there.
 
 ### `oauth`
 
@@ -122,15 +114,14 @@ Nutzerwahlen werden nie überschrieben.
 }
 ```
 
-Vorrang: explizites Main-Setting (`google.clientId`, `ms.clientId`, wie bisher
-nur im Main erreichbar) > Org-Konfiguration > Thunderbird-Default. Ein Org-
-Google-Client erhält **nie** das Thunderbird-Secret; ohne `clientSecret` wird
-keines gesendet (öffentlicher Installed-App-Client mit PKCE). Hinweis: Das
-`clientSecret` steckt im Bundle und ist damit nicht vertraulich — wie bei jeder
-Desktop-App.
+Precedence: explicit main-process setting (`google.clientId`, `ms.clientId`, as before only
+reachable in main) > organization config > Thunderbird default. An organization Google client
+**never** gets the Thunderbird secret; without `clientSecret` none is sent (public installed-app
+client with PKCE). Note: the `clientSecret` sits in the bundle and is therefore not
+confidential, as with any desktop app.
 
-Microsoft nutzt weiterhin die Authority `common`; Tenant-spezifische
-Authorities sind nicht Teil dieser Konfiguration.
+Microsoft keeps using the `common` authority; tenant-specific authorities are not part of this
+configuration.
 
 ### `security`
 
@@ -141,30 +132,28 @@ Authorities sind nicht Teil dieser Konfiguration.
 }
 ```
 
-- `brands`: zusätzliche geschützte Marken (ein Wort, Kleinbuchstaben/Ziffern, 3–30 Zeichen) mit
-  ihren offiziellen Domains, z. B. der eigene Firmenname. Ein Anzeigename „ACME IT-Support“ von
-  einer fremden Domain, aus einem Freemail-Postfach oder eine Lookalike-Domain („acrne.com“) wird
-  dann wie bei eingebauten Marken (PayPal, Sparkasse, DHL …) als Warnzeichen gewertet. Höchstens
-  50 Marken mit je 20 Domains; eingebaute Marken bleiben erhalten.
-- `trustedDomains`: Domains (inklusive Subdomains), deren Absender und Linkziele nie als
-  Identitätstäuschung oder Link-Täuschung zählen, z. B. eigene Tools oder Tracking-Domains eines
-  Dienstleisters. Inhaltliche Signale (Spam-Formulierungen, gefährliche Anhänge) gelten weiter.
+- `brands`: additional protected brands (one word, lowercase letters/digits, 3–30 characters)
+  with their official domains, e.g. your own company name. A display name "ACME IT-Support" from
+  a foreign domain, from a freemail account or from a look-alike domain ("acrne.com") then counts
+  as a warning sign, like the built-in brands (PayPal, Sparkasse, DHL …). At most 50 brands with
+  20 domains each; built-in brands stay.
+- `trustedDomains`: domains (subdomains included) whose senders and link targets never count as
+  impersonation or link deception, e.g. your own tools or a service provider's tracking
+  domains. Content signals (spam wording, dangerous attachments) still apply.
 
-## Transparenz: Netzwerkverbindungen
+## Transparency: network connections
 
-Technik-Seite → Abschnitt 11 listet live, womit die App spricht: Mailserver je
-Konto, genutzte OAuth-Anbieter, KI-Profile (Name, Host, lokal/extern, Aufgaben),
-Update-Quelle (oder „aus"), Modell-Download der Suche (bei Bedarf/im Cache) und
-ob Local only aktiv ist. Die Liste wird aus Konten, Profilen und Konfiguration
-berechnet.
+Tech page → section 11 lists live what the app talks to: mail servers per account, OAuth
+providers in use, AI profiles (name, host, local/external, tasks), the update source (or "off"),
+the search model download (on demand/cached) and whether Local only is on. The list is computed
+from accounts, profiles and configuration.
 
-## Bewusst nicht enthalten
+## Deliberately not included
 
-- **MDM / Managed Preferences:** nicht angebunden. `getOrgConfig()` in
-  `src/main/org-config.ts` ist die einzige Lesestelle; eine zusätzliche Quelle
-  (z. B. `NSUserDefaults` / Configuration Profile) lässt sich dort mit der
-  eingebetteten Konfiguration zusammenführen, ohne Aufrufer zu ändern.
-- **Durchgängiges Rebranding der Oberfläche:** `productName` wirkt in
-  Fenstertitel, Menü, Über-Dialog und Bundle. Der „Noctua"-Schriftzug im
-  Masthead und Fließtexte der Oberfläche (i18n) bleiben unverändert; Icons
-  (`build/icon.*`) tauscht man im Build-Verzeichnis aus.
+- **MDM / managed preferences:** not connected. `getOrgConfig()` in `src/main/org-config.ts` is
+  the only place that reads the configuration; an additional source (e.g. `NSUserDefaults` /
+  configuration profile) can be merged with the embedded configuration there without changing
+  callers.
+- **Full rebranding of the UI:** `productName` applies to the window title, menu, About dialog
+  and bundle. The "Noctua" wordmark in the masthead and UI copy (i18n) stay unchanged; icons
+  (`build/icon.*`) are swapped in the build directory.

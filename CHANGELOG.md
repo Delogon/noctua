@@ -1,8 +1,8 @@
 # Changelog
 
-Alle nennenswerten Änderungen an Noctua werden hier dokumentiert.
-Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
-die Versionierung folgt [SemVer](https://semver.org/lang/de/).
+All notable changes to Noctua are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
