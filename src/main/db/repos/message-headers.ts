@@ -146,6 +146,48 @@ function unique(values: string[]): string[] {
   return [...new Set(values.filter(Boolean))]
 }
 
+/** True if `domain` equals `fromDomain` or is a parent domain of it (relaxed DMARC alignment). */
+function alignedDomain(domain: string | null, fromDomain: string): boolean {
+  if (!domain) return false
+  const d = domain.toLowerCase().replace(/\.$/, '')
+  return fromDomain === d || fromDomain.endsWith(`.${d}`)
+}
+
+/**
+ * Was the From domain of this message authenticated by the receiving server?
+ * Reads only the topmost Authentication-Results line (the one the user's own
+ * provider added). DMARC pass counts; so does DKIM pass with a signing domain
+ * aligned to the From domain. Missing, truncated or unparsable headers → false:
+ * decisions that hinge on the sender's identity (e.g. the remote-image
+ * allowlist, SEC-9) must not trust a spoofable From line.
+ */
+export function isSenderDomainVerified(
+  rawHeaders: string | null,
+  rawHeadersTruncated: boolean,
+  fromAddr: string | null
+): boolean {
+  if (!rawHeaders || rawHeadersTruncated || !fromAddr) return false
+  const fromDomain = domainFromAddress(fromAddr)?.toLowerCase()
+  if (!fromDomain) return false
+  const fields = parseHeaderFields(rawHeaders)
+  const primary = fields.find((field) => field.name.toLowerCase() === 'authentication-results')
+  if (!primary) return false
+  const values = [primary.value]
+  if (authStatus(values, 'dmarc') === 'pass') {
+    // header.from, if reported, must match the From we show
+    const headerFrom = primary.value.match(/\bdmarc=pass\b[^;]*?\bheader\.from=([^;\s]+)/i)?.[1]
+    return !headerFrom || headerFrom.toLowerCase().replace(/\.$/, '') === fromDomain
+  }
+  // Each DKIM result is its own clause: "dkim=pass header.d=example.org header.s=…"
+  for (const clause of primary.value.split(';')) {
+    const match = clause.match(/\bdkim=([a-z]+)\b/i)
+    if (match?.[1]?.toLowerCase() !== 'pass') continue
+    const signer = clause.match(/\bheader\.(?:d|i)=@?([^;\s]+)/i)?.[1] ?? null
+    if (alignedDomain(signer ? domainFromAddress(signer) : null, fromDomain)) return true
+  }
+  return false
+}
+
 export function storeMessageHeaderDetails(
   db: Database.Database,
   messageId: number,

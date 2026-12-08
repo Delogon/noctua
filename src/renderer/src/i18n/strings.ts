@@ -380,6 +380,18 @@ const table = {
     de: 'Der Linktext zeigt {shown}, der Link führt aber zu {actual}'
   },
   linkMismatchOpen: { en: 'Open anyway', de: 'Trotzdem öffnen' },
+  linkRiskPunycode: {
+    en: 'This link leads to {host}, a look-alike domain with special characters',
+    de: 'Dieser Link führt zu {host}, einer Domain mit Sonderzeichen, die eine andere imitieren kann'
+  },
+  linkRiskIp: {
+    en: 'This link leads to the bare address {host} instead of a domain',
+    de: 'Dieser Link führt zur nackten Adresse {host} statt zu einer Domain'
+  },
+  linkRiskCredentials: {
+    en: 'This link hides its real destination: it leads to {host}',
+    de: 'Dieser Link verschleiert sein Ziel: Er führt zu {host}'
+  },
 
   // ── Owl view (search + ask in one input field) ──
   chatEmptyTitle: { en: 'Ask your inbox.', de: 'Frag deine E-Mails.' },
@@ -954,6 +966,22 @@ const table = {
   imagesBlockNote: {
     en: 'per-sender allow remembers your choice',
     de: 'Freigaben pro Absender merkt sich die Eule'
+  },
+  imagesVerifiedToggle: {
+    en: 'only trust allowed senders when verified',
+    de: 'Freigaben nur für bestätigte Absender'
+  },
+  imagesVerifiedNote: {
+    en: 'images load automatically only if the server confirmed the sender (DMARC/DKIM)',
+    de: 'Bilder laden nur automatisch, wenn der Server den Absender bestätigt hat (DMARC/DKIM)'
+  },
+  linkTrackingToggle: {
+    en: 'remove tracking from links',
+    de: 'Tracking aus Links entfernen'
+  },
+  linkTrackingNote: {
+    en: 'strips utm_*, fbclid and similar before the browser opens',
+    de: 'entfernt utm_*, fbclid und Ähnliches, bevor der Browser öffnet'
   },
   notifyHideToggle: {
     en: 'hide sender and subject in notifications',

@@ -977,7 +977,15 @@ function RemoteImagesPrivacy(): React.JSX.Element {
   const queryClient = useQueryClient()
   const [blocked, setBlocked] = useState(true)
   const [hideNotify, setHideNotify] = useState(true)
+  const [verifiedOnly, setVerifiedOnly] = useState(true)
+  const [stripTracking, setStripTracking] = useState(true)
   useEffect(() => {
+    void invoke('settings:get', { key: 'mail.remoteImagesVerifiedOnly' }).then((r) =>
+      setVerifiedOnly(r.value !== '0')
+    )
+    void invoke('settings:get', { key: 'privacy.stripLinkTracking' }).then((r) =>
+      setStripTracking(r.value !== '0')
+    )
     void invoke('settings:get', { key: 'mail.remoteImagesDefault' }).then((r) =>
       setBlocked(r.value !== '1')
     )
@@ -994,6 +1002,21 @@ function RemoteImagesPrivacy(): React.JSX.Element {
       }
     )
   }
+  const toggleVerified = (): void => {
+    const next = !verifiedOnly
+    setVerifiedOnly(next)
+    void invoke('settings:set', {
+      key: 'mail.remoteImagesVerifiedOnly',
+      value: next ? '1' : '0'
+    }).then(() => {
+      void queryClient.invalidateQueries({ queryKey: ['thread'] })
+    })
+  }
+  const toggleTracking = (): void => {
+    const next = !stripTracking
+    setStripTracking(next)
+    void invoke('settings:set', { key: 'privacy.stripLinkTracking', value: next ? '1' : '0' })
+  }
   const toggleNotify = (): void => {
     const next = !hideNotify
     setHideNotify(next)
@@ -1009,6 +1032,18 @@ function RemoteImagesPrivacy(): React.JSX.Element {
         onToggle={toggle}
         label={t('imagesBlockToggle')}
         note={t('imagesBlockNote')}
+      />
+      <PrivacyToggle
+        on={verifiedOnly}
+        onToggle={toggleVerified}
+        label={t('imagesVerifiedToggle')}
+        note={t('imagesVerifiedNote')}
+      />
+      <PrivacyToggle
+        on={stripTracking}
+        onToggle={toggleTracking}
+        label={t('linkTrackingToggle')}
+        note={t('linkTrackingNote')}
       />
       <PrivacyToggle
         on={hideNotify}

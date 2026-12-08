@@ -23,8 +23,8 @@ hide sender/subject/summary by default; switch under Privacy), vuln-0003…0007 
 `vendor/nanoid-compat` via a pnpm override) — all fixed.
 
 **Remaining:** PRV-2 (`ai_enabled` default — now configurable via org config
-`defaults.aiEnabledForNewAccounts`, upstream default unchanged), SEC-9 partially (allowlist still
-keyed on From; tracking pixels stripped), SEC-15 for nudge drafts and Sent-mail style examples
+`defaults.aiEnabledForNewAccounts`, upstream default unchanged), SEC-9 fixed on `main` in 2026-12 (sender
+approval now requires a DMARC/aligned-DKIM verified From domain, switchable; tracking pixels stripped), SEC-15 for nudge drafts and Sent-mail style examples
 (user's own text), AI annotations lost on UIDVALIDITY reset. Everything macOS-specific
 is unverified until run on a Mac — see [VERIFICATION.md](VERIFICATION.md).
 

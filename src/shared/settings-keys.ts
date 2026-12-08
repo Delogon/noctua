@@ -30,6 +30,10 @@ const WRITABLE_EXACT = new Set([
   'noctua.onboarded',
   'noctua.onboardingStarted',
   'mail.remoteImagesDefault',
+  // Sender approval for remote images only with a DMARC/DKIM-verified From domain; '0' = off
+  'mail.remoteImagesVerifiedOnly',
+  // Strip tracking parameters (utm_*, fbclid, …) from links before opening; '0' = off
+  'privacy.stripLinkTracking',
   'ai.zdrOnly',
   'ai.triageModel',
   'ai.draftModel',
@@ -65,7 +69,9 @@ const ALLOWED_VALUES: Record<string, string[]> = {
   'ai.localThinking': ['off', 'writing'],
   'mail.showFolders': BOOL,
   'tasks.autoCreate': BOOL,
-  'security.autoJunk': BOOL
+  'security.autoJunk': BOOL,
+  'mail.remoteImagesVerifiedOnly': BOOL,
+  'privacy.stripLinkTracking': BOOL
 }
 
 /** Additionally read-only: style profiles computed by main, profile assignment, Local only. */

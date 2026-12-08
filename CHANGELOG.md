@@ -6,6 +6,13 @@ die Versionierung folgt [SemVer](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Security
+
+- **Image approvals need a verified sender**: "Always load images from this sender" now only applies when your mail provider confirmed the sender's domain (DMARC pass, or a passing DKIM signature of the same domain). A forged From line can no longer use an approved sender to load tracking images. Settings → Privacy can switch the check off.
+- **Suspicious links ask first**: besides link text that names a different site, Noctua now asks before opening look-alike domains with special characters (punycode), bare IP addresses and links that hide their real target (`https://bank.example@evil.example`). The prompt names the real destination.
+- **Links without tracking**: tracking parameters such as `utm_*`, `fbclid` or `gclid` are removed before a link opens in the browser. Switchable under Settings → Privacy.
+- **Saved attachments are checked by macOS**: files Noctua saves carry the quarantine flag, so Gatekeeper checks them like a browser download before they run.
+
 ### Fixed
 
 - **Thinking models work now (e.g. `bonsai-2`, local Ollama)**: such a model answers in a separate reasoning field; its thinking consumed the whole token budget, so the answer arrived empty and every call reported "no JSON" — although the model was fine. With the same prompt, `bonsai-2:9b` now answers correct JSON after 221 ms and 10 tokens instead of 2.7–16 s and an empty answer. Noctua switches the reasoning off for local providers (`reasoning_effort: none`; servers that reject the field are retried without it) and, in the scanner, reads the answer with tolerant JSON extraction — code fences, surrounding text, nested objects and trailing commas included. A model that only thought is now reported as such instead of "invalid answer", and the prompt version bump re-queues the jobs that failed on the old parsing.

@@ -22,6 +22,13 @@ a real Mac and against real servers. Tick them off before the first company roll
       removed after the first successful open, old `.bak-v*` removed
 - [ ] Mail rendering: newsletters look right in the sandboxed iframe; remote images only after
       "Show"; link-mismatch toast
+- [ ] Saved attachments carry `com.apple.quarantine` (`xattr -l <file>`), so Gatekeeper checks
+      them; the DB, caches and logs under `~/Library/...` do not (`LSFileQuarantineEnabled` +
+      `LSFileQuarantineExcludedPathPatterns` in `electron-builder.config.mjs`)
+- [ ] Remote-image sender approval: loads automatically for a DMARC-pass sender, stays blocked for
+      the same From address without `Authentication-Results` (check your provider adds the header,
+      incl. Proton Bridge); Settings → Privacy switch turns the check off
+- [ ] Look-alike/IP/user-info links ask before opening; `utm_*`/`fbclid` are gone in the browser
 - [ ] Microphone permission prompt on first dictation; mic still works with the deny-by-default
       permission handler
 - [ ] IMAP/SMTP with a server on port 143/587 requires STARTTLS (no plaintext fallback)

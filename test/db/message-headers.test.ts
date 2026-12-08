@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3-multiple-ciphers'
 import { upsertEnvelope } from '@main/mail/ingest'
 import {
   getMessageHeaderDetails,
+  isSenderDomainVerified,
   storeMessageHeaderDetails,
   type FetchedMessageHeaderData
 } from '@main/db/repos/message-headers'
@@ -222,5 +223,71 @@ describe('message-header-details-repo', () => {
       rawHeaders: null,
       rawHeadersTruncated: false
     })
+  })
+})
+
+describe('isSenderDomainVerified', () => {
+  const headers = (auth: string): string =>
+    `Authentication-Results: mx.provider.example; ${auth}\r\nFrom: Shop <news@shop.example>\r\n`
+
+  it('accepts DMARC pass for the From domain', () => {
+    expect(
+      isSenderDomainVerified(
+        headers('dmarc=pass header.from=shop.example'),
+        false,
+        'news@shop.example'
+      )
+    ).toBe(true)
+  })
+
+  it('rejects DMARC pass reported for a different header.from', () => {
+    expect(
+      isSenderDomainVerified(
+        headers('dmarc=pass header.from=other.example'),
+        false,
+        'news@shop.example'
+      )
+    ).toBe(false)
+  })
+
+  it('accepts DKIM pass only with an aligned signing domain', () => {
+    expect(
+      isSenderDomainVerified(
+        headers('dkim=pass header.d=shop.example header.s=s1'),
+        false,
+        'news@mail.shop.example'
+      )
+    ).toBe(true)
+    expect(
+      isSenderDomainVerified(
+        headers('dkim=pass header.d=esp.example; spf=pass'),
+        false,
+        'news@shop.example'
+      )
+    ).toBe(false)
+    expect(
+      isSenderDomainVerified(headers('dkim=fail header.d=shop.example'), false, 'news@shop.example')
+    ).toBe(false)
+  })
+
+  it('only trusts the topmost Authentication-Results line', () => {
+    const raw =
+      'Authentication-Results: mx.provider.example; dmarc=fail header.from=shop.example\r\n' +
+      'Authentication-Results: forged.example; dmarc=pass header.from=shop.example\r\n'
+    expect(isSenderDomainVerified(raw, false, 'news@shop.example')).toBe(false)
+  })
+
+  it('treats missing or truncated headers as unverified', () => {
+    expect(isSenderDomainVerified(null, false, 'news@shop.example')).toBe(false)
+    expect(isSenderDomainVerified('From: news@shop.example\r\n', false, 'news@shop.example')).toBe(
+      false
+    )
+    expect(
+      isSenderDomainVerified(
+        headers('dmarc=pass header.from=shop.example'),
+        true,
+        'news@shop.example'
+      )
+    ).toBe(false)
   })
 })

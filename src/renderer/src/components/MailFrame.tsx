@@ -3,7 +3,7 @@ import DOMPurify, { type Config } from 'dompurify'
 import { invoke } from '@renderer/lib/ipc'
 import { t, useT } from '@renderer/lib/i18n'
 import { toast } from '@renderer/stores/toast'
-import { linkHostMismatch } from '@shared/link-check'
+import { linkHostMismatch, linkRisks, type LinkRisk } from '@shared/link-check'
 import {
   buildMailSrcdoc,
   isTrackingPixel,
@@ -82,21 +82,38 @@ function transformImages(
   return { html: doc.body.innerHTML, blockedCount }
 }
 
+const LINK_RISK_COPY: Record<LinkRisk, 'linkRiskPunycode' | 'linkRiskIp' | 'linkRiskCredentials'> =
+  {
+    credentials: 'linkRiskCredentials',
+    punycode: 'linkRiskPunycode',
+    ipAddress: 'linkRiskIp'
+  }
+
 /**
- * Opens a link via the main process. If the link text looks like a URL
- * and the href leads to a different host (phishing pattern), a confirmation
- * toast comes first.
+ * Opens a link via the main process. Suspicious links get a confirmation toast
+ * first: link text that looks like a URL but leads to a different host, and
+ * targets that are look-alike (punycode) domains, bare IP addresses or hide
+ * their real host behind user-info ("https://bank.example@evil.example").
  */
 function openAnchor(anchor: HTMLAnchorElement): void {
   const href = anchor.getAttribute('href')
   if (!href) return
   const open = (): void => void invoke('app:openExternal', { url: href })
+  const confirm = (message: string): void => {
+    toast.info(message, {
+      dismiss: true,
+      action: { label: t('linkMismatchOpen'), run: open }
+    })
+  }
   const mismatch = linkHostMismatch(anchor.textContent ?? '', href)
-  if (!mismatch) return open()
-  toast.info(t('linkMismatchWarn', mismatch), {
-    dismiss: true,
-    action: { label: t('linkMismatchOpen'), run: open }
-  })
+  if (mismatch) return confirm(t('linkMismatchWarn', mismatch))
+  const risky = linkRisks(href)
+  if (risky) {
+    // Most deceptive reason first (the order of LINK_RISK_COPY)
+    const risk = (Object.keys(LINK_RISK_COPY) as LinkRisk[]).find((r) => risky.risks.includes(r))!
+    return confirm(t(LINK_RISK_COPY[risk], { host: risky.host }))
+  }
+  open()
 }
 
 function openLink(event: React.MouseEvent): void {

@@ -13,6 +13,7 @@ import { htmlToText } from '../../mail/parser'
 import { isForwardWithoutRequest, textBeforeForwardedMessage } from '../../mail/forwarded'
 import { isVisibleMailAttachment } from '../../mail/attachment-visibility'
 import { metrics } from '../../diagnostics/metrics'
+import { isSenderDomainVerified } from './message-headers'
 
 interface ThreadAggRow {
   thread_key: string
@@ -603,6 +604,9 @@ export function listFolders(db: Database.Database): FolderListItem[] {
   }))
 }
 
+/** Setting: sender approval for remote images only with an authenticated From domain. */
+export const REMOTE_IMAGES_VERIFIED_ONLY_KEY = 'mail.remoteImagesVerifiedOnly'
+
 export function imagesAllowKey(addr: string): string {
   return `images.allow.${addr.toLowerCase()}`
 }
@@ -612,8 +616,11 @@ export function getThreadMessages(db: Database.Database, threadKey: string): Mes
     .prepare(
       `SELECT m.id, m.account_id, m.folder_id, m.subject, m.from_name, m.from_addr,
               m.to_json, m.cc_json, m.reply_to, m.date, m.seen, m.flagged, m.has_attachments,
-              m.body_state, m.list_unsubscribe, b.text_plain, b.html_raw
-       FROM messages m LEFT JOIN message_bodies b ON b.message_id = m.id
+              m.body_state, m.list_unsubscribe, b.text_plain, b.html_raw,
+              h.raw_headers, h.raw_headers_truncated
+       FROM messages m
+       LEFT JOIN message_bodies b ON b.message_id = m.id
+       LEFT JOIN message_header_details h ON h.message_id = m.id
        WHERE m.thread_key = ?
        ORDER BY coalesce(m.date, m.internal_date, 0) ASC`
     )
@@ -630,6 +637,26 @@ export function getThreadMessages(db: Database.Database, threadKey: string): Mes
   // the global default apply; "show images" per message stays possible.
   const localOnly =
     (allowStmt.get('privacy.localOnly') as { value: string } | undefined)?.value === '1'
+  const remoteDefault =
+    (allowStmt.get('mail.remoteImagesDefault') as { value: string } | undefined)?.value === '1'
+  // SEC-9: the per-sender approval only applies when the receiving server
+  // authenticated the From domain (DMARC, or aligned DKIM) — otherwise anyone
+  // could spoof an allowed sender to load tracking images. On by default;
+  // only an explicit '0' falls back to the plain From address.
+  const verifiedOnly =
+    (allowStmt.get(REMOTE_IMAGES_VERIFIED_ONLY_KEY) as { value: string } | undefined)?.value !== '0'
+  const senderAllowed = (r: Record<string, unknown>): boolean => {
+    const fromAddr = (r.from_addr as string) ?? ''
+    const listed =
+      (allowStmt.get(imagesAllowKey(fromAddr)) as { value: string } | undefined)?.value === '1'
+    if (!listed) return false
+    if (!verifiedOnly) return true
+    return isSenderDomainVerified(
+      (r.raw_headers as string) ?? null,
+      r.raw_headers_truncated === 1,
+      fromAddr
+    )
+  }
   return rows.map((r) => {
     const bodyState = (r.body_state as 'none' | 'full') ?? 'none'
     const html = (r.html_raw as string) ?? null
@@ -653,18 +680,10 @@ export function getThreadMessages(db: Database.Database, threadKey: string): Mes
 
     return {
       listUnsubscribe: r.list_unsubscribe === 1,
-      remoteImagesAllowed:
-        !localOnly &&
-        // Default BLOCKED (design 3b, privacy promise): remote images
-        // load only if the user allowed it globally ('1') OR the
-        // sender is on the allowlist. Explicitly stored values
-        // ('1'/'0') keep their meaning — only the unset default flips.
-        ((allowStmt.get('mail.remoteImagesDefault') as { value: string } | undefined)?.value ===
-          '1' ||
-          (
-            allowStmt.get(imagesAllowKey((r.from_addr as string) ?? '')) as
-              { value: string } | undefined
-          )?.value === '1'),
+      // Default BLOCKED (design 3b, privacy promise): remote images load only
+      // if the user allowed them globally ('1') OR the (verified) sender is on
+      // the allowlist. Explicitly stored values keep their meaning.
+      remoteImagesAllowed: !localOnly && (remoteDefault || senderAllowed(r)),
       id: r.id as number,
       accountId: r.account_id as number,
       folderId: r.folder_id as number,

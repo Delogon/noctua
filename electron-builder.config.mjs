@@ -92,7 +92,19 @@ export default {
     // ist nicht sandboxed, der Helper erbt die Hardened-Runtime-Entitlements.
     extendInfo: {
       NSSpeechRecognitionUsageDescription: `${productName} erkennt diktierte Sprache direkt auf diesem Mac. Die Aufnahme verlässt das Gerät nicht.`,
-      NSMicrophoneUsageDescription: `${productName} nimmt dein Diktat über das Mikrofon auf.`
+      NSMicrophoneUsageDescription: `${productName} nimmt dein Diktat über das Mikrofon auf.`,
+      // Files the app writes (saved mail attachments) get the quarantine flag, so
+      // Gatekeeper checks them like a browser download before they run or open.
+      // The app's own data (DB, caches, logs, temp files) is excluded.
+      LSFileQuarantineEnabled: true,
+      LSFileQuarantineExcludedPathPatterns: [
+        '~/Library/Application Support/*',
+        '~/Library/Caches/*',
+        '~/Library/Logs/*',
+        '~/Library/Saved Application State/*',
+        '/private/var/folders/*',
+        '/private/tmp/*'
+      ]
     }
   },
   dmg: {

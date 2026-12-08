@@ -108,6 +108,7 @@ import { isLocalOnly, setLocalOnly } from '../privacy'
 import { transcribeAudio } from '../ai/transcribe'
 import { followupRadar } from '../ai/followups'
 import { openExternalSafe } from '../util/links'
+import { stripTrackingParams } from '@shared/link-check'
 import { searchSemantic } from '../search'
 import { getMessageHeaderDetails, storeMessageHeaderDetails } from '../db/repos/message-headers'
 import { getSpellEngine } from '../spell'
@@ -223,7 +224,13 @@ export const handlers: IpcHandlers = {
     node: process.versions.node
   }),
 
-  'app:openExternal': ({ url }) => ({ ok: openExternalSafe(url) }),
+  // Tracking parameters (utm_*, fbclid, …) are stripped by default before the
+  // link leaves the app; only an explicit '0' keeps them.
+  'app:openExternal': ({ url }) => ({
+    ok: openExternalSafe(
+      getSetting('privacy.stripLinkTracking') === '0' ? url : stripTrackingParams(url)
+    )
+  }),
 
   'app:setWindowChrome': ({ layout }) => {
     if (process.platform === 'darwin') {

@@ -15,6 +15,7 @@ import {
 } from '@main/ai/embeddings'
 import { createProfile, getProfile } from '@main/ai/providers/registry'
 import { getThreadMessages } from '@main/db/repos/threads'
+import { storeMessageHeaderDetails } from '@main/db/repos/message-headers'
 import { storeBody, upsertEnvelope } from '@main/mail/ingest'
 import {
   isRendererSecretKey,
@@ -168,10 +169,45 @@ describe('Local only: Remote-Bilder', () => {
     ).thread_key
   }
 
-  it('Absender-Freigabe und globaler Default gelten ohne Local only', () => {
+  function storeAuthHeader(key: string, authenticationResults: string): void {
+    const { id } = db.prepare('SELECT id FROM messages WHERE thread_key = ?').get(key) as {
+      id: number
+    }
+    storeMessageHeaderDetails(db, id, {
+      from: [{ name: 'Shop', address: 'news@shop.example' }],
+      sender: [],
+      to: [],
+      cc: [],
+      bcc: [],
+      replyTo: [],
+      rawHeaders: Buffer.from(
+        `Authentication-Results: mx.provider.example; ${authenticationResults}\r\nFrom: Shop <news@shop.example>\r\n`
+      )
+    })
+  }
+
+  it('Absender-Freigabe gilt nur bei bestätigter Absender-Domain (SEC-9)', () => {
     const key = seedThread()
     expect(getThreadMessages(db, key)[0].remoteImagesAllowed).toBe(false)
     setSetting('images.allow.news@shop.example', '1')
+    // No Authentication-Results: From could be spoofed
+    expect(getThreadMessages(db, key)[0].remoteImagesAllowed).toBe(false)
+    storeAuthHeader(key, 'spf=pass smtp.mailfrom=shop.example; dmarc=fail header.from=shop.example')
+    expect(getThreadMessages(db, key)[0].remoteImagesAllowed).toBe(false)
+    storeAuthHeader(key, 'dkim=pass header.d=shop.example; dmarc=pass header.from=shop.example')
+    expect(getThreadMessages(db, key)[0].remoteImagesAllowed).toBe(true)
+  })
+
+  it('Freigabe nach bloßer From-Adresse, wenn die Prüfung abgeschaltet ist', () => {
+    const key = seedThread()
+    setSetting('images.allow.news@shop.example', '1')
+    setSetting('mail.remoteImagesVerifiedOnly', '0')
+    expect(getThreadMessages(db, key)[0].remoteImagesAllowed).toBe(true)
+  })
+
+  it('globaler Default lädt Bilder ohne Absenderprüfung', () => {
+    const key = seedThread()
+    setSetting('mail.remoteImagesDefault', '1')
     expect(getThreadMessages(db, key)[0].remoteImagesAllowed).toBe(true)
   })
 
@@ -179,6 +215,7 @@ describe('Local only: Remote-Bilder', () => {
     const key = seedThread()
     setSetting('images.allow.news@shop.example', '1')
     setSetting('mail.remoteImagesDefault', '1')
+    setSetting('mail.remoteImagesVerifiedOnly', '0')
     setLocalOnly(true)
     expect(getThreadMessages(db, key)[0].remoteImagesAllowed).toBe(false)
     setLocalOnly(false)
