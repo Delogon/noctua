@@ -197,7 +197,7 @@ describe('Deciding whether to encrypt', () => {
     setSetting('pgp.encryptDefault', '0')
     setSetting('pgp.autocrypt', '0')
     const plain = await outgoingSecurity(db, { accountId, to: ['anna@example.org'], cc: [] }, ME)
-    expect(plain).toEqual({ autocrypt: null, encryption: null })
+    expect(plain).toEqual({ autocrypt: null, encryption: null, smime: null })
     expect(listOwnKeys(db)).toHaveLength(0)
 
     setSetting('pgp.autocrypt', '1')

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3-multiple-ciphers'
-import { deleteOwnCert, importP12, listOwnCerts, P12Error } from '@main/smime/certstore'
+import { deleteOwnCert, importP12, listOwnCerts } from '@main/smime/certstore'
 import { parseSecureMail } from '@main/pgp/process'
 import { setSmimeTrustForTests } from '@main/smime/verify'
 import { closeTestDb, createTestDb, seedAccount } from '../helpers/db'
@@ -41,9 +41,9 @@ describe('Own S/MIME certificates', () => {
     await expect(
       importP12(db, { data: fixture('tim-ec.p12'), password: 'wrong' })
     ).rejects.toMatchObject({ reason: 'password' })
-    const legacy = importP12(db, { data: fixture('tim-legacy.p12'), password: 'test123' })
-    await expect(legacy).rejects.toBeInstanceOf(P12Error)
-    await expect(legacy).rejects.toMatchObject({ reason: 'legacy' })
+    await expect(
+      importP12(db, { data: fixture('tim-legacy.p12'), password: 'wrong' })
+    ).rejects.toMatchObject({ reason: 'password' })
     await expect(importP12(db, { data: Buffer.from('nope'), password: 'x' })).rejects.toMatchObject(
       { reason: 'format' }
     )
@@ -64,5 +64,18 @@ describe('Own S/MIME certificates', () => {
       expect(result.security).toMatchObject({ format: 'smime', encrypted: true, decryption: 'ok' })
       expect(result.parsed.text).toContain('Geheimer Text fuer Tim.')
     }
+  })
+
+  it('imports older .p12 files (3DES key, RC2-40 certificates)', async () => {
+    const info = await importP12(db, { data: fixture('tim-legacy.p12'), password: 'test123' })
+    expect(info.addresses).toContain('tim@me.example')
+    expect(listOwnCerts(db)).toHaveLength(1)
+    // The key really fits (it is the EC test certificate): its encrypted mail opens
+    const result = await parseSecureMail(db, fixture('enc-ec.eml'))
+    expect(result.security).toMatchObject({ encrypted: true, decryption: 'ok' })
+    expect(result.parsed.text).toContain('Geheimer Text fuer Tim.')
+    const { rc2CbcDecrypt, pkcs12Kdf } = await import('@main/smime/legacy-p12')
+    expect(pkcs12Kdf('test123', Buffer.alloc(8), 1, 1, 24)).toHaveLength(24)
+    expect(() => rc2CbcDecrypt(Buffer.alloc(5), 40, Buffer.alloc(8), Buffer.alloc(7))).toThrow()
   })
 })

@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, sign } from 'node:crypto'
+import { createHash, createPrivateKey, randomBytes, sign } from 'node:crypto'
 import * as asn1js from 'asn1js'
 import * as pkijs from 'pkijs'
 import MailComposer from 'nodemailer/lib/mail-composer'
@@ -6,6 +6,7 @@ import MimeNode from 'nodemailer/lib/mime-node'
 import type Mail from 'nodemailer/lib/mailer'
 import { splitEntity } from '../pgp/mime'
 import { ensureSmimeEngine } from './verify'
+import { envelopeSmime } from './encrypt'
 import { getSetting } from '../db'
 
 /**
@@ -139,6 +140,21 @@ async function bodyEntity(message: Mail.Options): Promise<Buffer> {
   ])
 }
 
+function routingHeaders(
+  message: Mail.Options & { messageId: string; date: Date }
+): Record<string, string> {
+  return {
+    From: message.from as string,
+    To: message.to as string,
+    ...(message.cc ? { Cc: message.cc as string } : {}),
+    Subject: message.subject ?? '',
+    Date: message.date.toUTCString().replace(/GMT/, '+0000'),
+    'Message-ID': message.messageId,
+    ...(message.inReplyTo ? { 'In-Reply-To': message.inReplyTo as string } : {}),
+    ...(message.references ? { References: message.references as string } : {})
+  }
+}
+
 /** The complete signed message: routing headers outside, signed body inside. */
 export async function buildSmimeSignedMail(
   message: Mail.Options & { messageId: string; date: Date },
@@ -150,16 +166,7 @@ export async function buildSmimeSignedMail(
   const outer = new MimeNode(
     'multipart/signed; protocol="application/pkcs7-signature"; micalg=sha-256'
   )
-  outer.setHeader({
-    From: message.from as string,
-    To: message.to as string,
-    ...(message.cc ? { Cc: message.cc as string } : {}),
-    Subject: message.subject ?? '',
-    Date: message.date.toUTCString().replace(/GMT/, '+0000'),
-    'Message-ID': message.messageId,
-    ...(message.inReplyTo ? { 'In-Reply-To': message.inReplyTo as string } : {}),
-    ...(message.references ? { References: message.references as string } : {})
-  })
+  outer.setHeader(routingHeaders(message))
   if (autocrypt) outer.setHeader('Autocrypt', { prepared: true, value: autocrypt })
   outer.appendChild(new MimeNode().setRaw(inner))
   outer
@@ -167,5 +174,53 @@ export async function buildSmimeSignedMail(
     .setHeader('Content-Disposition', 'attachment; filename="smime.p7s"')
     .setHeader('Content-Transfer-Encoding', 'base64')
     .setContent(signature)
+  return outer.build()
+}
+
+/** multipart/signed as a bare MIME entity (no routing headers), to be encrypted. */
+async function signedEntity(message: Mail.Options, signer: SmimeSigner): Promise<Buffer> {
+  const inner = await bodyEntity(message)
+  const signature = await signDetached(inner, signer)
+  const boundary = `----noctua-s-${randomBytes(12).toString('hex')}`
+  const b64 = signature
+    .toString('base64')
+    .match(/.{1,76}/g)!
+    .join('\r\n')
+  return Buffer.concat([
+    Buffer.from(
+      'Content-Type: multipart/signed; protocol="application/pkcs7-signature";\r\n' +
+        ` micalg=sha-256; boundary="${boundary}"\r\n\r\n--${boundary}\r\n`,
+      'latin1'
+    ),
+    inner,
+    Buffer.from(
+      `\r\n--${boundary}\r\n` +
+        'Content-Type: application/pkcs7-signature; name="smime.p7s"\r\n' +
+        'Content-Transfer-Encoding: base64\r\n' +
+        'Content-Disposition: attachment; filename="smime.p7s"\r\n\r\n' +
+        `${b64}\r\n--${boundary}--\r\n`,
+      'latin1'
+    )
+  ])
+}
+
+/**
+ * Signed, then encrypted (RFC 8551, 3.6): the signature sits inside, so only
+ * the recipients see who signed. `recipients` includes the sender's own
+ * certificate, so the Sent copy stays readable.
+ */
+export async function buildSmimeEncryptedMail(
+  message: Mail.Options & { messageId: string; date: Date },
+  signer: SmimeSigner,
+  recipients: Buffer[],
+  autocrypt: string | null
+): Promise<Buffer> {
+  const enveloped = envelopeSmime(await signedEntity(message, signer), recipients)
+  const outer = new MimeNode('application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"')
+  outer.setHeader(routingHeaders(message))
+  if (autocrypt) outer.setHeader('Autocrypt', { prepared: true, value: autocrypt })
+  outer.setHeader('Content-Disposition', 'attachment; filename="smime.p7m"')
+  outer.setHeader('Content-Transfer-Encoding', 'base64')
+  outer.setContent(enveloped)
   return outer.build()
 }

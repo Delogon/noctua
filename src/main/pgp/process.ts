@@ -16,6 +16,7 @@ import {
   type HeaderField
 } from './mime'
 import { verifySmime, type SmimeSignatureResult } from '../smime/verify'
+import { rememberPeerCert } from '../smime/peers'
 import { decryptSmime } from '../smime/decrypt'
 import { unlockedOwnCerts } from '../smime/certstore'
 
@@ -94,7 +95,7 @@ export async function parseSecureMail(
   // imported certificate and is shown as such until then.
   if (type.type === 'multipart/signed' && isSmimeSignature(type.params.protocol)) {
     const parsed = await parseMail(source)
-    const sig = await verifySmimeMultipart(outer.body, type.params.boundary, fromAddr)
+    const sig = await verifySmimeMultipart(db, outer.body, type.params.boundary, fromAddr)
     return { parsed, security: securityOf('smime', false, 'none', sig) }
   }
   if (isSmimeMime(type.type)) {
@@ -105,6 +106,7 @@ export async function parseSecureMail(
         headerValue(outerFields, 'content-transfer-encoding')
       )
       const { result, content } = await verifySmime(der, null, fromAddr)
+      rememberSigner(db, result, fromAddr)
       // The signed content is the real message; the outer headers stay
       const inner = content ? buildDecryptedMessage(outer.headers, content).source : source
       const parsed = await parseMail(inner)
@@ -168,8 +170,26 @@ function smimeSignature(result: SmimeSignatureResult): SignatureResult {
   }
 }
 
+/**
+ * A good S/MIME signature carries the sender's certificate: keep it, so a
+ * reply can be encrypted to them (only for a trusted chain and matching From).
+ */
+function rememberSigner(
+  db: Database.Database,
+  result: SmimeSignatureResult,
+  fromAddr: string | null
+): void {
+  if (result.status !== 'valid' || !result.certificate || !fromAddr) return
+  try {
+    rememberPeerCert(db, fromAddr, result.certificate)
+  } catch {
+    // Storing is a convenience; reading the mail never fails over it
+  }
+}
+
 /** RFC 8551 multipart/signed: detached CMS signature over the exact first part. */
 async function verifySmimeMultipart(
+  db: Database.Database,
   body: Buffer,
   boundary: string | undefined,
   fromAddr: string | null
@@ -182,6 +202,7 @@ async function verifySmimeMultipart(
     headerValue(parseHeaders(sigEntity.headers), 'content-transfer-encoding')
   )
   const { result } = await verifySmime(der, toCrlf(parts[0]), fromAddr)
+  rememberSigner(db, result, fromAddr)
   const sig = smimeSignature(result)
   // With a mismatch, name the address the certificate is for
   return result.status === 'mismatch' ? { ...sig, address: result.addresses[0] ?? null } : sig

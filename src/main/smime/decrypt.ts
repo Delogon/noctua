@@ -190,7 +190,7 @@ function bitsBE(bits: number): ArrayBuffer {
 }
 
 /** ANSI X9.63 KDF: Hash(Z || counter || SharedInfo), counter from 1. */
-function x963Kdf(hash: string, z: Buffer, sharedInfo: Buffer, length: number): Buffer {
+export function x963Kdf(hash: string, z: Buffer, sharedInfo: Buffer, length: number): Buffer {
   const parts: Buffer[] = []
   let total = 0
   for (let counter = 1; total < length; counter++) {

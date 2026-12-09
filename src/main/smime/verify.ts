@@ -89,6 +89,40 @@ export function certificateAddresses(der: Buffer): string[] {
   }
 }
 
+const OID_EMAIL_PROTECTION = '1.3.6.1.5.5.7.3.4'
+const OID_ANY_EKU = '2.5.29.37.0'
+const OID_KEY_USAGE = '2.5.29.15'
+
+/**
+ * Purpose checks (RFC 8550, 4.4): the extended key usage, if present, must
+ * allow email; the key usage, if present, must allow signing ('sign') or
+ * encrypting a content key ('encrypt': key encipherment or key agreement).
+ */
+export function certificateAllows(der: Buffer, use: 'sign' | 'encrypt'): boolean {
+  try {
+    const eku = new X509Certificate(der).keyUsage
+    if (
+      eku &&
+      eku.length > 0 &&
+      !eku.includes(OID_EMAIL_PROTECTION) &&
+      !eku.includes(OID_ANY_EKU)
+    ) {
+      return false
+    }
+    const cert = pkijs.Certificate.fromBER(
+      der.buffer.slice(der.byteOffset, der.byteOffset + der.byteLength) as ArrayBuffer
+    )
+    const usage = cert.extensions?.find((e) => e.extnID === OID_KEY_USAGE)?.parsedValue as
+      asn1js.BitString | undefined
+    if (!usage) return true
+    const first = usage.valueBlock.valueHexView[0] ?? 0
+    // bit 0 digitalSignature, 1 nonRepudiation, 2 keyEncipherment, 4 keyAgreement
+    return use === 'sign' ? (first & 0xc0) !== 0 : (first & 0x28) !== 0
+  } catch {
+    return false
+  }
+}
+
 function fingerprintOf(der: Buffer): string {
   return new X509Certificate(der).fingerprint256.replace(/:/g, '').toUpperCase()
 }
@@ -135,7 +169,10 @@ export async function verifySmime(
   const intermediates = (signed.certificates ?? []).filter(
     (c): c is pkijs.Certificate => c instanceof pkijs.Certificate
   )
-  const trusted = await chainTrusted([...intermediates, signerCert], now)
+  // A certificate made for something else (a web server, code signing) does
+  // not vouch for email, even from a trusted CA (RFC 8550, 4.4)
+  const trusted =
+    certificateAllows(certDer, 'sign') && (await chainTrusted([...intermediates, signerCert], now))
   if (!trusted) return { result: { status: 'untrusted', ...base }, content: embedded }
 
   // 3. The certificate must belong to the sender

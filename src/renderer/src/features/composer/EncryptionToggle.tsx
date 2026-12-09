@@ -95,7 +95,13 @@ export function EncryptionToggle({
 
   const status =
     state.kind === 'encrypted'
-      ? t(state.postQuantum ? 'pgpComposeEncryptedPq' : 'pgpComposeEncrypted')
+      ? t(
+          plan.data?.method === 'smime'
+            ? 'pgpComposeEncryptedSmime'
+            : state.postQuantum
+              ? 'pgpComposeEncryptedPq'
+              : 'pgpComposeEncrypted'
+        )
       : state.kind === 'blocked'
         ? t('pgpComposeBlocked')
         : t('pgpComposePlain')

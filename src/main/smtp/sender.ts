@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto'
 import type Mail from 'nodemailer/lib/mailer'
 import { buildEncryptedMail, outgoingSecurity } from '../pgp/outgoing'
 import { signingCertFor } from '../smime/certstore'
-import { buildSmimeSignedMail, smimeSignEnabled } from '../smime/sign'
+import { buildSmimeEncryptedMail, buildSmimeSignedMail, smimeSignEnabled } from '../smime/sign'
 
 export interface OutgoingMail {
   accountId: number
@@ -143,7 +143,7 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
     console.warn(
       `[pgp] Ausgehende Verschlüsselung übersprungen: ${error instanceof Error ? error.message.slice(0, 120) : 'unbekannt'}`
     )
-    security = { autocrypt: null, encryption: null }
+    security = { autocrypt: null, encryption: null, smime: null }
   }
 
   // Public servers: the mode follows the port convention (465 = SSL,
@@ -272,8 +272,18 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
     // S/MIME signing only where OpenPGP does not encrypt: an encrypted
     // message already carries its own signature inside.
     const smimeSigner =
-      !security.encryption && smimeSignEnabled() ? signingCertFor(db, mail.accountId) : null
-    if (smimeSigner) {
+      !security.encryption && !security.smime && smimeSignEnabled()
+        ? signingCertFor(db, mail.accountId)
+        : null
+    if (security.smime) {
+      const raw = await buildSmimeEncryptedMail(
+        message,
+        security.smime.signer,
+        security.smime.certificates,
+        security.autocrypt
+      )
+      await transport.sendMail({ envelope, raw })
+    } else if (smimeSigner) {
       const raw = await buildSmimeSignedMail(message, smimeSigner, security.autocrypt)
       await transport.sendMail({ envelope, raw })
     } else if (security.encryption) {

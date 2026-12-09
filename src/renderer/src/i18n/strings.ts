@@ -2377,6 +2377,7 @@ const table = {
     de: 'Fragt die Domain des Empfängers (WKD) und danach keys.openpgp.org nach einem Schlüssel. Der Server erfährt, welche Adresse du suchst. Aus, solange „Nur lokal“ an ist.'
   },
   pgpComposeEncrypted: { en: 'ENCRYPTED', de: 'VERSCHLÜSSELT' },
+  pgpComposeEncryptedSmime: { en: 'ENCRYPTED · S/MIME', de: 'VERSCHLÜSSELT · S/MIME' },
   pgpComposeEncryptedPq: { en: 'ENCRYPTED · QUANTUM-SAFE', de: 'VERSCHLÜSSELT · QUANTENSICHER' },
   pgpPqHead: {
     en: 'Quantum-safe encryption (RFC 9980)',

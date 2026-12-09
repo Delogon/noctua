@@ -10,6 +10,7 @@ import type Database from 'better-sqlite3-multiple-ciphers'
 import * as pkijs from 'pkijs'
 import { deleteSecret, getSecret, setSecret } from '../auth/secrets'
 import { certificateAddresses, ensureSmimeEngine } from './verify'
+import { isLegacyP12, LegacyP12PasswordError, readLegacyP12 } from './legacy-p12'
 
 /**
  * Own S/MIME certificates. Imported from a .p12/.pfx file (password needed
@@ -52,6 +53,8 @@ async function readP12(
   password: string
 ): Promise<{ certs: Buffer[]; pkcs8: Buffer }> {
   ensureSmimeEngine()
+  // Older exports (3DES/RC2, Windows' and OpenSSL 1.x' default) are read by hand
+  if (isLegacyP12(data)) return readOldP12(data, password)
   const pw = ab(Buffer.from(password, 'utf8'))
   let pfx: pkijs.PFX
   try {
@@ -102,6 +105,25 @@ async function readP12(
     throw new P12Error('nokey', 'Die Datei enthält kein Zertifikat mit privatem Schlüssel')
   }
   return { certs, pkcs8 }
+}
+
+function readOldP12(data: Buffer, password: string): { certs: Buffer[]; pkcs8: Buffer } {
+  let read: ReturnType<typeof readLegacyP12>
+  try {
+    read = readLegacyP12(data, password)
+  } catch (error) {
+    if (error instanceof LegacyP12PasswordError) {
+      throw new P12Error('password', 'Falsches Passwort für diese Datei')
+    }
+    throw new P12Error(
+      'legacy',
+      'Diese Datei nutzt eine Verschlüsselung, die Noctua nicht lesen kann. Bitte mit AES neu exportieren.'
+    )
+  }
+  if (!read.pkcs8 || read.certs.length === 0) {
+    throw new P12Error('nokey', 'Die Datei enthält kein Zertifikat mit privatem Schlüssel')
+  }
+  return { certs: read.certs, pkcs8: read.pkcs8 }
 }
 
 function classify(error: unknown): P12Error {

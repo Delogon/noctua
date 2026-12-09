@@ -71,3 +71,62 @@ describe('sendMail with an S/MIME certificate', () => {
     expect(transportSendMail.mock.calls[0][0]).toMatchObject({ messageId: '<s1@me.example>' })
   })
 })
+
+describe('sendMail encrypts with S/MIME when everyone has a certificate', () => {
+  it('chooses S/MIME, says so in the plan, and keeps the Sent copy readable', async () => {
+    await importP12(db, { data: fixture('tim-rsa.p12'), password: 'test123' })
+    const { signingCertFor } = await import('@main/smime/certstore')
+    const { rememberPeerCert } = await import('@main/smime/peers')
+    const { planEncryption } = await import('@main/pgp/outgoing')
+    const own = signingCertFor(db, accountId)!
+    // The test certificate only names tim@me.example: mail to oneself
+    rememberPeerCert(db, 'tim@me.example', own.certificate)
+    const plan = await planEncryption(db, {
+      accountId,
+      recipients: ['tim@me.example'],
+      lookup: false
+    })
+    expect(plan).toMatchObject({ possible: true, encrypt: true, method: 'smime' })
+
+    await sendMail(db, {
+      accountId,
+      to: ['tim@me.example'],
+      cc: [],
+      subject: 'Vertraulich',
+      textBody: 'Geheim',
+      messageId: '<s2@me.example>'
+    })
+    const { raw } = transportSendMail.mock.calls[0][0] as unknown as { raw: Buffer }
+    const text = raw.toString('latin1')
+    expect(text).toMatch(/smime-type=enveloped-data/)
+    expect(text).not.toContain('Geheim')
+    const { parseSecureMail } = await import('@main/pgp/process')
+    const { setSmimeTrustForTests } = await import('@main/smime/verify')
+    setSmimeTrustForTests([fixture('test-ca.pem').toString('utf8')])
+    try {
+      const read = await parseSecureMail(db, raw)
+      expect(read.security).toMatchObject({ encrypted: true, signature: 'valid' })
+      expect(read.parsed.text).toContain('Geheim')
+    } finally {
+      setSmimeTrustForTests(null)
+    }
+  })
+
+  it('an explicit "send unencrypted" stays unencrypted (signed only)', async () => {
+    await importP12(db, { data: fixture('tim-rsa.p12'), password: 'test123' })
+    const { signingCertFor } = await import('@main/smime/certstore')
+    const { rememberPeerCert } = await import('@main/smime/peers')
+    rememberPeerCert(db, 'tim@me.example', signingCertFor(db, accountId)!.certificate)
+    await sendMail(db, {
+      accountId,
+      to: ['tim@me.example'],
+      cc: [],
+      subject: 'Offen',
+      textBody: 'Hallo',
+      messageId: '<s3@me.example>',
+      encrypt: false
+    })
+    const { raw } = transportSendMail.mock.calls[0][0] as unknown as { raw: Buffer }
+    expect(raw.toString('latin1')).toMatch(/multipart\/signed/)
+  })
+})
