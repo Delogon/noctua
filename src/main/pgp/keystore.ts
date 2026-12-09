@@ -431,6 +431,34 @@ export async function upsertPeerKey(
   return fingerprint
 }
 
+/** How long the composer points out that a contact's key changed. */
+export const KEY_CHANGE_NOTICE_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * When the key used for an address replaced an earlier one within the last
+ * 30 days, the time it was first seen; otherwise null. A key the user added
+ * by hand is no surprise and gets no notice. Catches a quietly swapped key
+ * (Autocrypt, WKD, keyserver) before anyone writes to it unaware.
+ */
+export function recentKeyChange(
+  db: Database.Database,
+  address: string,
+  fingerprint: string,
+  now = Date.now()
+): number | null {
+  const lower = address.toLowerCase()
+  const row = db
+    .prepare('SELECT first_seen, source FROM pgp_peer_keys WHERE address = ? AND fingerprint = ?')
+    .get(lower, fingerprint.toUpperCase()) as { first_seen: number; source: string } | undefined
+  if (!row || row.source === 'manual' || row.first_seen < now - KEY_CHANGE_NOTICE_MS) return null
+  const earlier = db
+    .prepare(
+      'SELECT 1 FROM pgp_peer_keys WHERE address = ? AND fingerprint <> ? AND first_seen < ? LIMIT 1'
+    )
+    .get(lower, fingerprint.toUpperCase(), row.first_seen)
+  return earlier ? row.first_seen : null
+}
+
 /** Public keys that may have signed mail from this address (own keys included). */
 export async function verificationKeysFor(
   db: Database.Database,

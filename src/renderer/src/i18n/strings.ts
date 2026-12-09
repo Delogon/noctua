@@ -2462,6 +2462,10 @@ const table = {
   pgpComposePlain: { en: 'NOT ENCRYPTED', de: 'NICHT VERSCHLÜSSELT' },
   pgpComposeBlocked: { en: 'CAN’T ENCRYPT', de: 'VERSCHLÜSSELN NICHT MÖGLICH' },
   pgpComposeMissing: { en: 'no key for {addrs}', de: 'kein Schlüssel für {addrs}' },
+  pgpComposeKeyChanged: {
+    en: 'new key for {addrs}. If you did not expect that, confirm it with them by phone or in person.',
+    de: 'neuer Schlüssel für {addrs}. Falls du das nicht erwartet hast, frag am Telefon oder persönlich nach.'
+  },
   pgpComposeNoOwnKey: {
     en: 'this account has no key yet (Settings → Encryption)',
     de: 'dieses Konto hat noch keinen Schlüssel (Einstellungen → Verschlüsselung)'

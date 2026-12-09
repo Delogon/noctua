@@ -12,6 +12,7 @@ import {
   hasPostQuantumSubkey,
   listOwnKeys,
   postQuantumEnabled,
+  recentKeyChange,
   sendingKeyFor,
   shareablePublicKey
 } from './keystore'
@@ -114,7 +115,12 @@ export interface EncryptionPlan {
   possible: boolean
   /** Final decision for this send. */
   encrypt: boolean
-  recipients: Array<{ address: string; state: RecipientKeyState }>
+  recipients: Array<{
+    address: string
+    state: RecipientKeyState
+    /** The key replaced an earlier one recently (ms epoch), else null. */
+    keyChangedAt: number | null
+  }>
   /** The sender has no usable own key (and none can be created). */
   missingOwnKey: boolean
   /** Encrypted and every key used is post-quantum (ML-KEM-768+X25519). */
@@ -169,10 +175,14 @@ async function resolvePlan(db: Database.Database, input: PlanInput): Promise<Res
   const found = await Promise.all(
     unique.map((address) => findRecipientKey(db, address, { lookup: input.lookup }))
   )
-  const recipients = unique.map((address, i) => ({
-    address,
-    state: (found[i] ? 'key' : 'missing') as RecipientKeyState
-  }))
+  const recipients = unique.map((address, i) => {
+    const key = found[i]
+    return {
+      address,
+      state: (key ? 'key' : 'missing') as RecipientKeyState,
+      keyChangedAt: key ? recentKeyChange(db, address, key.getFingerprint()) : null
+    }
+  })
   const keys = found.filter((k): k is openpgp.PublicKey => k !== null)
   const required = encryptionRequired() && !input.system
   const wanted = required || (input.encrypt ?? encryptByDefault())
@@ -182,7 +192,11 @@ async function resolvePlan(db: Database.Database, input: PlanInput): Promise<Res
     return {
       possible: true,
       encrypt: wanted,
-      recipients: unique.map((address) => ({ address, state: 'key' as RecipientKeyState })),
+      recipients: unique.map((address) => ({
+        address,
+        state: 'key' as RecipientKeyState,
+        keyChangedAt: null
+      })),
       missingOwnKey: false,
       postQuantum: false,
       required,

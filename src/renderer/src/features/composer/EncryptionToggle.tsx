@@ -4,7 +4,7 @@ import { invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
 import { ArmoredKeyInput } from '@renderer/components/ArmoredKeyInput'
 import { cleanIpcError } from '@renderer/features/paper/account-states'
-import { encryptionToggleState } from './encryption-toggle'
+import { changedKeyRecipients, encryptionToggleState } from './encryption-toggle'
 
 /**
  * Composer: a line that always says whether the email will go out end-to-end
@@ -55,6 +55,7 @@ export function EncryptionToggle({
   })
 
   const state = encryptionToggleState(plan.data, encrypt)
+  const changed = changedKeyRecipients(plan.data)
   const missing = state && (state.kind === 'plain' || state.kind === 'blocked') ? state.missing : []
   const canAddKey =
     !!state &&
@@ -113,7 +114,9 @@ export function EncryptionToggle({
         : state.missing.length > 0
           ? t('pgpComposeMissing', { addrs: state.missing.join(', ') })
           : null
-      : null
+      : changed.length > 0
+        ? t('pgpComposeKeyChanged', { addrs: changed.join(', ') })
+        : null
 
   return (
     <div className="mail-composer__security-wrap">

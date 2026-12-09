@@ -35,3 +35,9 @@ export function encryptionToggleState(
     missingOwnKey: plan.missingOwnKey
   }
 }
+
+/** Recipients whose key replaced an earlier one recently (composer notice). */
+export function changedKeyRecipients(plan: InvokeOutput<'pgp:recipients'> | undefined): string[] {
+  if (!plan) return []
+  return plan.recipients.filter((r) => r.state === 'key' && r.keyChangedAt).map((r) => r.address)
+}

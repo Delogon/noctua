@@ -7,6 +7,7 @@ import {
   importOwnKey,
   listOwnKeys,
   listPeerKeys,
+  recentKeyChange,
   upsertPeerKey
 } from '@main/pgp/keystore'
 import { findRecipientKey, setLookupFetchForTests, wkdUrls, zbase32 } from '@main/pgp/lookup'
@@ -181,9 +182,47 @@ describe('Deciding whether to encrypt', () => {
     })
     expect(plan).toMatchObject({ possible: false, encrypt: false, missingOwnKey: false })
     expect(plan.recipients).toEqual([
-      { address: 'anna@example.org', state: 'key' },
-      { address: 'nokey@example.org', state: 'missing' }
+      { address: 'anna@example.org', state: 'key', keyChangedAt: null },
+      { address: 'nokey@example.org', state: 'missing', keyChangedAt: null }
     ])
+  })
+
+  it('points out a key that quietly replaced an earlier one', async () => {
+    const day = 24 * 60 * 60 * 1000
+    const now = Date.now()
+    await upsertPeerKey(db, {
+      address: 'anna@example.org',
+      key: anna.publicKey,
+      source: 'autocrypt',
+      seenAt: now - 90 * day
+    })
+    const plan = async (): Promise<number | null> =>
+      (await planEncryption(db, { accountId, recipients: ['anna@example.org'], lookup: false }))
+        .recipients[0].keyChangedAt
+    expect(await plan()).toBeNull()
+
+    const { publicKey: newKey } = await openpgp.generateKey({
+      type: 'ecc',
+      curve: 'curve25519Legacy',
+      userIDs: [{ email: 'anna@example.org' }],
+      format: 'object'
+    })
+    await upsertPeerKey(db, {
+      address: 'anna@example.org',
+      key: newKey,
+      source: 'autocrypt',
+      seenAt: now - day
+    })
+    expect(await plan()).toBe(now - day)
+    // Older than 30 days: no longer news
+    expect(
+      recentKeyChange(db, 'anna@example.org', newKey.getFingerprint(), now + 31 * day)
+    ).toBeNull()
+    // Added by hand: the user knows
+    db.prepare("UPDATE pgp_peer_keys SET source = 'manual' WHERE fingerprint = ?").run(
+      newKey.getFingerprint().toUpperCase()
+    )
+    expect(await plan()).toBeNull()
   })
 
   it('refuses an explicit "encrypt" it cannot honour instead of sending plain', async () => {
