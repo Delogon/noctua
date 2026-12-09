@@ -148,7 +148,7 @@ jobs:
   # The `release` environment restricts signing secrets to main and v* tags.
   sign:
     needs: [check, build]
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 200
     environment: release
     concurrency:
@@ -192,9 +192,21 @@ jobs:
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
-          printf '%s' "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" \
-            -T /usr/bin/codesign >/dev/null
+          printf '%s' "$MACOS_CERT_P12" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          if ! security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" \
+            -T /usr/bin/codesign >/dev/null; then
+            size="$(wc -c < "$RUNNER_TEMP/certificate.p12" | tr -d '[:space:]')"
+            echo "::error::security import failed (decoded certificate.p12 size: ${size} bytes)."
+            if openssl pkcs12 -info -in "$RUNNER_TEMP/certificate.p12" -passin env:MACOS_CERT_PASSWORD -noout -nokeys >/dev/null 2>&1; then
+              echo "::error::Diagnostic: openssl verified the password with standard ciphers (PKCS#12 cipher incompatibility with security import)."
+            elif openssl pkcs12 -legacy -info -in "$RUNNER_TEMP/certificate.p12" -passin env:MACOS_CERT_PASSWORD -noout -nokeys >/dev/null 2>&1; then
+              echo "::error::Diagnostic: openssl verified the password with -legacy ciphers (PKCS#12 format/keychain issue)."
+            else
+              echo "::error::Diagnostic: openssl also rejected MACOS_CERT_PASSWORD (wrong password or corrupted MACOS_CERT_P12)."
+            fi
+            rm -f "$RUNNER_TEMP/certificate.p12"
+            exit 1
+          fi
           rm -f "$RUNNER_TEMP/certificate.p12"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           # codesign resolves the certificate chain via the user search list.
