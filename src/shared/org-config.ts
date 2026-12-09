@@ -94,6 +94,25 @@ export const securityConfigSchema = z
   })
   .strict()
 
+/**
+ * OpenPGP for the organization: presets for the encryption settings, an own
+ * keyserver (VKS API, like keys.openpgp.org), and "encrypt or don't send".
+ * With `enforce` the presets are fixed: applied at every start and greyed
+ * out in the settings. Without it they are defaults the user can change.
+ */
+export const encryptionConfigSchema = z
+  .object({
+    encryptByDefault: z.boolean().optional(),
+    autocrypt: z.boolean().optional(),
+    keyLookup: z.enum(['wkd+keyserver', 'wkd', 'off']).optional(),
+    keyserver: domainName.optional(),
+    postQuantum: z.boolean().optional(),
+    aiPolicy: z.enum(['local', 'off', 'all']).optional(),
+    requireEncryption: z.boolean().optional(),
+    enforce: z.boolean().optional()
+  })
+  .strict()
+
 export const orgConfigSchema = z
   .object({
     productName: z.string().trim().min(1).max(60).optional(),
@@ -147,7 +166,8 @@ export const orgConfigSchema = z
       .strict()
       .optional(),
     hideOpenRouterOnboarding: z.boolean().optional(),
-    security: securityConfigSchema.optional()
+    security: securityConfigSchema.optional(),
+    encryption: encryptionConfigSchema.optional()
   })
   .strict()
 

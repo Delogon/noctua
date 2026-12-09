@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
 import { ArmoredKeyInput } from '@renderer/components/ArmoredKeyInput'
+import { useOrgInfo } from '@renderer/queries/intel'
 import { useAccounts } from '@renderer/queries/accounts'
 import { cleanIpcError } from '@renderer/features/paper/account-states'
 import { shortFingerprint } from '@renderer/features/paper/encryption-status'
@@ -454,6 +455,7 @@ function ChoiceRow({
   note: StringKey
 }): React.JSX.Element {
   const t = useT()
+  const managed = useOrgInfo().data?.managedSettings.includes(settingKey) ?? false
   const [value, setValue] = useState(options[0].value)
   useEffect(() => {
     void invoke('settings:get', { key: settingKey }).then((r) => {
@@ -461,6 +463,7 @@ function ChoiceRow({
     })
   }, [settingKey, options])
   const choose = (next: string): void => {
+    if (managed) return
     setValue(next)
     void invoke('settings:set', { key: settingKey, value: next })
   }
@@ -474,6 +477,8 @@ function ChoiceRow({
             type="button"
             role="radio"
             aria-checked={value === o.value}
+            aria-disabled={managed || undefined}
+            disabled={managed && value !== o.value}
             className="btn-bare"
             style={{
               ...linkStyle,
@@ -486,7 +491,10 @@ function ChoiceRow({
           </button>
         ))}
       </div>
-      <div style={{ ...noteStyle, marginTop: 3 }}>{t(note)}</div>
+      <div style={{ ...noteStyle, marginTop: 3 }}>
+        {managed ? `${t('pgpManaged')} · ` : ''}
+        {t(note)}
+      </div>
     </div>
   )
 }

@@ -42,6 +42,7 @@ All fields are optional. Unknown fields are an error.
 | `aiProfiles`               | list                              | AI profiles provided by the organization (managed).                                                                                      |
 | `oauth`                    | `{ google?, microsoft? }`         | Own OAuth clients instead of the Thunderbird defaults.                                                                                   |
 | `hideOpenRouterOnboarding` | boolean                           | Onboarding step 3 shows the organization's profiles instead of the AI choice (local server / Apple / cloud / skip).                      |
+| `encryption`               | see below                         | OpenPGP presets, own keyserver, "encrypt or don't send".                                                                                 |
 | `security`                 | see below                         | Spam/phishing rules: own protected brands and trusted domains.                                                                           |
 
 ### `updates`
@@ -140,6 +141,33 @@ configuration.
 - `trustedDomains`: domains (subdomains included) whose senders and link targets never count as
   impersonation or link deception, e.g. your own tools or a service provider's tracking
   domains. Content signals (spam wording, dangerous attachments) still apply.
+
+### `encryption`
+
+```json
+{
+  "encryptByDefault": true,
+  "autocrypt": true,
+  "keyLookup": "wkd+keyserver",
+  "keyserver": "keys.acme.example",
+  "postQuantum": true,
+  "aiPolicy": "local",
+  "requireEncryption": false,
+  "enforce": false
+}
+```
+
+- `encryptByDefault`, `autocrypt`, `keyLookup` (`wkd+keyserver` | `wkd` | `off`), `postQuantum`,
+  `aiPolicy` (`local` | `off` | `all`): presets for the matching rows in Settings → Encryption.
+- `keyserver`: host name of your own keyserver with the VKS API (`/vks/v1/by-email/…`, as served
+  by Hagrid, the software behind keys.openpgp.org). Replaces keys.openpgp.org for key lookup and
+  in the network list. Only asked when `keyLookup` is `wkd+keyserver`, never under Local only.
+- `requireEncryption`: email that cannot be encrypted is not sent. The composer offers no "Send
+  unencrypted" and names who has no key. Calendar replies (iMIP) are exempt so invitations can
+  still be answered. Implies `encryptByDefault`.
+- `enforce`: without it the presets are defaults (applied once, the user may change them). With
+  it they are fixed: re-applied at every start, shown as "set by your organization" and refused
+  by `settings:set`.
 
 ## Transparency: network connections
 

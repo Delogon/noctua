@@ -2469,6 +2469,11 @@ const table = {
   pgpComposeEncrypt: { en: 'Encrypt', de: 'Verschlüsseln' },
   pgpComposeAddKey: { en: 'Add their key', de: 'Schlüssel hinzufügen' },
   pgpComposeAddKeys: { en: 'Add their keys', de: 'Schlüssel hinzufügen' },
+  pgpComposeRequired: {
+    en: 'your organization requires encryption',
+    de: 'deine Organisation verlangt Verschlüsselung'
+  },
+  pgpManaged: { en: 'set by your organization', de: 'von deiner Organisation festgelegt' },
   pgpComposeSendPlain: { en: 'Send unencrypted', de: 'Unverschlüsselt senden' },
   pgpComposeAddKeyHead: {
     en: 'Public key for {addrs}: paste it or choose the file they sent you.',

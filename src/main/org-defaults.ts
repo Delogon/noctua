@@ -5,6 +5,7 @@ import { normalizeBaseUrl, setTaskAssignment } from './ai/providers/registry'
 import { TASKS } from './ai/providers/registry'
 import { getOrgConfig } from './org-config'
 import { LOCAL_ONLY_KEY } from './privacy'
+import { orgEncryptionSettings } from './org-policy'
 
 // Org defaults and profile seeding at startup. Ground rule: never override a user
 // choice — defaults only apply as long as the key is NOT set.
@@ -28,6 +29,11 @@ export function applyOrgDefaults(
   systemLocale: string,
   config: OrgConfig | null = getOrgConfig()
 ): void {
+  // Encryption presets: fixed ones (`enforce`) are re-applied at every start
+  const enforce = config?.encryption?.enforce === true
+  for (const [key, value] of Object.entries(orgEncryptionSettings(config))) {
+    if (enforce || getSetting(key) === null) setSetting(key, value)
+  }
   const defaults = config?.defaults
   if (!defaults) return
   const setIfUnset = (key: string, value: string): void => {

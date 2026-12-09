@@ -842,6 +842,10 @@ export const invokeContract = {
       productName: z.string().max(60),
       /** true: onboarding offers the organization's profiles instead of OpenRouter */
       hideOpenRouterOnboarding: z.boolean(),
+      /** Settings fixed by the organization (shown, not changeable) */
+      managedSettings: z.array(z.string().max(100)).max(50),
+      /** Mail that cannot be encrypted is not sent */
+      requireEncryption: z.boolean(),
       edition: z.enum(['upstream', 'organisation'])
     })
   },
@@ -1131,6 +1135,8 @@ export const invokeContract = {
       missingOwnKey: z.boolean(),
       /** encrypted, and every key used is post-quantum (RFC 9980) */
       postQuantum: z.boolean(),
+      /** The organization requires encryption: sending unencrypted is not offered */
+      required: z.boolean().default(false),
       recipients: z.array(z.object({ address: z.string(), state: z.enum(['key', 'missing']) })),
       /** OpenPGP, or S/MIME when everyone has a certificate instead */
       method: z.enum(['pgp', 'smime']).nullable()

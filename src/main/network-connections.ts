@@ -24,6 +24,8 @@ export interface NetworkConnectionsInput {
   embeddingsCached: boolean
   /** OpenPGP recipient key lookup setting (pgp.keyLookup); absent = default */
   keyLookup?: 'wkd+keyserver' | 'wkd' | 'off'
+  /** Keyserver host (org config may name its own); absent = keys.openpgp.org */
+  keyserver?: string
 }
 
 const OAUTH_HOSTS: Record<string, { label: string; hosts: string[] }> = {
@@ -146,7 +148,7 @@ export function buildNetworkConnections(input: NetworkConnectionsInput): Network
   out.push({
     kind: 'keys',
     label: '',
-    host: 'keys.openpgp.org',
+    host: input.keyserver ?? 'keys.openpgp.org',
     scope: 'external',
     status: keyStatus(lookup === 'wkd+keyserver'),
     tasks: []

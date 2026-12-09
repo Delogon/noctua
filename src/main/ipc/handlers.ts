@@ -77,6 +77,7 @@ import { startDraftNew, startDraftNudge, startDraftReply, stylePreview } from '.
 import { aiConditionOf, draftRule, ruleJsonSchema, ruleNeedsAi } from '../ai/rules'
 import { outboxWorker } from '../smtp/outbox'
 import { cancelMsLogin, msForgetAccount, msInteractiveLogin } from '../auth/msal'
+import { encryptionRequired, keyserverHost, managedSettingKeys } from '../org-policy'
 import { appLock } from '../app-lock'
 import { deleteOwnCert, importP12, listOwnCerts } from '../smime/certstore'
 import { cancelGoogleLogin, googleInteractiveLogin } from '../auth/google'
@@ -288,6 +289,8 @@ export const handlers: IpcHandlers = {
 
   'settings:set': ({ key, value }) => {
     assertSettingWritable(key)
+    // Fixed by the organization (org config `encryption.enforce`)
+    if (managedSettingKeys().includes(key)) throw new Error('Von deiner Organisation festgelegt')
     assertSettingValue(key, value)
     setSetting(key, value)
     return { ok: true }
@@ -859,7 +862,8 @@ export const handlers: IpcHandlers = {
         localOnly,
         feed: resolveUpdateFeed(),
         embeddingsCached: isEmbeddingModelCached(),
-        keyLookup: configuredKeyLookup()
+        keyLookup: configuredKeyLookup(),
+        keyserver: keyserverHost()
       })
     }
   },
@@ -869,6 +873,8 @@ export const handlers: IpcHandlers = {
     return {
       productName: productName(),
       hideOpenRouterOnboarding: org?.hideOpenRouterOnboarding === true,
+      managedSettings: managedSettingKeys(),
+      requireEncryption: encryptionRequired(),
       edition: org ? ('organisation' as const) : ('upstream' as const)
     }
   },
@@ -923,7 +929,7 @@ export const handlers: IpcHandlers = {
   }) => {
     // Encryption switched on explicitly: refuse right away (composer shows it)
     // instead of failing in the outbox after the undo window.
-    if (encrypt === true) {
+    if (encrypt === true || encryptionRequired()) {
       const plan = await planEncryption(getDb(), {
         accountId,
         recipients: [...to, ...cc, ...bcc],

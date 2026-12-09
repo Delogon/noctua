@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3-multiple-ciphers'
 import * as openpgp from 'openpgp'
 import { getSetting } from '../db'
 import { isLocalOnly } from '../privacy'
+import { keyserverHost } from '../org-policy'
 import { encryptionKeyFor, keyAddresses, upsertPeerKey } from './keystore'
 
 /**
@@ -16,7 +17,6 @@ import { encryptionKeyFor, keyAddresses, upsertPeerKey } from './keystore'
 
 export const PGP_KEY_LOOKUP_KEY = 'pgp.keyLookup'
 export type KeyLookupMode = 'wkd+keyserver' | 'wkd' | 'off'
-export const KEYSERVER_HOST = 'keys.openpgp.org'
 
 /** The setting as chosen (Local only not applied). */
 export function configuredKeyLookup(): KeyLookupMode {
@@ -123,7 +123,7 @@ async function fromWkd(address: string): Promise<openpgp.PublicKey[]> {
 async function fromKeyserver(address: string): Promise<openpgp.PublicKey[]> {
   try {
     const bytes = await getBytes(
-      `https://${KEYSERVER_HOST}/vks/v1/by-email/${encodeURIComponent(address)}`
+      `https://${keyserverHost()}/vks/v1/by-email/${encodeURIComponent(address)}`
     )
     return bytes ? keysFromBytes(bytes) : []
   } catch {

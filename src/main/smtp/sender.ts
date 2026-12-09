@@ -16,7 +16,7 @@ import {
 import { renderSignatureImage } from './signature-image'
 import { randomUUID } from 'node:crypto'
 import type Mail from 'nodemailer/lib/mailer'
-import { buildEncryptedMail, outgoingSecurity } from '../pgp/outgoing'
+import { buildEncryptedMail, mustEncrypt, outgoingSecurity } from '../pgp/outgoing'
 import { signingCertFor } from '../smime/certstore'
 import { buildSmimeEncryptedMail, buildSmimeSignedMail, smimeSignEnabled } from '../smime/sign'
 
@@ -139,7 +139,7 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
   try {
     security = await outgoingSecurity(db, mail, account.email)
   } catch (error) {
-    if (mail.encrypt === true) throw error
+    if (mail.encrypt === true || mustEncrypt(mail)) throw error
     console.warn(
       `[pgp] Ausgehende Verschlüsselung übersprungen: ${error instanceof Error ? error.message.slice(0, 120) : 'unbekannt'}`
     )
