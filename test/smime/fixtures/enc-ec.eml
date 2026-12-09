@@ -1,0 +1,17 @@
+To: tim@me.example
+From: anna@example.org
+Subject: S/MIME encrypted EC
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="smime.p7m"
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+
+MIIBcgYJKoZIhvcNAQcDoIIBYzCCAV8CAQIxgduhgdgCAQOgUaFPMAkGByqGSM49
+AgEDQgAEVBZPQFOZpU53VWJXbrcS128nJvC8KmFNFE9Beet1wjYP2TcDp1iz+OFw
+qMqvbtqqqqGRkWMGkscOf+vmUBi6LDAYBgkrgQUQhkg/AAIwCwYJYIZIAWUDBAEt
+MGYwZDA4MCAxHjAcBgNVBAMMFU5vY3R1YSBUZXN0IFMtTUlNRSBDQQIUScyXszfs
+tcZ5sTZ2jAimH4nrb5gEKMQdnrpfZCSAoICDVJc6OzQrAjFFz+7fWG5dSQUaurbk
+Oa+uvARGQs8wfAYJKoZIhvcNAQcBMB0GCWCGSAFlAwQBKgQQG29l1JrjIIty6Z+0
+eVDeyYBQtPSHr6SyXJi87F8nMEuZvxCSP2mAfVw7kx65L/haC0MJ5t5lJTC7msdW
+qRuiSa/KXHqfD/k0FUZRqUkLszsC/BrGK9HMnrPrO4w2pnE6A50=
+

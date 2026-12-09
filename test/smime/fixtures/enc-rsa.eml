@@ -1,0 +1,20 @@
+To: tim@me.example
+From: anna@example.org
+Subject: S/MIME encrypted RSA
+MIME-Version: 1.0
+Content-Disposition: attachment; filename="smime.p7m"
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+
+MIIB7AYJKoZIhvcNAQcDoIIB3TCCAdkCAQAxggFUMIIBUAIBADA4MCAxHjAcBgNV
+BAMMFU5vY3R1YSBUZXN0IFMtTUlNRSBDQQIUScyXszfstcZ5sTZ2jAimH4nrb5cw
+DQYJKoZIhvcNAQEBBQAEggEADJ57dlVGbyofrWe7cAAlxFgQd0YgqYuetP46Y6t3
+Gynb1B0qWfoNCHPZT088oWEDF5mEb3H0MgUPBpqrk6bx7I0BiAU0cYsOYeBWrvFs
+cQMktxvZmgS4hbLZs4lNgX3V2Zp4iuMnyefQboeiYBERhd80xgdfZH3AQ9+Wq2JZ
+eKF8F0pktOBvL4o4I2KQiumnGHBsveW269r03RW9tWmMZzTojYr1wV99BkACcWrX
+xFM1CQthx0W4MfE7nCnrgWgbDIrZaodGWw26l5IZxkESesXFUuiNRd2XTrbmTbjm
+SlwvjUGNv+1eYO78zA8j9anY7DocdfeHwiOCgLwrHbooFjB8BgkqhkiG9w0BBwEw
+HQYJYIZIAWUDBAEqBBAKs5TibeH3sBLYkTaZXF4ngFDoK6YrNBjYaSHQHaolY5UH
+DNnxpvxAxvzmQx8GB/NeIOsVHrQLMm+sUmMTMCT9VCw9i94O7jwldoSBMf+bzTK+
+tSRHiFjCpG8J5RE+YK8/YQ==
+

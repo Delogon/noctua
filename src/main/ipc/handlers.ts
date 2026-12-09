@@ -77,6 +77,7 @@ import { startDraftNew, startDraftNudge, startDraftReply, stylePreview } from '.
 import { aiConditionOf, draftRule, ruleJsonSchema, ruleNeedsAi } from '../ai/rules'
 import { outboxWorker } from '../smtp/outbox'
 import { cancelMsLogin, msForgetAccount, msInteractiveLogin } from '../auth/msal'
+import { deleteOwnCert, importP12, listOwnCerts } from '../smime/certstore'
 import { cancelGoogleLogin, googleInteractiveLogin } from '../auth/google'
 import { startChat } from '../ai/chat'
 import { refreshStyleProfile } from '../ai/style'
@@ -1095,6 +1096,16 @@ export const handlers: IpcHandlers = {
   'pgp:importPeer': async ({ armored }) => ({
     addresses: await importPeerKey(getDb(), armored)
   }),
+
+  'smime:certs': () => ({ certs: listOwnCerts(getDb()) }),
+  'smime:importP12': async ({ data, password }) => {
+    const info = await importP12(getDb(), { data: Buffer.from(data, 'base64'), password })
+    return { fingerprint: info.fingerprint, addresses: info.addresses }
+  },
+  'smime:delete': ({ fingerprint }) => {
+    deleteOwnCert(getDb(), fingerprint)
+    return { ok: true as const }
+  },
 
   'pgp:deleteOwn': ({ fingerprint }) => {
     deleteOwnKey(getDb(), fingerprint)

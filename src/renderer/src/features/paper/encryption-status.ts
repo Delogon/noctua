@@ -49,11 +49,19 @@ function smimeStatus(security: MessageSecurityInfo): Status | null {
     case 'mismatch':
       return { tone: 'alert', title: 'pgpMismatch', note: null }
     case 'valid':
-      return { tone: 'ok', title: 'pgpSigned', note: 'smimeCertNote' }
+      return {
+        tone: 'ok',
+        title: security.encrypted ? 'pgpEncryptedSigned' : 'pgpSigned',
+        note: 'smimeCertNote'
+      }
     case 'unknown_key':
-      return { tone: 'info', title: 'smimeUntrusted', note: 'smimeUntrustedNote' }
+      return security.encrypted
+        ? { tone: 'ok', title: 'pgpEncrypted', note: 'smimeUntrustedNote' }
+        : { tone: 'info', title: 'smimeUntrusted', note: 'smimeUntrustedNote' }
     case 'none':
-      return null
+      return security.encrypted
+        ? { tone: 'ok', title: 'pgpEncrypted', note: 'pgpUnsignedNote' }
+        : null
   }
 }
 

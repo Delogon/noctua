@@ -1127,6 +1127,31 @@ export const invokeContract = {
     input: z.object({ armored: z.string().max(1_000_000) }),
     output: z.object({ addresses: z.array(z.string()) })
   },
+  // S/MIME: own certificates (imported from .p12/.pfx); private keys stay in main
+  'smime:certs': {
+    input: z.void(),
+    output: z.object({
+      certs: z.array(
+        z.object({
+          fingerprint: z.string(),
+          accountId: z.number().nullable(),
+          addresses: z.array(z.string()),
+          subject: z.string(),
+          issuer: z.string(),
+          notAfter: z.number()
+        })
+      )
+    })
+  },
+  'smime:importP12': {
+    // base64 of the file; .p12 files are a few KB
+    input: z.object({ data: z.string().max(2_000_000), password: z.string().max(500) }),
+    output: z.object({ fingerprint: z.string(), addresses: z.array(z.string()) })
+  },
+  'smime:delete': {
+    input: z.object({ fingerprint: z.string().regex(/^[0-9A-F]{64}$/) }),
+    output: z.object({ ok: z.literal(true) })
+  },
   'pgp:deleteOwn': {
     input: z.object({ fingerprint: z.string().regex(/^[0-9A-F]{40,64}$/) }),
     output: z.object({ ok: z.literal(true) })

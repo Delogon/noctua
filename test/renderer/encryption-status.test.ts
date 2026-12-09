@@ -47,5 +47,9 @@ describe('encryptionStatus', () => {
     expect(encryptionStatus({ ...smime, encrypted: true, decryption: 'failed' })?.title).toBe(
       'smimeEncrypted'
     )
+    expect(encryptionStatus({ ...smime, encrypted: true, signature: 'valid' })?.title).toBe(
+      'pgpEncryptedSigned'
+    )
+    expect(encryptionStatus({ ...smime, encrypted: true })?.title).toBe('pgpEncrypted')
   })
 })

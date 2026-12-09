@@ -2448,6 +2448,21 @@ const table = {
     de: 'der Absender ist erst bestätigt, wenn sein Schlüssel bekannt ist'
   },
   pgpKeyNote: { en: 'key {fpr}', de: 'Schlüssel {fpr}' },
+  smimeCertsHead: { en: 'S/MIME certificates', de: 'S/MIME-Zertifikate' },
+  smimeImport: { en: 'Import .p12', de: '.p12 importieren' },
+  smimeNone: {
+    en: 'none yet: S/MIME certificates come from your company or a CA',
+    de: 'noch keine: S/MIME-Zertifikate bekommst du von deiner Firma oder einer CA'
+  },
+  smimeIssuer: { en: 'issued by {issuer}', de: 'ausgestellt von {issuer}' },
+  smimeValidUntil: { en: 'valid until {date}', de: 'gültig bis {date}' },
+  smimeRemove: { en: 'Remove', de: 'Entfernen' },
+  smimeFileLabel: { en: 'Certificate file (.p12, .pfx)', de: 'Zertifikatsdatei (.p12, .pfx)' },
+  smimePasswordPlaceholder: { en: 'File password', de: 'Passwort der Datei' },
+  smimeImportNote: {
+    en: 'Noctua then opens S/MIME email encrypted to this certificate. The private key stays on this Mac, sealed with a key from your keychain.',
+    de: 'Noctua öffnet dann S/MIME-E-Mails, die an dieses Zertifikat verschlüsselt sind. Der private Schlüssel bleibt auf diesem Mac, versiegelt mit einem Schlüssel aus deinem Schlüsselbund.'
+  },
   smimeCertNote: { en: 'S/MIME certificate {fpr}', de: 'S/MIME-Zertifikat {fpr}' },
   smimeUntrusted: {
     en: 'Signed with an S/MIME certificate from an issuer Noctua does not know',
@@ -2458,12 +2473,12 @@ const table = {
     de: 'die Signatur ist unverändert, aber der Absender ist nicht bestätigt'
   },
   smimeEncrypted: {
-    en: 'This email is encrypted with S/MIME',
-    de: 'Diese E-Mail ist mit S/MIME verschlüsselt'
+    en: 'This email is encrypted with S/MIME, and the matching certificate is missing on this Mac',
+    de: 'Diese E-Mail ist mit S/MIME verschlüsselt, und auf diesem Mac fehlt das passende Zertifikat'
   },
   smimeEncryptedNote: {
-    en: 'Noctua cannot open S/MIME-encrypted email yet',
-    de: 'Noctua kann S/MIME-verschlüsselte E-Mails noch nicht öffnen'
+    en: 'Import your certificate (.p12) under Settings → Encryption; the email then opens automatically',
+    de: 'Importiere dein Zertifikat (.p12) unter Einstellungen → Verschlüsselung, dann öffnet sich die E-Mail von selbst'
   },
   pgpInvalid: {
     en: 'Invalid signature: this email was changed after signing, or the signature is broken',

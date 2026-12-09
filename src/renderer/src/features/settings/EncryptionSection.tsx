@@ -68,6 +68,7 @@ export function EncryptionSection(): React.JSX.Element {
         />
       ))}
       <PeerKeys peers={keys.data?.peers ?? []} run={run} />
+      <SmimeCertificates run={run} />
       <SendingSettings />
       {error && (
         <div role="alert" style={{ ...noteStyle, color: 'var(--ac)', marginTop: 8 }}>
@@ -322,6 +323,116 @@ function PeerKeys({
 }
 
 /** Paste a key or pick an .asc file; optional passphrase for private keys. */
+/** S/MIME: own certificates from a CA, imported as .p12/.pfx (password once). */
+function SmimeCertificates({
+  run
+}: {
+  run: (action: () => Promise<unknown>) => void
+}): React.JSX.Element {
+  const t = useT()
+  const queryClient = useQueryClient()
+  const certs = useQuery({
+    queryKey: ['smime-certs'],
+    queryFn: () => invoke('smime:certs', undefined)
+  })
+  const [importing, setImporting] = useState(false)
+  const [file, setFile] = useState<{ name: string; data: string } | null>(null)
+  const [password, setPassword] = useState('')
+  const reload = (): void => void queryClient.invalidateQueries({ queryKey: ['smime-certs'] })
+  const list = certs.data?.certs ?? []
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div className="flex items-center gap-3">
+        <span style={{ font: '400 10px var(--mono)', color: 'var(--ink)' }}>
+          {t('smimeCertsHead')}
+        </span>
+        <button
+          type="button"
+          className="btn-bare"
+          style={linkStyle}
+          onClick={() => setImporting((v) => !v)}
+        >
+          {t('smimeImport')}
+        </button>
+      </div>
+      {list.length === 0 && <div style={{ ...noteStyle, marginTop: 3 }}>{t('smimeNone')}</div>}
+      <ul style={{ margin: '4px 0 0', paddingLeft: 0, listStyle: 'none' }}>
+        {list.map((c) => (
+          <li key={c.fingerprint} className="flex flex-wrap items-center gap-2" style={noteStyle}>
+            <span style={{ color: 'var(--ink)' }}>{c.addresses.join(', ') || c.subject}</span>
+            <span>
+              · {t('smimeIssuer', { issuer: c.issuer.match(/CN=([^,]+)/)?.[1] ?? c.issuer })} ·{' '}
+              {t('smimeValidUntil', { date: new Date(c.notAfter).toLocaleDateString() })}
+            </span>
+            <button
+              type="button"
+              className="btn-bare"
+              style={{ ...linkStyle, fontSize: 9.5 }}
+              onClick={() =>
+                run(async () => {
+                  await invoke('smime:delete', { fingerprint: c.fingerprint })
+                  reload()
+                })
+              }
+            >
+              {t('smimeRemove')}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {importing && (
+        <div style={{ marginTop: 6, display: 'grid', gap: 4, maxWidth: 520 }}>
+          <input
+            type="file"
+            accept=".p12,.pfx,application/x-pkcs12"
+            aria-label={t('smimeFileLabel')}
+            onChange={(e) => {
+              const picked = e.target.files?.[0]
+              if (!picked || picked.size > 1_000_000) return
+              void picked.arrayBuffer().then((buf) => {
+                let binary = ''
+                for (const byte of new Uint8Array(buf)) binary += String.fromCharCode(byte)
+                setFile({ name: picked.name, data: btoa(binary) })
+              })
+            }}
+            style={noteStyle}
+          />
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder={t('smimePasswordPlaceholder')}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            style={{
+              font: '400 10px var(--mono)',
+              padding: 4,
+              border: '1px solid var(--hairline)'
+            }}
+          />
+          <button
+            type="button"
+            className="btn-bare"
+            style={{ ...linkStyle, justifySelf: 'start' }}
+            disabled={!file}
+            onClick={() =>
+              run(async () => {
+                await invoke('smime:importP12', { data: file!.data, password })
+                setImporting(false)
+                setFile(null)
+                setPassword('')
+                reload()
+              })
+            }
+          >
+            {t('pgpImportSubmit')}
+          </button>
+          <div style={noteStyle}>{t('smimeImportNote')}</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 type ChoiceKey =
   'pgp.aiPolicy' | 'pgp.encryptDefault' | 'pgp.autocrypt' | 'pgp.keyLookup' | 'pgp.postQuantum'
 

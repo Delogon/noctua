@@ -12,7 +12,7 @@ import * as pkijs from 'pkijs'
  */
 
 let engineReady = false
-function ensureEngine(): void {
+export function ensureSmimeEngine(): void {
   if (engineReady) return
   pkijs.setEngine(
     'node-webcrypto',
@@ -104,7 +104,7 @@ export async function verifySmime(
   fromAddr: string | null,
   now: Date = new Date()
 ): Promise<{ result: SmimeSignatureResult; content: Buffer | null }> {
-  ensureEngine()
+  ensureSmimeEngine()
   const fail: SmimeSignatureResult = {
     status: 'invalid',
     fingerprint: null,
