@@ -31,6 +31,9 @@ and versioning follows [SemVer](https://semver.org/).
 
 ### Changed
 
+- **Settings have their own pages for privacy and encryption**: the long "Accounts" page is split into Accounts, Calendars & contacts, Privacy & security (remote images, link tracking, notifications, spam, app lock) and Encryption (OpenPGP and S/MIME).
+- **The owl rail makes room**: it stays open while reading and writing mail, starts folded in tasks, waiting, calendar, search and settings and remembers per view when you open it. Empty cards ("no drafts", "0 waiting") are no longer shown.
+- **Key hints fit the view**: outside the inbox the footer shows only the keys that work there.
 - **Readable type**: no text is smaller than 12 px any more (labels used to be 8–10 px). All sizes come from one type scale (`--fs-xs` 12 px to `--fs-2xl` 24 px) instead of 15+ hard-coded values.
 - **Sentence case instead of capitals**: buttons, navigation and labels read "Send email", "Inbox", "Drafts awaiting you" instead of letter-spaced capitals, in English and German. Monospace stays for times, addresses, dates and keys; helper text under controls is set in the reading font.
 - **Contrast meets WCAG AA**: muted and meta text and the accent colour are darker in the light themes and lighter in the dark ones, so all text reaches 4.5:1 on its background.

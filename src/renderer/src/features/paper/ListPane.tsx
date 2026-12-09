@@ -6,7 +6,7 @@ import { useDrafts } from '@renderer/queries/drafts'
 import { useFollowups } from '@renderer/queries/followups'
 import { useTasks } from '@renderer/queries/tasks'
 import { useAccounts } from '@renderer/queries/accounts'
-import { usePaper, type Mbox, type SettingsSection } from '@renderer/stores/paper'
+import { SETTINGS_ORDER, usePaper, type Mbox, type SettingsSection } from '@renderer/stores/paper'
 import { echoConfirmedBy, useSendState } from '@renderer/stores/send'
 import { useI18n, useT, rowTime } from '@renderer/lib/i18n'
 import { useOrKeyStatus, useModels } from '@renderer/queries/intel'
@@ -1143,6 +1143,9 @@ function SettingsList(): React.JSX.Element {
       name: t('setAccounts'),
       sub: t('setAccountsSub', { n: accounts.data?.length ?? 0 })
     },
+    { id: 'calendars', name: t('setCalendars'), sub: t('setCalendarsSub') },
+    { id: 'privacy', name: t('setPrivacy'), sub: t('setPrivacySub') },
+    { id: 'encryption', name: t('setEncryption'), sub: t('setEncryptionSub') },
     { id: 'appearance', name: t('setAppearance'), sub: t('setAppearanceSub') },
     { id: 'style', name: t('setStyle'), sub: t('setStyleSub') },
     { id: 'sig', name: t('setSig'), sub: t('setSigSub') },
@@ -1233,9 +1236,8 @@ export function ListPane(): React.JSX.Element {
         const cur = rows.findIndex((r) => r.id === st.selTaskId)
         st.setSelTaskId(rows[clamp((cur === -1 ? 0 : cur) + dir, rows.length)].id)
       } else if (st.view === 'settings') {
-        const order = ['accounts', 'appearance', 'style', 'sig', 'intel', 'tech'] as const
-        const cur = order.indexOf(st.setSel)
-        st.setSetSel(order[clamp(cur + dir, order.length)])
+        const cur = SETTINGS_ORDER.indexOf(st.setSel)
+        st.setSetSel(SETTINGS_ORDER[clamp(cur + dir, SETTINGS_ORDER.length)])
       }
     }
     window.addEventListener('paper:move', onMove)
@@ -1293,6 +1295,16 @@ export function ListPane(): React.JSX.Element {
             </button>
             <span>
               <span style={{ color: 'var(--ink)' }}>{helpKey}</span> {t('keyKeys')}
+            </span>
+          </>
+        ) : view !== 'inbox' && view !== 'compose' ? (
+          // Outside the mail views only the keys that work here (audit B7)
+          <>
+            <span>
+              <span style={{ color: 'var(--ink)' }}>j/k</span> {t('keyMove')}
+            </span>
+            <span>
+              <span style={{ color: 'var(--ink)' }}>?</span> {t('keyKeys')}
             </span>
           </>
         ) : (

@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { invoke, onPush } from '@renderer/lib/ipc'
 import { clearRendererDiagnostics, rendererDiagnostics } from '@renderer/lib/diagnostics'
 import { foregroundPerf } from '@renderer/lib/foreground-perf'
-import { loadStartupFrameSettings, TEXT_SCALE, usePaper } from '@renderer/stores/paper'
+import { loadStartupFrameSettings, railOpen, TEXT_SCALE, usePaper } from '@renderer/stores/paper'
 import { reportStartupInboxUsable } from '@renderer/lib/startup-signal'
 import { initDraftAutosave } from '@renderer/features/paper/draft-autosave'
 import { onboardingBootDecision } from '@renderer/features/paper/onboarding-steps'
@@ -33,6 +33,9 @@ import { TaskSheet } from '@renderer/features/paper/TaskSheet'
 import {
   AccountsSheet,
   AppearanceSheet,
+  CalendarsSheet,
+  EncryptionSheet,
+  PrivacySheet,
   IntelSheet,
   StyleSheetView
 } from '@renderer/features/paper/SettingsSheets'
@@ -65,7 +68,7 @@ const CLASSIC_RAIL_WIDTH = 52
 function PanelGate(): React.JSX.Element {
   const t = useT()
   const showList = usePaper((s) => s.showList)
-  const showRail = usePaper((s) => s.showRail)
+  const showRail = usePaper(railOpen)
   const showFolderPane = usePaper((s) => s.showFolderPane)
   const paneWidths = usePaper((s) => s.paneWidths)
   const pinned = usePaper((s) => s.pinnedPanes)
@@ -131,6 +134,9 @@ function CenterSheet(): React.JSX.Element {
       {view === 'tasks' && <TaskSheet />}
       {view === 'calendar' && <CalendarSheet />}
       {view === 'settings' && setSel === 'accounts' && <AccountsSheet />}
+      {view === 'settings' && setSel === 'calendars' && <CalendarsSheet />}
+      {view === 'settings' && setSel === 'privacy' && <PrivacySheet />}
+      {view === 'settings' && setSel === 'encryption' && <EncryptionSheet />}
       {view === 'settings' && setSel === 'appearance' && <AppearanceSheet />}
       {view === 'settings' && setSel === 'style' && <StyleSheetView />}
       {view === 'settings' && setSel === 'sig' && <SigSheet />}

@@ -28,6 +28,8 @@ const WRITABLE_EXACT = new Set([
   'ui.textSize',
   // Column widths as JSON {folders,list,rail}; folder pane on/off
   'ui.paneWidths',
+  // Owl rail per view outside the inbox, JSON {view: boolean}
+  'ui.railByView',
   'ui.showFolderPane',
   // Folder view + sync of custom folders; '1' = on
   'mail.showFolders',

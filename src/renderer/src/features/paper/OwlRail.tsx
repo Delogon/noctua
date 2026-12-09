@@ -150,11 +150,12 @@ export function OwlRail(): React.JSX.Element {
         </span>
       </div>
 
-      <RailCard>
-        <div className="mlabel" style={{ color: 'var(--ac)' }}>
-          {t('railDrafts')}
-        </div>
-        {railDrafts.length > 0 ? (
+      {/* Empty cards are hidden (audit B3): the rail shows only what needs you */}
+      {railDrafts.length > 0 && (
+        <RailCard>
+          <div className="mlabel" style={{ color: 'var(--ac)' }}>
+            {t('railDrafts')}
+          </div>
           <>
             {railDrafts.slice(0, RAIL_DRAFT_LIMIT).map((d, i) => (
               <div
@@ -220,19 +221,8 @@ export function OwlRail(): React.JSX.Element {
               </div>
             )}
           </>
-        ) : (
-          <div
-            style={{
-              font: '400 var(--fs-xs)/1.55 var(--serif)',
-              fontStyle: 'italic',
-              color: 'var(--faint)',
-              marginTop: 8
-            }}
-          >
-            {t('railDraftNone').replace('{v}', '⌘D')}
-          </div>
-        )}
-      </RailCard>
+        </RailCard>
+      )}
 
       <RailCard>
         <div className="flex items-baseline">
@@ -283,56 +273,62 @@ export function OwlRail(): React.JSX.Element {
 
       <RailAgenda />
 
-      <RailCard>
-        <div className="flex items-baseline">
-          <span className="mlabel" style={{ color: 'var(--ac)' }}>
-            {t('railWaitingHead')}
-          </span>
-          <button
-            type="button"
-            onClick={() => usePaper.getState().setView('waiting')}
-            className="btn-bare ml-auto"
-            style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}
-          >
-            {t('railWaitingArrow', { n: waiting.length })}
-          </button>
-        </div>
-        {waiting.slice(0, 2).map((w, i) => (
-          <div key={w.messageId} className="flex items-center gap-2" style={{ marginTop: 8 }}>
-            <span
-              className="min-w-0 flex-1 truncate"
-              style={{ font: '400 var(--fs-sm) var(--serif)' }}
-            >
-              {w.toAddrs[0] ?? '?'}{' '}
-              <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--ac)' }}>
-                {w.daysWaiting === 0 ? t('today') : `${w.daysWaiting}d`}
-              </span>
+      {waiting.length > 0 && (
+        <RailCard>
+          <div className="flex items-baseline">
+            <span className="mlabel" style={{ color: 'var(--ac)' }}>
+              {t('railWaitingHead')}
             </span>
             <button
               type="button"
-              onClick={() => {
-                usePaper.getState().setView('waiting')
-                usePaper.getState().setSelWaitingId(w.messageId)
-              }}
-              className="btn-bare flex-none"
-              style={{
-                font: '500 var(--fs-xs) var(--mono)',
-                padding: '2px 8px',
-                ...(i === 0
-                  ? { color: 'var(--paper)', background: 'var(--ink)' }
-                  : { color: 'var(--muted)', border: '1px solid var(--hairline)' })
-              }}
+              onClick={() => usePaper.getState().setView('waiting')}
+              className="btn-bare ml-auto"
+              style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}
             >
-              {t('nudgeBtn')}
+              {t('railWaitingArrow', { n: waiting.length })}
             </button>
           </div>
-        ))}
-        <div
-          style={{ font: '400 var(--fs-xs)/1.5 var(--mono)', color: 'var(--faint)', marginTop: 9 }}
-        >
-          {t('railNudgeNote')}
-        </div>
-      </RailCard>
+          {waiting.slice(0, 2).map((w, i) => (
+            <div key={w.messageId} className="flex items-center gap-2" style={{ marginTop: 8 }}>
+              <span
+                className="min-w-0 flex-1 truncate"
+                style={{ font: '400 var(--fs-sm) var(--serif)' }}
+              >
+                {w.toAddrs[0] ?? '?'}{' '}
+                <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--ac)' }}>
+                  {w.daysWaiting === 0 ? t('today') : `${w.daysWaiting}d`}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  usePaper.getState().setView('waiting')
+                  usePaper.getState().setSelWaitingId(w.messageId)
+                }}
+                className="btn-bare flex-none"
+                style={{
+                  font: '500 var(--fs-xs) var(--mono)',
+                  padding: '2px 8px',
+                  ...(i === 0
+                    ? { color: 'var(--paper)', background: 'var(--ink)' }
+                    : { color: 'var(--muted)', border: '1px solid var(--hairline)' })
+                }}
+              >
+                {t('nudgeBtn')}
+              </button>
+            </div>
+          ))}
+          <div
+            style={{
+              font: '400 var(--fs-xs)/1.5 var(--mono)',
+              color: 'var(--faint)',
+              marginTop: 9
+            }}
+          >
+            {t('railNudgeNote')}
+          </div>
+        </RailCard>
+      )}
 
       <div className="mt-auto flex-none border-t border-hairline" style={{ padding: '9px 2px 0' }}>
         <div className="mlabel" style={{ color: 'var(--muted)' }}>

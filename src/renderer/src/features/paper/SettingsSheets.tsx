@@ -393,12 +393,37 @@ export function AccountsSheet(): React.JSX.Element {
       >
         {t('accountsFootnote')}
       </div>
-      <div className="double-rule" style={{ marginTop: 18 }} />
+    </SheetShell>
+  )
+}
+
+/** Settings › Calendars & contacts: CalDAV calendars, address books and task sync. */
+export function CalendarsSheet(): React.JSX.Element {
+  const t = useT()
+  return (
+    <SheetShell title={t('setCalendars')} sub={t('calendarsSheetSub')}>
       <CalendarAccountsSection />
       <TasksSyncSection />
-      <div className="double-rule" style={{ marginTop: 18 }} />
+    </SheetShell>
+  )
+}
+
+/** Settings › Privacy & security: remote images, link tracking, spam and phishing, app lock. */
+export function PrivacySheet(): React.JSX.Element {
+  const t = useT()
+  return (
+    <SheetShell title={t('setPrivacy')} sub={t('privacySheetSub')}>
       <RemoteImagesPrivacy />
       <SecuritySettings />
+    </SheetShell>
+  )
+}
+
+/** Settings › Encryption: OpenPGP and S/MIME keys, automatic encryption and key lookup. */
+export function EncryptionSheet(): React.JSX.Element {
+  const t = useT()
+  return (
+    <SheetShell title={t('setEncryption')} sub={t('encryptionSheetSub')}>
       <EncryptionSection />
     </SheetShell>
   )

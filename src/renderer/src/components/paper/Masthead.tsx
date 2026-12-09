@@ -1,4 +1,4 @@
-import { usePaper } from '@renderer/stores/paper'
+import { railOpen, usePaper } from '@renderer/stores/paper'
 import { useOwl } from '@renderer/stores/owl'
 import { useI18n, useT, mastheadDate } from '@renderer/lib/i18n'
 import { useMboxCounts } from '@renderer/queries/threads'
@@ -76,7 +76,8 @@ function PanelIcon({
 export function Masthead(): React.JSX.Element {
   const t = useT()
   const lang = useI18n((s) => s.lang)
-  const { view, setView, setSetSel, showList, showRail, toggleList, toggleRail } = usePaper()
+  const { view, setView, setSetSel, showList, toggleList, toggleRail } = usePaper()
+  const showRail = usePaper(railOpen)
   const localOnly = useLocalOnly().data === true
   const counts = useMboxCounts(null)
   const followups = useFollowups()

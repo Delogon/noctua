@@ -821,6 +821,27 @@ const table = {
   setStyleSub: { en: 'one per address', de: 'einer pro Adresse' },
   setIntelSubNoKey: { en: 'bring your own OpenRouter key', de: 'eigener OpenRouter-Schlüssel' },
   setIntelSub: { en: '{scan} scans · {write} writes', de: '{scan} scannt · {write} schreibt' },
+  setCalendars: { en: 'Calendars & contacts', de: 'Kalender & Kontakte' },
+  setCalendarsSub: { en: 'CalDAV, CardDAV, task sync', de: 'CalDAV, CardDAV, Aufgaben-Sync' },
+  calendarsSheetSub: {
+    en: 'Calendars, address books and task lists from your servers',
+    de: 'Kalender, Adressbücher und Aufgabenlisten von deinen Servern'
+  },
+  setPrivacy: { en: 'Privacy & security', de: 'Datenschutz & Sicherheit' },
+  setPrivacySub: {
+    en: 'remote images, spam, app lock',
+    de: 'externe Bilder, Spam, App-Sperre'
+  },
+  privacySheetSub: {
+    en: 'What an email may load, spam and phishing, and locking Noctua',
+    de: 'Was E-Mails nachladen dürfen, Spam und Phishing, und die App-Sperre'
+  },
+  setEncryption: { en: 'Encryption', de: 'Verschlüsselung' },
+  setEncryptionSub: { en: 'OpenPGP and S/MIME keys', de: 'OpenPGP- und S/MIME-Schlüssel' },
+  encryptionSheetSub: {
+    en: 'Your keys, your contacts’ keys and when email is encrypted',
+    de: 'Deine Schlüssel, die deiner Kontakte und wann E-Mails verschlüsselt werden'
+  },
   setTech: { en: 'Under the hood', de: 'Unter der Haube' },
   setTechSub: { en: 'how the owl thinks — in pictures', de: 'wie die Eule denkt – in Bildern' },
   connectedAddresses: { en: 'Connected addresses', de: 'Verbundene Adressen' },

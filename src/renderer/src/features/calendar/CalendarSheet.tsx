@@ -97,7 +97,7 @@ function NoAccount(): React.JSX.Element {
         type="button"
         className="ink-btn"
         onClick={() => {
-          setSetSel('accounts')
+          setSetSel('calendars')
           setView('settings')
         }}
       >
