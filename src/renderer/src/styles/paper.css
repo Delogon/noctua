@@ -5836,3 +5836,105 @@ body.pane-resizing iframe {
 .classic-topbar .localonly-badge__dot {
   background: #ffffff;
 }
+
+/* App lock (Touch ID): the only thing on screen while locked */
+.app-lock {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-app-region: drag;
+}
+
+.app-lock__card {
+  display: grid;
+  max-width: 380px;
+  gap: 10px;
+  justify-items: center;
+  padding: 32px 36px;
+  border: 1px solid var(--ink);
+  background: var(--sheet);
+  text-align: center;
+  -webkit-app-region: no-drag;
+}
+
+.app-lock__title {
+  font: 500 21px var(--serif);
+}
+
+.app-lock__note {
+  color: var(--secondary);
+  font: 400 10px/1.5 var(--mono);
+}
+
+.app-lock__button {
+  margin-top: 6px;
+  padding: 9px 16px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+  font: 500 10px var(--mono);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.app-lock__button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.app-lock__button:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.app-lock__button--quiet {
+  margin-top: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.app-lock__password {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.app-lock__label {
+  color: var(--secondary);
+  font: 400 9.5px var(--mono);
+}
+
+.app-lock__row {
+  display: flex;
+  gap: 6px;
+}
+
+.app-lock__row .app-lock__button {
+  margin-top: 0;
+}
+
+.app-lock__input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 12px var(--mono);
+}
+
+.app-lock__input:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 1px;
+}
+
+.app-lock__error {
+  color: var(--ac);
+  font: 400 9.5px/1.5 var(--mono);
+}

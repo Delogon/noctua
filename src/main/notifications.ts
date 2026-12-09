@@ -1,4 +1,5 @@
 import { app, Notification, BrowserWindow } from 'electron'
+import { appLock } from './app-lock'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import type { PushChannel, PushPayload } from '@shared/ipc-contract'
 import icon from '../../resources/icon.png?asset'
@@ -25,6 +26,8 @@ function enabled(): boolean {
  * summary (vuln-0015). Privacy by default — only an explicit '0' shows content.
  */
 function hideContent(): boolean {
+  // A locked app never shows sender or subject, whatever the setting says
+  if (appLock.isLocked()) return true
   return getSetting('notifications.hideContent') !== '0'
 }
 

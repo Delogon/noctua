@@ -105,7 +105,10 @@ const READONLY_EXACT = new Set([
   'ai.draftProfile',
   'ai.sttProfile',
   'ai.decisionProfile',
-  'privacy.localOnly'
+  'privacy.localOnly',
+  // App lock: written only via appLock:configure (needs Touch ID to switch on)
+  'security.appLock',
+  'security.appLockMinutes'
 ])
 const READONLY_PATTERNS = [
   new RegExp(`^ai\\.styleProfile\\.${ID}$`),

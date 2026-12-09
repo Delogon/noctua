@@ -8,6 +8,7 @@ import {
 } from '@shared/ipc-contract'
 import { isTrustedIpcSender, sanitizeIpcError, type TrustedAppPages } from '../security'
 import { metrics } from '../diagnostics/metrics'
+import { appLock, allowedWhileLocked } from '../app-lock'
 
 /**
  * Binds the IPC contract to concrete handlers. Input and output of every call
@@ -36,6 +37,11 @@ export function registerIpcHandlers(
       if (!trusted) {
         console.error(`[ipc] ${channel}: Sender abgelehnt (${frame?.url ?? 'kein Frame'})`)
         throw new Error('Nicht erlaubt')
+      }
+
+      // App lock: a locked window gets nothing but the lock screen's own calls
+      if (appLock.isLocked() && !allowedWhileLocked(channel, rawInput)) {
+        throw new Error('Locked')
       }
 
       let phase: 'input' | 'output' | 'handler' = 'input'

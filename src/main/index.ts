@@ -7,6 +7,7 @@ import { openDb, closeDb, getLastDbOpenTiming } from './db'
 import { startDbMaintenance } from './db/optimize'
 import { DatabaseTooNewError } from './db/migrate'
 import { DbKeyError } from './db/encryption'
+import { appLock } from './app-lock'
 import { registerIpcHandlers, pushToWindow } from './ipc/register'
 import { handlers, setHandlerPush } from './ipc/handlers'
 import { seedFromEnv } from './auth/seed'
@@ -122,6 +123,8 @@ function createWindow(startupCreateStartAt?: number): BrowserWindow {
   })
 
   mainWindow = win
+  win.on('focus', () => appLock.windowFocusChanged(true))
+  win.on('blur', () => appLock.windowFocusChanged(false))
   let readyToShowRecorded = false
   win.on('ready-to-show', () => {
     if (trackStartupWindow && !readyToShowRecorded) {
@@ -379,6 +382,8 @@ app
         followupRadar.isBusy()
     )
 
+    // Before the window exists: a locked app never shows mail first
+    appLock.init(push)
     outboxWorker.init(db, push)
     outboxWorker.start()
     initNotifications(db, push)

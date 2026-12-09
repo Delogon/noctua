@@ -13,6 +13,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
+import { AppLockGate } from './components/AppLockGate'
 import { startLongTaskObserver } from './lib/diagnostics'
 import { foregroundPerf, registerQueryCacheProbe } from './lib/foreground-perf'
 import { configureBudgetReporting } from './lib/perf-budget'
@@ -41,7 +42,9 @@ registerQueryCacheProbe((queryKey) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      <AppLockGate>
+        <App />
+      </AppLockGate>
     </QueryClientProvider>
   </StrictMode>
 )

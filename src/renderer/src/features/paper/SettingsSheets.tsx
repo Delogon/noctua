@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DraftCalendarToggle } from '@renderer/features/settings/DraftCalendarToggle'
 import { LocalThinkingToggle } from '@renderer/features/settings/LocalThinkingToggle'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@renderer/lib/ipc'
 import { useAccounts } from '@renderer/queries/accounts'
 import { CalendarAccountsSection } from '@renderer/features/settings/CalendarAccountsSection'
@@ -1085,6 +1085,163 @@ function SecuritySettings(): React.JSX.Element {
         label={t('securityAutoJunkToggle')}
         note={t('securityAutoJunkNote')}
       />
+      <AppLockSettings />
+    </div>
+  )
+}
+
+const APP_LOCK_MINUTES = [0, 1, 5, 15, 60] as const
+
+/** App lock with Touch ID: off by default, only offered where Touch ID works. */
+function AppLockSettings(): React.JSX.Element {
+  const t = useT()
+  const queryClient = useQueryClient()
+  const status = useQuery({
+    queryKey: ['app-lock'],
+    queryFn: () => invoke('appLock:status', undefined)
+  })
+  const [error, setError] = useState<string | null>(null)
+  // Switching on (or changing the password) opens a small password form
+  const [setting, setSetting] = useState(false)
+  const [first, setFirst] = useState('')
+  const [second, setSecond] = useState('')
+  const configure = (
+    opts: { enabled?: boolean; minutes?: number; password?: string },
+    done?: () => void
+  ): void => {
+    setError(null)
+    void invoke('appLock:configure', opts).then((r) => {
+      if (!r.ok) setError(t(r.error === 'password' ? 'appLockPasswordShort' : 'appLockFailed'))
+      else done?.()
+      void queryClient.invalidateQueries({ queryKey: ['app-lock'] })
+    })
+  }
+  const s = status.data
+  if (!s) return <></>
+  const on = s.enabled
+  const savePassword = (event: React.FormEvent): void => {
+    event.preventDefault()
+    if (first.length < 6) return setError(t('appLockPasswordShort'))
+    if (first !== second) return setError(t('appLockPasswordMismatch'))
+    configure({ ...(on ? {} : { enabled: true }), password: first }, () => {
+      setSetting(false)
+      setFirst('')
+      setSecond('')
+    })
+  }
+  const fieldStyle: React.CSSProperties = {
+    font: '400 11px var(--mono)',
+    padding: '5px 8px',
+    border: '1px solid var(--hair)',
+    background: 'var(--paper)',
+    color: 'var(--ink)',
+    width: 180
+  }
+  return (
+    <div>
+      <PrivacyToggle
+        on={on}
+        onToggle={() => {
+          setError(null)
+          if (on) configure({ enabled: false })
+          else setSetting((v) => !v)
+        }}
+        label={t(s.available ? 'appLockToggle' : 'appLockTogglePassword')}
+        note={t('appLockNote')}
+      />
+      {setting && (
+        <form
+          onSubmit={savePassword}
+          className="flex flex-wrap items-center gap-2"
+          style={{ margin: '8px 0 0 34px' }}
+        >
+          <div style={{ width: '100%', font: '400 9.5px/1.5 var(--mono)', color: 'var(--muted)' }}>
+            {t(s.available ? 'appLockPasswordWhy' : 'appLockPasswordWhyNoTouch')}
+          </div>
+          <input
+            type="password"
+            autoComplete="new-password"
+            aria-label={t('appLockPasswordNew')}
+            placeholder={t('appLockPasswordNew')}
+            value={first}
+            onChange={(e) => setFirst(e.target.value)}
+            style={fieldStyle}
+            autoFocus
+          />
+          <input
+            type="password"
+            autoComplete="new-password"
+            aria-label={t('appLockPasswordRepeat')}
+            placeholder={t('appLockPasswordRepeat')}
+            value={second}
+            onChange={(e) => setSecond(e.target.value)}
+            style={fieldStyle}
+          />
+          <button
+            type="submit"
+            className="btn-bare"
+            style={{
+              font: '500 10px var(--mono)',
+              color: 'var(--ink)',
+              textDecoration: 'underline'
+            }}
+          >
+            {t(on ? 'appLockPasswordSave' : 'appLockTurnOn')}
+          </button>
+          <button
+            type="button"
+            className="btn-bare"
+            onClick={() => {
+              setSetting(false)
+              setError(null)
+            }}
+            style={{ font: '500 10px var(--mono)', color: 'var(--muted)' }}
+          >
+            {t('cancel')}
+          </button>
+        </form>
+      )}
+      {on && (
+        <div className="flex flex-wrap items-center gap-2" style={{ margin: '6px 0 0 34px' }}>
+          <span style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)' }}>
+            {t('appLockAfter')}
+          </span>
+          {APP_LOCK_MINUTES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="btn-bare"
+              aria-pressed={s.minutes === m}
+              onClick={() => configure({ minutes: m })}
+              style={{
+                font: '500 10px var(--mono)',
+                color: s.minutes === m ? 'var(--ink)' : 'var(--muted)',
+                textDecoration: s.minutes === m ? 'underline' : 'none'
+              }}
+            >
+              {m === 0 ? t('appLockOnlyAway') : t('appLockMinutes', { n: m })}
+            </button>
+          ))}
+          {!setting && (
+            <button
+              type="button"
+              className="btn-bare"
+              onClick={() => setSetting(true)}
+              style={{ font: '500 10px var(--mono)', color: 'var(--muted)', marginLeft: 8 }}
+            >
+              {t(s.hasPassword ? 'appLockPasswordChange' : 'appLockPasswordSet')}
+            </button>
+          )}
+        </div>
+      )}
+      {error && (
+        <div
+          role="alert"
+          style={{ font: '400 9.5px var(--mono)', color: 'var(--ac)', marginTop: 4 }}
+        >
+          {error}
+        </div>
+      )}
     </div>
   )
 }

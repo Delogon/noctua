@@ -940,6 +940,38 @@ export const invokeContract = {
     input: z.object({ threadKey: z.string().min(1).max(512) }),
     output: z.object({ ok: z.boolean() })
   },
+  'appLock:status': {
+    input: z.void(),
+    output: z.object({
+      enabled: z.boolean(),
+      available: z.boolean(),
+      /** an unlock password is set (the fallback when Touch ID is not there) */
+      hasPassword: z.boolean(),
+      locked: z.boolean(),
+      minutes: z.number()
+    })
+  },
+  'appLock:unlock': {
+    /** no password = Touch ID */
+    input: z.object({ password: z.string().max(1024).optional() }).optional(),
+    output: z.object({
+      ok: z.boolean(),
+      error: z.enum(['unavailable', 'failed', 'wait']).optional(),
+      retryAfter: z.number().optional()
+    })
+  },
+  'appLock:configure': {
+    input: z.object({
+      enabled: z.boolean().optional(),
+      minutes: z.number().int().optional(),
+      password: z.string().max(1024).optional()
+    }),
+    output: z.object({ ok: z.boolean(), error: z.string().optional() })
+  },
+  'appLock:lockNow': {
+    input: z.void(),
+    output: z.object({ ok: z.literal(true) })
+  },
   'outbox:sendNow': {
     input: z.object({ outboxId: z.number() }),
     output: z.object({ ok: z.boolean() })
@@ -1357,6 +1389,7 @@ export const pushContract = {
   'followups:changed': z.object({}),
   'tasks:changed': z.object({}),
   'diagnostics:request': z.object({ action: z.enum(['collect', 'reset']) }),
+  'appLock:changed': z.object({ locked: z.boolean() }),
   'outbox:changed': z.object({
     outboxId: z.number(),
     state: z.enum(['pending', 'sending', 'sent', 'canceled', 'error', 'unknown'])
