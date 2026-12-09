@@ -439,7 +439,7 @@ function PaperPaletteOpen(): React.JSX.Element {
             aria-label={t('voiceQueryStart')}
             aria-pressed={dictation.state === 'listening'}
             style={{
-              font: '500 10px var(--mono)',
+              font: '500 var(--fs-xs) var(--mono)',
               color: dictation.state === 'listening' ? 'var(--ac)' : 'var(--muted)'
             }}
           >
@@ -496,13 +496,19 @@ export function HelpOverlay(): React.JSX.Element | null {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-baseline gap-2.5">
-          <span style={{ font: '500 19px var(--serif)' }}>{t('helpTitle')}</span>
-          <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>{t('helpSub')}</span>
+          <span style={{ font: '500 var(--fs-xl) var(--serif)' }}>{t('helpTitle')}</span>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
+            {t('helpSub')}
+          </span>
         </div>
         {!singleKeys && (
           <div
             role="note"
-            style={{ font: '400 12px var(--serif)', color: 'var(--secondary)', marginTop: 10 }}
+            style={{
+              font: '400 var(--fs-sm) var(--serif)',
+              color: 'var(--secondary)',
+              marginTop: 10
+            }}
           >
             {t('helpSingleKeysOff')}
           </div>
@@ -520,7 +526,9 @@ export function HelpOverlay(): React.JSX.Element | null {
                   style={{ padding: '5px 0' }}
                 >
                   <span className="kbd flex-none">{row.keys}</span>
-                  <span style={{ font: '400 13px var(--serif)', color: 'var(--secondary)' }}>
+                  <span
+                    style={{ font: '400 var(--fs-md) var(--serif)', color: 'var(--secondary)' }}
+                  >
                     {row.desc}
                   </span>
                 </div>
@@ -532,7 +540,11 @@ export function HelpOverlay(): React.JSX.Element | null {
         <div className="flex flex-wrap" style={{ gap: '4px 34px', marginTop: 6 }}>
           <div
             className="flex items-center gap-2.5"
-            style={{ padding: '2px 0', font: '400 10px var(--mono)', color: 'var(--muted)' }}
+            style={{
+              padding: '2px 0',
+              font: '400 var(--fs-xs) var(--mono)',
+              color: 'var(--muted)'
+            }}
           >
             <span
               aria-hidden="true"
@@ -542,7 +554,11 @@ export function HelpOverlay(): React.JSX.Element | null {
           </div>
           <div
             className="flex items-center gap-2.5"
-            style={{ padding: '2px 0', font: '400 10px var(--mono)', color: 'var(--muted)' }}
+            style={{
+              padding: '2px 0',
+              font: '400 var(--fs-xs) var(--mono)',
+              color: 'var(--muted)'
+            }}
           >
             <span
               aria-hidden="true"
@@ -553,7 +569,7 @@ export function HelpOverlay(): React.JSX.Element | null {
         </div>
         <div
           style={{
-            font: '400 11.5px var(--serif)',
+            font: '400 var(--fs-xs) var(--serif)',
             fontStyle: 'italic',
             color: 'var(--faint)',
             marginTop: 14

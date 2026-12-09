@@ -72,11 +72,11 @@ export function NetworkConnections(): React.JSX.Element {
             >
               <span
                 className="flex-none"
-                style={{ font: '500 8.5px var(--mono)', letterSpacing: 1, width: 118 }}
+                style={{ font: '500 var(--fs-xs) var(--mono)', letterSpacing: 0, width: 118 }}
               >
                 {t(KIND_LABEL[c.kind])}
               </span>
-              <span className="min-w-0 flex-1" style={{ font: '400 11px var(--mono)' }}>
+              <span className="min-w-0 flex-1" style={{ font: '400 var(--fs-xs) var(--mono)' }}>
                 {c.label && <span>{c.label} · </span>}
                 <span style={{ color: 'var(--muted)' }}>{c.host ?? '—'}</span>
                 {c.tasks.length > 0 && (
@@ -89,8 +89,8 @@ export function NetworkConnections(): React.JSX.Element {
               <span
                 className="flex-none"
                 style={{
-                  font: '500 8.5px var(--mono)',
-                  letterSpacing: 0.6,
+                  font: '500 var(--fs-xs) var(--mono)',
+                  letterSpacing: 0,
                   color: c.scope === 'local' ? 'var(--ac)' : 'var(--muted)'
                 }}
               >
@@ -98,7 +98,7 @@ export function NetworkConnections(): React.JSX.Element {
               </span>
               <span
                 className="flex-none"
-                style={{ font: '500 8.5px var(--mono)', letterSpacing: 0.6, width: 96 }}
+                style={{ font: '500 var(--fs-xs) var(--mono)', letterSpacing: 0, width: 96 }}
               >
                 {t(STATUS_LABEL[c.status])}
               </span>
@@ -108,7 +108,7 @@ export function NetworkConnections(): React.JSX.Element {
       </div>
       <div
         style={{
-          font: '400 11.5px/1.6 var(--serif)',
+          font: '400 var(--fs-xs)/1.6 var(--serif)',
           fontStyle: 'italic',
           color: 'var(--secondary)',
           marginTop: 10

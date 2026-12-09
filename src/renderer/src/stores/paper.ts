@@ -14,6 +14,10 @@ export type SettingsSection = 'accounts' | 'appearance' | 'style' | 'sig' | 'int
 export type PaperLayout = 'letterpress' | 'classic'
 export type Mbox = 'inbox' | 'sent' | 'spam'
 export type PaperTheme = 'light' | 'dark'
+export type TextSize = 'default' | 'large' | 'larger'
+export const TEXT_SIZES: readonly TextSize[] = ['default', 'large', 'larger']
+/** Multiplier for the type tokens (--fs-scale); the layout itself does not scale. */
+export const TEXT_SCALE: Record<TextSize, number> = { default: 1, large: 1.12, larger: 1.25 }
 export type CompMode = 'idle' | 'listening' | 'transcribing' | 'drafting' | 'ready' | 'sending'
 
 export type CompResultKind = 'transcribed' | 'generated'
@@ -100,6 +104,10 @@ interface PaperState {
   setShowFolders: (show: boolean) => void
   theme: PaperTheme
   setTheme: (theme: PaperTheme) => void
+  textSize: TextSize
+  setTextSize: (size: TextSize) => void
+  /** ⌘+ / ⌘− step through TEXT_SIZES; ⌘0 resets. */
+  stepTextSize: (delta: 1 | -1 | 0) => void
   // Columns: width (dragged) and folder bar on/off (Classic)
   paneWidths: Record<PaneId, number>
   /** persist=false while dragging, true on release (settings ui.paneWidths). */
@@ -164,7 +172,7 @@ function commitArchive(): void {
   void invoke('messages:action', { messageIds, action: 'archive' })
 }
 
-export const usePaper = create<PaperState>((set) => ({
+export const usePaper = create<PaperState>((set, get) => ({
   view: 'inbox',
   setView: (view) =>
     set((s) => {
@@ -248,6 +256,16 @@ export const usePaper = create<PaperState>((set) => ({
   setTheme: (theme) => {
     void invoke('settings:set', { key: 'ui.theme', value: theme })
     set({ theme })
+  },
+  textSize: 'default',
+  setTextSize: (textSize) => {
+    void invoke('settings:set', { key: 'ui.textSize', value: textSize })
+    set({ textSize })
+  },
+  stepTextSize: (delta) => {
+    const current = TEXT_SIZES.indexOf(get().textSize)
+    const next = delta === 0 ? 0 : Math.min(TEXT_SIZES.length - 1, Math.max(0, current + delta))
+    if (TEXT_SIZES[next] !== get().textSize) get().setTextSize(TEXT_SIZES[next])
   },
   paneWidths: {
     folders: PANE_LIMITS.folders.default,
@@ -402,6 +420,7 @@ export const STARTUP_FRAME_SETTING_KEYS = [
   'ui.layout',
   'mail.showFolders',
   'ui.theme',
+  'ui.textSize',
   'ui.showFolderPane',
   'ui.paneWidths',
   'ui.language',
@@ -426,6 +445,8 @@ export function applyStartupFrameSettings(values: StartupFrameSettings): void {
   if (values['ui.layout'] === 'classic') patch.layout = 'classic'
   if (values['mail.showFolders'] === '1') patch.showFolders = true
   if (values['ui.theme'] === 'dark') patch.theme = 'dark'
+  const textSize = values['ui.textSize']
+  if (textSize === 'large' || textSize === 'larger') patch.textSize = textSize
   if (values['ui.showFolderPane'] === '0') patch.showFolderPane = false
   if (values['keyboard.singleKeys'] === '0') patch.singleKeys = false
   const rawWidths = values['ui.paneWidths']

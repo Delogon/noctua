@@ -81,7 +81,9 @@ export function RulesSection(): React.JSX.Element {
         <span className="mlabel" style={{ color: 'var(--ac)' }}>
           {t('rulesHead')}
         </span>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>{t('rulesSub')}</span>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
+          {t('rulesSub')}
+        </span>
       </div>
 
       {/* Describe → draft: input + DRAFT key (↵ in the field does the same) */}
@@ -104,13 +106,15 @@ export function RulesSection(): React.JSX.Element {
           onClick={() => draftMut.mutate(text.trim())}
           disabled={!text.trim() || draftMut.isPending}
           className="ink-btn flex-none"
-          style={{ font: '500 10px var(--mono)', letterSpacing: 1, padding: '8px 14px' }}
+          style={{ font: '500 var(--fs-xs) var(--mono)', letterSpacing: 0, padding: '8px 14px' }}
         >
           {draftMut.isPending ? t('rulesDrafting') : t('rulesDraftBtn')}
         </button>
       </div>
       {error && (
-        <p style={{ font: '400 9.5px var(--mono)', color: 'var(--ac)', marginTop: 8 }}>{error}</p>
+        <p style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ac)', marginTop: 8 }}>
+          {error}
+        </p>
       )}
 
       {/* The draft: human description first, JSON behind the disclosure */}
@@ -123,10 +127,10 @@ export function RulesSection(): React.JSX.Element {
             marginTop: 12
           }}
         >
-          <div style={{ font: '600 13.5px var(--serif)' }}>{draft.name}</div>
+          <div style={{ font: '600 var(--fs-md) var(--serif)' }}>{draft.name}</div>
           <div
             style={{
-              font: 'italic 400 12.5px/1.5 var(--serif)',
+              font: 'italic 400 var(--fs-sm)/1.5 var(--serif)',
               color: 'var(--secondary)',
               marginTop: 4
             }}
@@ -139,8 +143,8 @@ export function RulesSection(): React.JSX.Element {
             aria-expanded={showJson}
             onClick={() => setShowJson((v) => !v)}
             style={{
-              font: '500 8.5px var(--mono)',
-              letterSpacing: 1,
+              font: '500 var(--fs-xs) var(--mono)',
+              letterSpacing: 0,
               color: 'var(--muted)',
               marginTop: 9,
               display: 'block'
@@ -154,7 +158,7 @@ export function RulesSection(): React.JSX.Element {
                 border: '1px solid var(--hairline-light)',
                 background: 'var(--card-tint)',
                 padding: '8px 10px',
-                font: '400 10px/1.5 var(--mono)',
+                font: '400 var(--fs-xs)/1.5 var(--mono)',
                 color: 'var(--secondary)',
                 maxHeight: 160,
                 overflow: 'auto',
@@ -219,7 +223,7 @@ export function RulesSection(): React.JSX.Element {
             <span
               title={rule.description ?? undefined}
               style={{
-                font: '400 13px var(--serif)',
+                font: '400 var(--fs-md) var(--serif)',
                 color: rule.enabled ? 'var(--ink)' : 'var(--secondary)',
                 flex: 1,
                 minWidth: 0,
@@ -256,7 +260,11 @@ export function RulesSection(): React.JSX.Element {
               onClick={() => deleteMut.mutate(rule.id)}
               className="btn-bare flex-none"
               aria-label={t('rulesDelete')}
-              style={{ font: '500 10px var(--mono)', color: 'var(--faint)', padding: '4px 6px' }}
+              style={{
+                font: '500 var(--fs-xs) var(--mono)',
+                color: 'var(--faint)',
+                padding: '4px 6px'
+              }}
             >
               ×
             </button>
@@ -265,7 +273,7 @@ export function RulesSection(): React.JSX.Element {
         {!decisionReady && list.some((r) => r.aiCondition) && (
           <p
             style={{
-              font: '400 9.5px var(--mono)',
+              font: '400 var(--fs-xs) var(--mono)',
               color: 'var(--ac)',
               margin: 0,
               padding: '6px 2px 2px'
@@ -277,7 +285,7 @@ export function RulesSection(): React.JSX.Element {
         {rules.data?.length === 0 && (
           <p
             style={{
-              font: 'italic 400 11.5px/1.55 var(--serif)',
+              font: 'italic 400 var(--fs-xs)/1.55 var(--serif)',
               color: 'var(--faint)',
               margin: 0,
               padding: '9px 2px 2px'

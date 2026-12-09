@@ -59,7 +59,7 @@ export function DeleteDialog({ target }: { target: DeleteTarget }): React.JSX.El
         <div className="mlabel" style={{ color: 'var(--muted)' }}>
           {t('cvDeleteTitle')}
         </div>
-        <div style={{ font: '500 17px var(--serif)', margin: '6px 0 14px' }}>
+        <div style={{ font: '500 var(--fs-lg) var(--serif)', margin: '6px 0 14px' }}>
           {target.summary || t('cvNoTitle')}
         </div>
         {askNotify && (
@@ -67,7 +67,10 @@ export function DeleteDialog({ target }: { target: DeleteTarget }): React.JSX.El
             <div className="mmeta" style={{ marginBottom: 4 }}>
               {t('cvDeleteHasAttendees', { n: attendeeCount })}
             </div>
-            <label className="flex items-start gap-2" style={{ font: '400 12px var(--serif)' }}>
+            <label
+              className="flex items-start gap-2"
+              style={{ font: '400 var(--fs-sm) var(--serif)' }}
+            >
               <input
                 type="checkbox"
                 checked={notify}

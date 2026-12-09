@@ -402,7 +402,7 @@ export function OwlView(): React.JSX.Element {
           <span className="mlabel" style={{ color: 'var(--ac)' }}>
             {t('theOwl')}
           </span>
-          <span style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
             {message.pending ? t('owlAnswering') : answeredLabel}
           </span>
         </div>
@@ -439,8 +439,8 @@ export function OwlView(): React.JSX.Element {
           const [question, ...answers] = exchange.messages
           return (
             <div key={exchange.start} style={{ marginTop: position > 0 ? 34 : 0 }}>
-              <div style={{ font: '500 21px var(--serif)' }}>{question?.content}</div>
-              <div className="mmeta" style={{ letterSpacing: '.5px', marginTop: 5 }}>
+              <div style={{ font: '500 var(--fs-xl) var(--serif)' }}>{question?.content}</div>
+              <div className="mmeta" style={{ letterSpacing: 0, marginTop: 5 }}>
                 {t('owlYouAsked', { time: rowTime(lang, question?.at ?? null) })}
               </div>
               <div style={{ borderTop: '1px solid var(--ink)', marginTop: 18 }} />
@@ -458,7 +458,7 @@ export function OwlView(): React.JSX.Element {
       <OwlGlyph pose="awake" size={44} accentLeftEye />
       <div
         style={{
-          font: 'italic 400 18px var(--serif)',
+          font: 'italic 400 var(--fs-xl) var(--serif)',
           color: 'var(--secondary)',
           marginTop: 16
         }}
@@ -467,8 +467,8 @@ export function OwlView(): React.JSX.Element {
       </div>
       <div
         style={{
-          font: '400 9px var(--mono)',
-          letterSpacing: 1,
+          font: '400 var(--fs-xs) var(--mono)',
+          letterSpacing: 0,
           color: 'var(--faint)',
           marginTop: 6
         }}
@@ -525,7 +525,7 @@ export function OwlView(): React.JSX.Element {
           aria-label={t('voiceQueryStart')}
           aria-pressed={dictation.state === 'listening'}
           style={{
-            font: '500 10px var(--mono)',
+            font: '500 var(--fs-xs) var(--mono)',
             color: dictation.state === 'listening' ? 'var(--ac)' : 'var(--muted)'
           }}
         >

@@ -42,7 +42,7 @@ function badgeStyle(color: string): React.CSSProperties {
     alignItems: 'center',
     justifyContent: 'center',
     boxSizing: 'border-box',
-    font: '600 7.5px var(--mono)',
+    font: '600 var(--fs-xs) var(--mono)',
     background: color,
     color: contrastOn(color),
     border: '1px solid color-mix(in oklab, ' + color + ' 60%, var(--ink))'
@@ -110,7 +110,7 @@ const MailRow = memo(function MailRow({
         <span
           className="min-w-0 truncate"
           style={{
-            font: `${row.unread ? 600 : 400} 13.5px var(--serif)`,
+            font: `${row.unread ? 600 : 400} var(--fs-md) var(--serif)`,
             color: row.unread ? 'var(--ink)' : 'var(--secondary)'
           }}
         >
@@ -135,7 +135,7 @@ const MailRow = memo(function MailRow({
         <div
           className="truncate"
           style={{
-            font: '400 12px var(--serif)',
+            font: '400 var(--fs-sm) var(--serif)',
             fontStyle: 'italic',
             color: row.unread ? 'var(--secondary)' : 'var(--meta)',
             marginTop: 2
@@ -147,7 +147,7 @@ const MailRow = memo(function MailRow({
       {!row.aiSummary && row.subject && (
         <div
           className="truncate"
-          style={{ font: '400 12px var(--serif)', color: 'var(--meta)', marginTop: 2 }}
+          style={{ font: '400 var(--fs-sm) var(--serif)', color: 'var(--meta)', marginTop: 2 }}
         >
           {row.subject}
         </div>
@@ -194,7 +194,11 @@ function Empty({ line, sub }: { line: string; sub: string }): React.JSX.Element 
   return (
     <div style={{ padding: '48px 24px', textAlign: 'center' }}>
       <div
-        style={{ font: '400 16px var(--serif)', fontStyle: 'italic', color: 'var(--secondary)' }}
+        style={{
+          font: '400 var(--fs-lg) var(--serif)',
+          fontStyle: 'italic',
+          color: 'var(--secondary)'
+        }}
       >
         {line}
       </div>
@@ -755,7 +759,7 @@ function InboxList(): React.JSX.Element {
           <span style={badgeStyle(color)}>{(labels.get(e.accountId) ?? '?').slice(0, 1)}</span>
           <span
             className="min-w-0 truncate"
-            style={{ font: '400 13.5px var(--serif)', color: 'var(--secondary)' }}
+            style={{ font: '400 var(--fs-md) var(--serif)', color: 'var(--secondary)' }}
           >
             {t('toName', { name: e.toNames[0] ?? '—' })}
           </span>
@@ -774,14 +778,14 @@ function InboxList(): React.JSX.Element {
           </span>
         </div>
         {e.state === 'unknown' && (
-          <div style={{ font: '400 12px var(--serif)', color: 'var(--ac)', marginTop: 2 }}>
+          <div style={{ font: '400 var(--fs-sm) var(--serif)', color: 'var(--ac)', marginTop: 2 }}>
             {t('echoSendUnknownHint')}
           </div>
         )}
         {e.subject.trim() && (
           <div
             className="truncate"
-            style={{ font: '400 12px var(--serif)', color: 'var(--meta)', marginTop: 2 }}
+            style={{ font: '400 var(--fs-sm) var(--serif)', color: 'var(--meta)', marginTop: 2 }}
           >
             {e.subject}
           </div>
@@ -920,12 +924,12 @@ function WaitingList(): React.JSX.Element {
             onClick={() => setSelWaitingId(w.messageId)}
           >
             <div className="flex items-baseline gap-1.5">
-              <span style={{ font: '600 13.5px var(--serif)' }} className="min-w-0 truncate">
+              <span style={{ font: '600 var(--fs-md) var(--serif)' }} className="min-w-0 truncate">
                 {w.toAddrs[0] ?? '—'}
               </span>
               <span
                 className="ml-auto flex-none"
-                style={{ font: '500 9.5px var(--mono)', color: 'var(--ac)' }}
+                style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--ac)' }}
               >
                 {w.daysWaiting === 0 ? t('today') : t('daysSilent', { d: w.daysWaiting })}
               </span>
@@ -933,7 +937,7 @@ function WaitingList(): React.JSX.Element {
             <div
               className="truncate"
               style={{
-                font: '400 12px var(--serif)',
+                font: '400 var(--fs-sm) var(--serif)',
                 fontStyle: 'italic',
                 color: 'var(--secondary)',
                 marginTop: 2
@@ -945,7 +949,7 @@ function WaitingList(): React.JSX.Element {
               <div style={{ marginTop: 4 }}>
                 <span
                   style={{
-                    font: '500 8.5px var(--mono)',
+                    font: '500 var(--fs-xs) var(--mono)',
                     color: 'var(--muted)',
                     border: '1px solid var(--hairline)',
                     padding: '1px 6px'
@@ -1058,7 +1062,7 @@ function TasksList(): React.JSX.Element {
                 <span
                   className="min-w-0 flex-1 truncate"
                   style={{
-                    font: '400 13.5px var(--serif)',
+                    font: '400 var(--fs-md) var(--serif)',
                     ...(done
                       ? { textDecoration: 'line-through', color: 'var(--faint)' }
                       : { color: 'var(--ink)' })
@@ -1088,7 +1092,7 @@ function TasksList(): React.JSX.Element {
                 <div
                   className="truncate"
                   style={{
-                    font: '400 11px var(--serif)',
+                    font: '400 var(--fs-xs) var(--serif)',
                     fontStyle: 'italic',
                     color: 'var(--faint)',
                     marginTop: 3,
@@ -1167,11 +1171,11 @@ function SettingsList(): React.JSX.Element {
             data-selected={setSel === r.id}
             onClick={() => setSetSel(r.id)}
           >
-            <div style={{ font: '600 13.5px var(--serif)' }}>{r.name}</div>
+            <div style={{ font: '600 var(--fs-md) var(--serif)' }}>{r.name}</div>
             <div
               className="truncate"
               style={{
-                font: '400 12px var(--serif)',
+                font: '400 var(--fs-sm) var(--serif)',
                 fontStyle: 'italic',
                 color: 'var(--secondary)',
                 marginTop: 2
@@ -1246,8 +1250,12 @@ export function ListPane(): React.JSX.Element {
       {view === 'chat' && <OwlConversationsPane />}
       {view === 'settings' && <SettingsList />}
       <div
-        className="flex flex-none items-baseline gap-3 border-t border-ink"
-        style={{ padding: '10px 18px', font: '400 9.5px var(--mono)', color: 'var(--muted)' }}
+        className="key-hints flex flex-none flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-ink"
+        style={{
+          padding: '10px 18px',
+          font: '400 var(--fs-xs) var(--mono)',
+          color: 'var(--muted)'
+        }}
       >
         {view === 'calendar' ? (
           <>

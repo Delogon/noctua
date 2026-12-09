@@ -98,6 +98,12 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
         return
       }
     }
+    // Text size: ⌘+ / ⌘= larger, ⌘− smaller, ⌘0 default (type tokens only, layout stays)
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && ['+', '=', '-', '0'].includes(e.key)) {
+      e.preventDefault()
+      paper.stepTextSize(e.key === '-' ? -1 : e.key === '0' ? 0 : 1)
+      return
+    }
     if ((e.metaKey || e.ctrlKey) && e.key === ',') {
       e.preventDefault()
       paper.setView('settings')

@@ -32,7 +32,7 @@ function MiniMonth(): React.JSX.Element {
   return (
     <div style={{ padding: '12px 18px 10px' }}>
       <div className="flex items-center gap-1" style={{ marginBottom: 6 }}>
-        <span className="min-w-0 flex-1 truncate" style={{ font: '500 13.5px var(--serif)' }}>
+        <span className="min-w-0 flex-1 truncate" style={{ font: '500 var(--fs-md) var(--serif)' }}>
           {monthDate.toLocaleDateString(locale(lang), { month: 'long', year: 'numeric' })}
         </span>
         <button
@@ -112,7 +112,7 @@ function CalendarRow({
         <span
           className="min-w-0 flex-1 truncate"
           style={{
-            font: '400 13px var(--serif)',
+            font: '400 var(--fs-md) var(--serif)',
             color: cal.visible ? 'var(--ink)' : 'var(--faint)'
           }}
         >
@@ -212,7 +212,7 @@ export function CalendarSidebar(): React.JSX.Element {
             <div
               style={{
                 padding: '6px 18px',
-                font: '400 12px var(--serif)',
+                font: '400 var(--fs-sm) var(--serif)',
                 fontStyle: 'italic',
                 color: 'var(--faint)'
               }}
@@ -242,7 +242,7 @@ export function CalendarSidebar(): React.JSX.Element {
       </div>
       <div
         className="flex flex-none items-center border-t border-hairline"
-        style={{ padding: '8px 18px', font: '400 9.5px var(--mono)', color: 'var(--muted)' }}
+        style={{ padding: '8px 18px', font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}
       >
         <button
           type="button"

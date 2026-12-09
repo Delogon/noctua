@@ -24,6 +24,8 @@ const WRITABLE_EXACT = new Set([
   'ui.layout',
   // 'light' | 'dark'
   'ui.theme',
+  // Text size: 'default' | 'large' | 'larger' (scales the type tokens, not the layout)
+  'ui.textSize',
   // Column widths as JSON {folders,list,rail}; folder pane on/off
   'ui.paneWidths',
   'ui.showFolderPane',
@@ -79,6 +81,7 @@ const WRITABLE_PATTERNS = [
 const BOOL = ['0', '1']
 const ALLOWED_VALUES: Record<string, string[]> = {
   'ui.layout': ['letterpress', 'classic'],
+  'ui.textSize': ['default', 'large', 'larger'],
   'ai.triageProvider': ['apple', 'openrouter'],
   'ai.localThinking': ['off', 'writing'],
   'mail.showFolders': BOOL,

@@ -26,7 +26,7 @@ export function TaskSyncGlyph({
       aria-label={label}
       title={label}
       style={{
-        font: '500 9px var(--mono)',
+        font: '500 var(--fs-xs) var(--mono)',
         color: state === 'conflict' ? 'var(--ac)' : 'var(--faint)'
       }}
     >

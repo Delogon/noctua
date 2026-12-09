@@ -36,7 +36,7 @@ export function EncryptionStatus({
         {t(status.title, { addr })}
       </div>
       {status.note && (
-        <div style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)', marginTop: 3 }}>
+        <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', marginTop: 3 }}>
           {t(status.note, { fpr: shortFingerprint(security.signerFingerprint) })}
         </div>
       )}

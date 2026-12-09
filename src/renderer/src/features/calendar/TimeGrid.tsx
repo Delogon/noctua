@@ -13,7 +13,7 @@ import { instanceKey, type QuickDraft } from '@renderer/stores/calendar'
 // columns line up exactly when scrollbars are present.
 
 export const HOUR_H = 44
-const GUTTER = 48
+const GUTTER = 60
 const SNAP_MIN = 15
 const WORK_START = 8
 const WORK_END = 18

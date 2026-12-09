@@ -155,7 +155,7 @@ export function InboxFilterMenu({
               disabled={!anyActive}
               onClick={clearInboxFilters}
             >
-              {t('filterClearAll').toUpperCase()}
+              {t('filterClearAll')}
             </button>
             <span>ESC</span>
           </div>

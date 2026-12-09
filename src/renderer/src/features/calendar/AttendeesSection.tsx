@@ -67,7 +67,7 @@ function Row({
   return (
     <div
       className="flex items-center gap-2"
-      style={{ font: '400 12px var(--serif)', marginTop: 4 }}
+      style={{ font: '400 var(--fs-sm) var(--serif)', marginTop: 4 }}
       data-testid="attendee-row"
     >
       <span className="min-w-0 flex-1 truncate" title={a.email}>
@@ -76,7 +76,7 @@ function Row({
       {editable && role !== 'OTHER' ? (
         <select
           className="paper-input flex-none"
-          style={{ width: 'auto', padding: '0 2px', font: '500 9.5px var(--mono)' }}
+          style={{ width: 'auto', padding: '0 2px', font: '500 var(--fs-xs) var(--mono)' }}
           aria-label={t('cvAttendeeRole', { addr: a.email })}
           value={role}
           onChange={(e) => onRole(e.target.value as AttendeeRole)}
@@ -98,7 +98,7 @@ function Row({
         <button
           type="button"
           className="btn-bare flex-none"
-          style={{ font: '500 13px var(--mono)', color: 'var(--faint)', lineHeight: 1 }}
+          style={{ font: '500 var(--fs-md) var(--mono)', color: 'var(--faint)', lineHeight: 1 }}
           aria-label={t('cvAttendeeRemove', { addr: a.email })}
           title={t('cvAttendeeRemove', { addr: a.email })}
           onClick={onRemove}
@@ -220,13 +220,13 @@ function AttendeeInput({
             >
               {s.name ? (
                 <>
-                  <span className="truncate" style={{ font: '500 12px var(--serif)' }}>
+                  <span className="truncate" style={{ font: '500 var(--fs-sm) var(--serif)' }}>
                     {s.name}
                   </span>
                   <span className="mmeta truncate">{s.addr}</span>
                 </>
               ) : (
-                <span className="truncate" style={{ font: '400 12px var(--serif)' }}>
+                <span className="truncate" style={{ font: '400 var(--fs-sm) var(--serif)' }}>
                   {s.addr}
                 </span>
               )}
@@ -337,7 +337,10 @@ export function AttendeesSection({
     <div>
       <div className="tint-card" style={{ padding: '8px 10px' }}>
         {organizer && (
-          <div className="flex items-baseline gap-2" style={{ font: '400 12px var(--serif)' }}>
+          <div
+            className="flex items-baseline gap-2"
+            style={{ font: '400 var(--fs-sm) var(--serif)' }}
+          >
             <span className="min-w-0 flex-1 truncate" title={organizer.email}>
               {organizer.name || organizer.email}
               {isMe && <span className="mmeta"> ({t('cvYou')})</span>}

@@ -105,7 +105,7 @@ export function OwlConversationsPane(): React.JSX.Element {
             + {t('owlNewChat')}
           </button>
         </span>
-        <span className="flex-none" style={{ color: 'var(--faint)', letterSpacing: 1 }}>
+        <span className="flex-none" style={{ color: 'var(--faint)', letterSpacing: 0 }}>
           {t('owlConvSub')}
         </span>
       </div>
@@ -120,7 +120,7 @@ export function OwlConversationsPane(): React.JSX.Element {
             <div className="flex items-baseline gap-1.5">
               <span
                 className="min-w-0 truncate"
-                style={{ font: '400 13.5px var(--serif)', color: 'var(--secondary)' }}
+                style={{ font: '400 var(--fs-md) var(--serif)', color: 'var(--secondary)' }}
               >
                 {row.title}
               </span>
@@ -142,7 +142,7 @@ export function OwlConversationsPane(): React.JSX.Element {
               <div
                 className="truncate"
                 style={{
-                  font: '400 12px var(--serif)',
+                  font: '400 var(--fs-sm) var(--serif)',
                   fontStyle: 'italic',
                   color: 'var(--meta)',
                   marginTop: 2
@@ -157,7 +157,7 @@ export function OwlConversationsPane(): React.JSX.Element {
           <div style={{ padding: '48px 24px', textAlign: 'center' }}>
             <div
               style={{
-                font: '400 16px var(--serif)',
+                font: '400 var(--fs-lg) var(--serif)',
                 fontStyle: 'italic',
                 color: 'var(--secondary)'
               }}

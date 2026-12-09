@@ -72,7 +72,7 @@ export function MailSecurityBanner({ messageId }: { messageId: number }): React.
         margin: '12px 0'
       }}
     >
-      <div style={{ font: '600 13.5px/1.45 var(--serif)', color: 'var(--ink)' }}>
+      <div style={{ font: '600 var(--fs-md)/1.45 var(--serif)', color: 'var(--ink)' }}>
         {t(TITLE[kind])}
       </div>
       {reasons.length > 0 && (
@@ -84,7 +84,7 @@ export function MailSecurityBanner({ messageId }: { messageId: number }): React.
             style={{
               margin: '4px 0 0',
               paddingLeft: 16,
-              font: '400 12px/1.5 var(--serif)',
+              font: '400 var(--fs-sm)/1.5 var(--serif)',
               color: 'var(--secondary)'
             }}
           >
@@ -100,7 +100,7 @@ export function MailSecurityBanner({ messageId }: { messageId: number }): React.
             type="button"
             className="btn-bare"
             style={{
-              font: '500 10.5px var(--mono)',
+              font: '500 var(--fs-xs) var(--mono)',
               color: 'var(--ink)',
               textDecoration: 'underline'
             }}
@@ -109,7 +109,7 @@ export function MailSecurityBanner({ messageId }: { messageId: number }): React.
             {t('securityMoveToJunk')}
           </button>
         )}
-        <span style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
           {t(security.model ? 'phishingNote' : 'securityRulesNote')}
         </span>
       </div>

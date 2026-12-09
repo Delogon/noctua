@@ -134,7 +134,7 @@ export function EventTimeFields({
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex items-center gap-2" style={{ font: '400 11.5px var(--serif)' }}>
+      <label className="flex items-center gap-2" style={{ font: '400 var(--fs-xs) var(--serif)' }}>
         <input
           type="checkbox"
           checked={form.allDay}

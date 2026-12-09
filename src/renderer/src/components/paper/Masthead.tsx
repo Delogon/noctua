@@ -83,14 +83,21 @@ export function Masthead(): React.JSX.Element {
   const tasks = useTasks('open')
 
   return (
-    <div
+    <header
       className="titlebar-drag flex flex-none items-center gap-4 border-b border-ink"
       style={{ padding: '16px 26px 12px 96px' }}
     >
-      <div style={{ font: '500 24px var(--serif)', fontStyle: 'italic', letterSpacing: '.5px' }}>
+      <h1
+        style={{
+          margin: 0,
+          font: '500 var(--fs-2xl) var(--serif)',
+          fontStyle: 'italic',
+          letterSpacing: 0
+        }}
+      >
         Noctua
-      </div>
-      <div className="mmeta" style={{ letterSpacing: '1px' }}>
+      </h1>
+      <div className="mmeta" style={{ letterSpacing: 0 }}>
         {mastheadDate(lang)}
       </div>
       {/* "Local only" is on: clearly visible, click leads to the toggle */}
@@ -108,9 +115,10 @@ export function Masthead(): React.JSX.Element {
           {t('localOnlyBadge')}
         </button>
       )}
-      <div
+      <nav
         className="titlebar-no-drag ml-auto flex items-center gap-3.5"
-        style={{ font: '400 10px var(--mono)' }}
+        aria-label={t('classicAppsAria')}
+        style={{ font: '400 var(--fs-md) var(--serif)' }}
       >
         <NavItem
           label={t('mastheadSearch')}
@@ -179,7 +187,7 @@ export function Masthead(): React.JSX.Element {
           />
           <ThemeToggle className="masthead-theme-toggle" />
         </span>
-      </div>
-    </div>
+      </nav>
+    </header>
   )
 }

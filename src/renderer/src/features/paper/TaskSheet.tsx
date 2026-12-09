@@ -95,12 +95,12 @@ export function TaskSheet(): React.JSX.Element {
 
   return (
     <div className="sheet-card min-w-0 flex-1 overflow-y-auto" style={{ padding: '24px 28px' }}>
-      <div className="mmeta" style={{ letterSpacing: '1.5px' }}>
+      <div className="mmeta" style={{ letterSpacing: 0 }}>
         {t('task')}
       </div>
       <div
         style={{
-          font: '500 21px var(--serif)',
+          font: '500 var(--fs-xl) var(--serif)',
           marginTop: 6,
           ...(sel.status === 'done'
             ? { textDecoration: 'line-through', color: 'var(--faint)' }
@@ -124,19 +124,19 @@ export function TaskSheet(): React.JSX.Element {
       <div className="double-rule" style={{ marginTop: 18 }} />
       {sel.sourceSubject && (
         <>
-          <div className="mmeta" style={{ marginTop: 14, letterSpacing: '1.5px' }}>
+          <div className="mmeta" style={{ marginTop: 14, letterSpacing: 0 }}>
             {t('source')}
           </div>
           <div className="tint-card" style={{ padding: '12px 14px', marginTop: 8 }}>
             <div className="flex items-baseline gap-2">
-              <span style={{ font: '600 13.5px var(--serif)' }}>
+              <span style={{ font: '600 var(--fs-md) var(--serif)' }}>
                 {srcFrom || sel.sourceSubject}
               </span>
             </div>
             {srcRest && (
               <div
                 style={{
-                  font: '400 12.5px var(--serif)',
+                  font: '400 var(--fs-sm) var(--serif)',
                   fontStyle: 'italic',
                   color: 'var(--secondary)',
                   marginTop: 3
@@ -159,7 +159,7 @@ export function TaskSheet(): React.JSX.Element {
       )}
       <div
         className="flex items-center gap-3.5"
-        style={{ marginTop: 16, font: '400 9.5px var(--mono)', color: 'var(--muted)' }}
+        style={{ marginTop: 16, font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}
       >
         <button type="button" onClick={() => toggle()} className="ink-btn">
           {t('spaceKey')} — {sel.status === 'done' ? t('spaceReopen') : t('spaceDone')}

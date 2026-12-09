@@ -77,7 +77,7 @@ export function OverrideMenu({ thread }: { thread: ThreadListItem }): React.JSX.
           <span
             style={{
               display: 'block',
-              font: '500 13.5px var(--serif)',
+              font: '500 var(--fs-md) var(--serif)',
               marginTop: 3,
               overflow: 'hidden',
               textOverflow: 'ellipsis',

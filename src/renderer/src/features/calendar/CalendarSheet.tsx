@@ -82,7 +82,11 @@ function NoAccount(): React.JSX.Element {
         <OwlGlyph pose="asleep" size={30} />
       </div>
       <div
-        style={{ font: '400 16px var(--serif)', fontStyle: 'italic', color: 'var(--secondary)' }}
+        style={{
+          font: '400 var(--fs-lg) var(--serif)',
+          fontStyle: 'italic',
+          color: 'var(--secondary)'
+        }}
       >
         {t('cvNoAccount')}
       </div>
@@ -233,7 +237,7 @@ export function CalendarSheet(): React.JSX.Element {
           </button>
           <div
             className="min-w-0 truncate"
-            style={{ font: '500 18px var(--serif)' }}
+            style={{ font: '500 var(--fs-xl) var(--serif)' }}
             aria-live="polite"
           >
             {title}

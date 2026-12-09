@@ -89,7 +89,7 @@ export function QuickCreate({
         autoFocus
         type="text"
         className="paper-input"
-        style={{ font: '500 14px var(--serif)' }}
+        style={{ font: '500 var(--fs-base) var(--serif)' }}
         placeholder={t('cvTitlePh')}
         aria-label={t('cvTitle')}
         value={form.summary}
@@ -107,7 +107,7 @@ export function QuickCreate({
         />
       </div>
       {error && (
-        <div style={{ font: '400 10px var(--mono)', color: 'var(--ac)', marginTop: 8 }}>
+        <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ac)', marginTop: 8 }}>
           {error === 'endBeforeStart'
             ? t('cvErrEnd')
             : error === 'invalidUntil'

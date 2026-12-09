@@ -18,14 +18,14 @@ type CalendarAccount = InvokeOutput<'calendar:accounts:list'>['accounts'][number
 type Discovered = InvokeOutput<'calendar:accounts:discover'>
 
 const BTN_PRIMARY: React.CSSProperties = {
-  font: '500 10px var(--mono)',
+  font: '500 var(--fs-xs) var(--mono)',
   color: 'var(--paper)',
   background: 'var(--ink)',
   padding: '5px 12px'
 }
 const BTN_GHOST: React.CSSProperties = {
-  font: '500 9px var(--mono)',
-  letterSpacing: '.5px',
+  font: '500 var(--fs-xs) var(--mono)',
+  letterSpacing: 0,
   border: '1px solid var(--rule, var(--faint))',
   color: 'var(--muted)',
   padding: '4px 10px'
@@ -65,7 +65,7 @@ export function CalendarAccountsSection(): React.JSX.Element {
           {adding ? t('cancel') : t('calAdd')}
         </button>
       </div>
-      <div style={{ font: '400 9px var(--mono)', color: 'var(--faint)', marginTop: 4 }}>
+      <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', marginTop: 4 }}>
         {t('calNote')}
       </div>
 
@@ -81,7 +81,7 @@ export function CalendarAccountsSection(): React.JSX.Element {
       {accounts.data?.length === 0 && !adding && (
         <div
           style={{
-            font: '400 11.5px/1.6 var(--serif)',
+            font: '400 var(--fs-xs)/1.6 var(--serif)',
             fontStyle: 'italic',
             color: 'var(--faint)',
             marginTop: 8
@@ -226,7 +226,7 @@ function AddCalendarForm({ onDone }: { onDone: () => void }): React.JSX.Element 
         }}
       />
       {canReuse && (
-        <label className="flex items-center gap-2" style={{ font: '400 10px var(--mono)' }}>
+        <label className="flex items-center gap-2" style={{ font: '400 var(--fs-xs) var(--mono)' }}>
           <input type="checkbox" checked={reuse} onChange={(e) => setReuse(e.target.checked)} />
           {t('calReusePassword')}
         </label>
@@ -258,12 +258,12 @@ function AddCalendarForm({ onDone }: { onDone: () => void }): React.JSX.Element 
         <button type="submit" className="btn-bare" style={BTN_PRIMARY} disabled={!ready}>
           {busy ? '···' : t('connect')}
         </button>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
           {t('calHttpsNote')}
         </span>
       </div>
       {found && (
-        <div style={{ font: '400 10px/1.6 var(--mono)', color: 'var(--ink)' }}>
+        <div style={{ font: '400 var(--fs-xs)/1.6 var(--mono)', color: 'var(--ink)' }}>
           {t('calFound', { n: found.calendars.length, host: host(found.serverUrl) })}
           {found.autoSchedule ? ` · ${t('calScheduling')}` : ''}
           <div style={{ color: 'var(--muted)' }}>
@@ -273,7 +273,7 @@ function AddCalendarForm({ onDone }: { onDone: () => void }): React.JSX.Element 
       )}
       {error && (
         <div
-          style={{ font: '400 12px var(--serif)', fontStyle: 'italic', color: 'var(--ac)' }}
+          style={{ font: '400 var(--fs-sm) var(--serif)', fontStyle: 'italic', color: 'var(--ac)' }}
           role="alert"
         >
           {error}
@@ -355,17 +355,19 @@ function CalendarAccountCard({
   return (
     <div style={{ borderTop: '1px solid var(--hairline)', paddingTop: 10, marginTop: 10 }}>
       <div className="flex items-baseline justify-between gap-2">
-        <div style={{ font: '500 12px var(--serif)', color: 'var(--ink)' }}>
+        <div style={{ font: '500 var(--fs-sm) var(--serif)', color: 'var(--ink)' }}>
           {account.name}
-          <span style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)', marginLeft: 8 }}>
+          <span
+            style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', marginLeft: 8 }}
+          >
             {account.username} · {host(account.serverUrl)}
           </span>
         </div>
         <span
           style={{
-            font: '500 9px var(--mono)',
+            font: '500 var(--fs-xs) var(--mono)',
             color: failed ? 'var(--ac)' : 'var(--muted)',
-            letterSpacing: '.5px'
+            letterSpacing: 0
           }}
         >
           {stateLabel}
@@ -376,7 +378,7 @@ function CalendarAccountCard({
       {failed && account.lastError && (
         <div
           style={{
-            font: '400 12px var(--serif)',
+            font: '400 var(--fs-sm) var(--serif)',
             fontStyle: 'italic',
             color: 'var(--ac)',
             marginTop: 4
@@ -423,11 +425,11 @@ function CalendarAccountCard({
                 flex: 'none'
               }}
             />
-            <span style={{ font: '400 11px var(--mono)', color: 'var(--ink)' }}>
+            <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
               {c.displayName}
             </span>
             {c.readOnly && (
-              <span style={{ font: '500 8.5px var(--mono)', color: 'var(--faint)' }}>
+              <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
                 {t('calReadOnly')}
               </span>
             )}
@@ -463,7 +465,7 @@ function CalendarAccountCard({
                 }
               }}
               className="paper-input"
-              style={{ padding: '3px 8px', font: '500 10px var(--mono)' }}
+              style={{ padding: '3px 8px', font: '500 var(--fs-xs) var(--mono)' }}
             />
             <button
               type="submit"
@@ -511,7 +513,7 @@ function CalendarAccountCard({
       {error && (
         <div
           style={{
-            font: '400 12px var(--serif)',
+            font: '400 var(--fs-sm) var(--serif)',
             fontStyle: 'italic',
             color: 'var(--ac)',
             marginTop: 4

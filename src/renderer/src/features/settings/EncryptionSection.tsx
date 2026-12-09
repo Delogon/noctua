@@ -30,11 +30,14 @@ const SOURCE_LABEL: Record<PeerSource, StringKey> = {
 }
 
 const linkStyle: React.CSSProperties = {
-  font: '500 10.5px var(--mono)',
+  font: '500 var(--fs-xs) var(--mono)',
   color: 'var(--ink)',
   textDecoration: 'underline'
 }
-const noteStyle: React.CSSProperties = { font: '400 9.5px var(--mono)', color: 'var(--faint)' }
+const noteStyle: React.CSSProperties = {
+  font: '400 var(--fs-xs) var(--mono)',
+  color: 'var(--faint)'
+}
 
 export function EncryptionSection(): React.JSX.Element {
   const t = useT()
@@ -101,7 +104,7 @@ function AccountKeyRow({
 
   return (
     <div style={{ marginTop: 10 }}>
-      <div style={{ font: '500 11px var(--mono)', color: 'var(--ink)' }}>{email}</div>
+      <div style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>{email}</div>
       {key ? (
         <>
           <div style={noteStyle}>
@@ -124,7 +127,7 @@ function AccountKeyRow({
                 background: 'var(--card-tint)'
               }}
             >
-              <div style={{ font: '600 11px var(--mono)', color: 'var(--ink)' }}>
+              <div style={{ font: '600 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
                 {t('pgpExpired', { date: new Date(key.expiresAt).toLocaleDateString() })}
               </div>
               <div style={noteStyle}>{t('pgpExpiredNote')}</div>
@@ -213,7 +216,7 @@ function AccountKeyRow({
               <div style={noteStyle}>{t('pgpRecoveryNote')}</div>
               <div
                 data-recovery-code
-                style={{ font: '600 13px var(--mono)', color: 'var(--ink)', marginTop: 4 }}
+                style={{ font: '600 var(--fs-md) var(--mono)', color: 'var(--ink)', marginTop: 4 }}
               >
                 {recovery}
               </div>
@@ -344,7 +347,7 @@ function SmimeCertificates({
   return (
     <div style={{ marginTop: 14 }}>
       <div className="flex items-center gap-3">
-        <span style={{ font: '400 10px var(--mono)', color: 'var(--ink)' }}>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
           {t('smimeCertsHead')}
         </span>
         <button
@@ -368,7 +371,7 @@ function SmimeCertificates({
             <button
               type="button"
               className="btn-bare"
-              style={{ ...linkStyle, fontSize: 9.5 }}
+              style={{ ...linkStyle, fontSize: 'var(--fs-xs)' }}
               onClick={() =>
                 run(async () => {
                   await invoke('smime:delete', { fingerprint: c.fingerprint })
@@ -405,7 +408,7 @@ function SmimeCertificates({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             style={{
-              font: '400 10px var(--mono)',
+              font: '400 var(--fs-xs) var(--mono)',
               padding: 4,
               border: '1px solid var(--hairline)'
             }}
@@ -469,7 +472,7 @@ function ChoiceRow({
   }
   return (
     <div style={{ marginTop: 14 }}>
-      <div style={{ font: '400 10px var(--mono)', color: 'var(--ink)' }}>{t(head)}</div>
+      <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>{t(head)}</div>
       <div className="flex flex-wrap items-center gap-3" role="radiogroup" style={{ marginTop: 4 }}>
         {options.map((o) => (
           <button

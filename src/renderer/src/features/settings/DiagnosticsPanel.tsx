@@ -222,7 +222,7 @@ function BudgetSection({ report }: { report: BudgetReport }): React.JSX.Element 
 
       <div
         style={{
-          font: '400 10.5px/1.55 var(--serif)',
+          font: '400 var(--fs-xs)/1.55 var(--serif)',
           fontStyle: 'italic',
           color: 'var(--secondary)',
           marginTop: 6
@@ -370,7 +370,7 @@ export function DiagnosticsPanel(): React.JSX.Element {
 
       <div
         style={{
-          font: '400 11.5px/1.6 var(--serif)',
+          font: '400 var(--fs-xs)/1.6 var(--serif)',
           fontStyle: 'italic',
           color: 'var(--secondary)',
           marginTop: 8

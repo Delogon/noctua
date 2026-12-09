@@ -10,22 +10,27 @@ interface SignatureContentProps {
 }
 
 function textStyleFor(key: string): React.CSSProperties {
-  if (key === 'name') return { font: '600 14px var(--serif)', color: 'var(--ink)' }
+  if (key === 'name') return { font: '600 var(--fs-base) var(--serif)', color: 'var(--ink)' }
   if (key === 'title') {
-    return { font: '400 12px var(--serif)', fontStyle: 'italic', color: 'var(--secondary)' }
+    return { font: '400 var(--fs-sm) var(--serif)', fontStyle: 'italic', color: 'var(--secondary)' }
   }
   if (key === 'studio') {
-    return { font: '500 9.5px var(--mono)', letterSpacing: 1, color: 'var(--ink)', marginTop: 3 }
+    return {
+      font: '500 var(--fs-xs) var(--mono)',
+      letterSpacing: 0,
+      color: 'var(--ink)',
+      marginTop: 3
+    }
   }
   if (key === 'claim') {
     return {
-      font: '400 12.5px var(--serif)',
+      font: '400 var(--fs-sm) var(--serif)',
       fontStyle: 'italic',
       color: 'var(--secondary)',
       marginTop: 3
     }
   }
-  return { font: '400 10px var(--mono)', color: 'var(--muted)', marginTop: 3 }
+  return { font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)', marginTop: 3 }
 }
 
 export function SignatureContent({
@@ -89,7 +94,9 @@ export function SignatureContent({
               style={{ width: '100%', height: '100%', objectFit: imageLayout.objectFit }}
             />
           ) : (
-            <span style={{ font: '400 8.5px var(--mono)', color: 'var(--faint)' }}>Bild</span>
+            <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
+              Bild
+            </span>
           )}
           {imageInput}
         </div>

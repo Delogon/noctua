@@ -89,6 +89,12 @@ describe('mail frame srcdoc', () => {
     expect(buildMailSrcdoc('<p>hi</p>', false)).toContain('Content-Security-Policy')
     expect(buildMailSrcdoc('<p>hi</p>', false)).toContain('<body><p>hi</p></body>')
   })
+
+  it('sets mail text at 15 px and scales it with the text size', () => {
+    expect(buildMailSrcdoc('<p>hi</p>', false)).toContain('font:15px/1.625')
+    expect(buildMailSrcdoc('<p>hi</p>', false, 1.25)).toContain('font:18.8px/1.625')
+    expect(buildMailSrcdoc('<p>hi</p>', false, Number.NaN)).toContain('font:15px/1.625')
+  })
 })
 
 describe('linkHostMismatch', () => {

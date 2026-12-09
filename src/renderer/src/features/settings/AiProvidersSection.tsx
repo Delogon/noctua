@@ -22,13 +22,13 @@ import { suggestIsLocal } from '@shared/local-host'
 // things that only go online on request. (Phase 1.1/1.2)
 
 const BTN_PRIMARY: React.CSSProperties = {
-  font: '500 10px var(--mono)',
+  font: '500 var(--fs-xs) var(--mono)',
   color: 'var(--paper)',
   background: 'var(--ink)',
   padding: '6px 14px'
 }
 const BTN_GHOST: React.CSSProperties = {
-  font: '500 10px var(--mono)',
+  font: '500 var(--fs-xs) var(--mono)',
   color: 'var(--ink)',
   border: '1px solid var(--hairline)',
   padding: '6px 14px'
@@ -55,8 +55,8 @@ function LocalTag({ isLocal }: { isLocal: boolean }): React.JSX.Element {
     <span
       className="flex-none"
       style={{
-        font: '500 8.5px var(--mono)',
-        letterSpacing: '.6px',
+        font: '500 var(--fs-xs) var(--mono)',
+        letterSpacing: 0,
         padding: '1px 5px',
         border: `1px solid ${isLocal ? 'var(--ac)' : 'var(--hairline)'}`,
         color: isLocal ? 'var(--ac)' : 'var(--muted)'
@@ -75,8 +75,8 @@ function ManagedTag(): React.JSX.Element {
       className="flex-none"
       title={t('profileManagedNote')}
       style={{
-        font: '500 8.5px var(--mono)',
-        letterSpacing: '.6px',
+        font: '500 var(--fs-xs) var(--mono)',
+        letterSpacing: 0,
         padding: '1px 5px',
         border: '1px solid var(--ink)',
         color: 'var(--ink)'
@@ -285,7 +285,7 @@ function ProfileEditor({
       style={{ border: '1px dashed var(--hairline)', padding: 12, marginTop: 10 }}
     >
       {managed && (
-        <div style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)' }}>
+        <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
           {t('profileManagedNote')}
         </div>
       )}
@@ -362,7 +362,7 @@ function ProfileEditor({
       {!builtin && !managed && (
         <label
           className="flex cursor-pointer items-start gap-2"
-          style={{ font: '400 10px var(--mono)', color: 'var(--ink)' }}
+          style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}
         >
           <input
             type="checkbox"
@@ -371,19 +371,22 @@ function ProfileEditor({
             style={{ marginTop: 2 }}
           />
           <span style={{ display: 'grid', gap: 2 }}>
-            <strong style={{ font: '500 10px var(--mono)' }}>{t('profileIsLocal')}</strong>
-            <span style={{ color: 'var(--faint)', font: '400 9px var(--mono)' }}>
+            <strong style={{ font: '500 var(--fs-xs) var(--mono)' }}>{t('profileIsLocal')}</strong>
+            <span style={{ color: 'var(--faint)', font: '400 var(--fs-xs) var(--mono)' }}>
               {t('profileIsLocalNote')}
             </span>
           </span>
         </label>
       )}
       {error && (
-        <div style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)' }}>✗ {error}</div>
+        <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>✗ {error}</div>
       )}
       {test && (
         <div
-          style={{ font: '400 9.5px var(--mono)', color: test.ok ? 'var(--ac)' : 'var(--muted)' }}
+          style={{
+            font: '400 var(--fs-xs) var(--mono)',
+            color: test.ok ? 'var(--ac)' : 'var(--muted)'
+          }}
         >
           {test.ok
             ? t('profileTestOk', { n: test.modelCount, ms: test.latencyMs.toLocaleString('de-DE') })
@@ -435,7 +438,7 @@ export function ProvidersCard(): React.JSX.Element {
         <span className="mlabel" style={{ color: 'var(--ac)' }}>
           {t('profilesHead')}
         </span>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
           {t('profilesSub')}
         </span>
       </div>
@@ -452,28 +455,28 @@ export function ProvidersCard(): React.JSX.Element {
                   opacity: blocked ? 0.55 : 1
                 }}
               >
-                <span style={{ font: '500 11.5px var(--mono)', color: 'var(--ink)' }}>
+                <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
                   {p.name}
                 </span>
                 <LocalTag isLocal={p.isLocal} />
                 {p.managed && <ManagedTag />}
                 <span
                   className="min-w-0 flex-1 truncate"
-                  style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}
+                  style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}
                   title={p.baseUrl}
                 >
                   {p.baseUrl.replace(/^https?:\/\//, '')} ·{' '}
                   {p.apiStyle === 'responses' ? 'responses' : 'chat'}
                 </span>
                 {blocked && (
-                  <span style={{ font: '400 8.5px var(--mono)', color: 'var(--muted)' }}>
+                  <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
                     {t('profileBlockedLocalOnly')}
                   </span>
                 )}
                 <span
                   className="flex-none"
                   style={{
-                    font: '400 9px var(--mono)',
+                    font: '400 var(--fs-xs) var(--mono)',
                     color: p.hasKey ? 'var(--ac)' : 'var(--faint)'
                   }}
                   title={p.hasKey ? t('profileKeySaved') : t('profileNoKey')}
@@ -562,7 +565,7 @@ export function TaskProviderPicker({ task }: { task: AiTaskName }): React.JSX.El
           value={current?.profileId ?? ''}
           onChange={(e) => change(e.target.value)}
           className="paper-input"
-          style={{ width: 'auto', padding: '3px 8px', font: '500 10px var(--mono)' }}
+          style={{ width: 'auto', padding: '3px 8px', font: '500 var(--fs-xs) var(--mono)' }}
         >
           {(profiles.data ?? []).map((p) => (
             <option key={p.id} value={p.id} disabled={localOnly && !p.isLocal}>
@@ -651,7 +654,7 @@ export function ProfileModelPicker({
       <div className="mmeta">{t('modelsFrom', { name: profile.name })}</div>
       {list.data?.skipped ? (
         <div className="flex items-center gap-2">
-          <span style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
             {t('modelListSkipped')}
           </span>
           <button
@@ -664,7 +667,7 @@ export function ProfileModelPicker({
           </button>
         </div>
       ) : list.isError ? (
-        <div style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)' }}>
+        <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
           ✗ {errText(list.error)}
         </div>
       ) : (
@@ -673,7 +676,7 @@ export function ProfileModelPicker({
             value={current}
             onChange={(e) => onPick(e.target.value)}
             className="paper-input"
-            style={{ font: '500 11px var(--mono)' }}
+            style={{ font: '500 var(--fs-xs) var(--mono)' }}
           >
             {!current && <option value="">{t('modelPick')}</option>}
             {options.map((id) => (
@@ -685,7 +688,7 @@ export function ProfileModelPicker({
         )
       )}
       {list.isLoading && (
-        <span style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>…</span>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>…</span>
       )}
       <div className="flex gap-2">
         <input
@@ -730,7 +733,7 @@ export function ProfileModelPicker({
             {result && (
               <span
                 style={{
-                  font: '400 9.5px var(--mono)',
+                  font: '400 var(--fs-xs) var(--mono)',
                   color: result.ok ? 'var(--ac)' : 'var(--muted)'
                 }}
               >
@@ -744,12 +747,12 @@ export function ProfileModelPicker({
           {result && !result.ok && (
             <div className="flex flex-col gap-1" style={{ maxWidth: '46em' }}>
               {result.hint && (
-                <div style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)' }}>
+                <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
                   {t('customModelHint')}: {result.hint}
                 </div>
               )}
               {(result.attempts > 0 || result.finishReason) && (
-                <div style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>
+                <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
                   {t('customModelMeta', {
                     n: result.attempts,
                     finish: result.finishReason ?? '–',
@@ -762,7 +765,7 @@ export function ProfileModelPicker({
                   <div className="mmeta">{t('customModelAnswer')}</div>
                   <pre
                     style={{
-                      font: '400 9.5px var(--mono)',
+                      font: '400 var(--fs-xs) var(--mono)',
                       color: 'var(--ink)',
                       whiteSpace: 'pre-wrap',
                       wordBreak: 'break-word',
@@ -776,7 +779,7 @@ export function ProfileModelPicker({
                   </pre>
                 </>
               ) : (
-                <div style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>
+                <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
                   {t('customModelNoAnswer')}
                 </div>
               )}
@@ -862,7 +865,7 @@ export function DecisionCard(): React.JSX.Element {
         <span className="mlabel" style={{ color: 'var(--ac)' }}>
           {t('modelDecision')}
         </span>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
           {t('modelDecisionSub')}
         </span>
       </div>
@@ -881,7 +884,7 @@ export function DecisionCard(): React.JSX.Element {
           onChange={(e) => void changeProfile(e.target.value)}
           className="paper-input"
           data-decision-profile
-          style={{ width: 'auto', padding: '3px 8px', font: '500 10px var(--mono)' }}
+          style={{ width: 'auto', padding: '3px 8px', font: '500 var(--fs-xs) var(--mono)' }}
         >
           <option value="">{t('decisionOff')}</option>
           {candidates.map((p) => (
@@ -904,7 +907,7 @@ export function DecisionCard(): React.JSX.Element {
               onChange={(e) => assign(profile.id, e.target.value)}
               className="paper-input"
               data-decision-model
-              style={{ font: '500 11px var(--mono)' }}
+              style={{ font: '500 var(--fs-xs) var(--mono)' }}
             >
               {!current?.model && <option value="">{t('modelPick')}</option>}
               {options.map((id) => (
@@ -915,12 +918,12 @@ export function DecisionCard(): React.JSX.Element {
             </select>
           ) : (
             !models.isLoading && (
-              <div style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)' }}>
+              <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
                 {models.isError ? `✗ ${errText(models.error)}` : t('decisionNoModels')}
               </div>
             )
           )}
-          <div style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>
+          <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
             {t('decisionModelHint')}
           </div>
           <div className="flex gap-2">
@@ -966,7 +969,7 @@ export function DecisionCard(): React.JSX.Element {
                 <span
                   data-decision-test
                   style={{
-                    font: '400 9.5px var(--mono)',
+                    font: '400 var(--fs-xs) var(--mono)',
                     color: activeTest.ok ? 'var(--ac)' : 'var(--muted)'
                   }}
                 >
@@ -982,7 +985,7 @@ export function DecisionCard(): React.JSX.Element {
             </div>
           )}
           {profile.isLocal && (
-            <div style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>
+            <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
               {t('decisionLocalNote')}
             </div>
           )}
@@ -1066,7 +1069,9 @@ export function OnDemandCard(): React.JSX.Element {
           {checking ? '···' : t('updateCheckBtn')}
         </button>
         {update && (
-          <span style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)' }}>{update}</span>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
+            {update}
+          </span>
         )}
       </div>
 
@@ -1074,7 +1079,9 @@ export function OnDemandCard(): React.JSX.Element {
         <span className="mlabel flex-none" style={{ color: 'var(--muted)' }}>
           {t('embedHead')}
         </span>
-        <span style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)' }}>{stateLine}</span>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
+          {stateLine}
+        </span>
         {status && !status.cached && (
           <button
             type="button"

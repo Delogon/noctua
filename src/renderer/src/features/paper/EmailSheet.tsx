@@ -99,7 +99,9 @@ function ReplyArrow({ gapLabel }: { gapLabel: string }): React.JSX.Element {
           fill="none"
         />
       </svg>
-      <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)', letterSpacing: '.5px' }}>
+      <span
+        style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', letterSpacing: 0 }}
+      >
         {gapLabel}
       </span>
     </div>
@@ -237,15 +239,15 @@ function TriageSection({ triage }: { triage: TriageInfo }): React.JSX.Element {
       </div>
       <div
         style={{
-          font: '500 9px var(--mono)',
-          letterSpacing: '.5px',
+          font: '500 var(--fs-xs) var(--mono)',
+          letterSpacing: 0,
           display: 'flex',
           alignItems: 'center',
           gap: 8,
           flexWrap: 'wrap'
         }}
       >
-        {categoryKey && <span>{t(categoryKey).toUpperCase()}</span>}
+        {categoryKey && <span>{t(categoryKey)}</span>}
         {triage.priority !== null && (
           <>
             <span aria-hidden="true">·</span>
@@ -275,7 +277,7 @@ function TriageSection({ triage }: { triage: TriageInfo }): React.JSX.Element {
           </>
         )}
       </div>
-      <div style={{ font: '400 8.5px var(--mono)', color: 'var(--faint)', marginTop: 6 }}>
+      <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', marginTop: 6 }}>
         {t('prioNote')}
       </div>
     </section>
@@ -539,7 +541,7 @@ function MessageBox({
             <div
               key={i}
               style={{
-                font: '400 14px/1.7 var(--serif)',
+                font: '400 var(--fs-base)/1.7 var(--serif)',
                 color: 'var(--body-text)',
                 marginTop: 10
               }}
@@ -573,7 +575,7 @@ function MessageBox({
                   style={{
                     margin: '8px 0 0',
                     whiteSpace: 'pre-wrap',
-                    font: '400 12.5px/1.6 var(--serif)',
+                    font: '400 var(--fs-sm)/1.6 var(--serif)',
                     color: 'var(--muted)'
                   }}
                 >
@@ -1415,7 +1417,7 @@ export function EmailSheet(): React.JSX.Element {
       ? (firstRecipient?.name ?? firstRecipient?.address ?? '?')
       : (firstRecipient?.name ?? firstRecipient?.address ?? account?.email ?? '?')
     const more = recipients.length > 1 ? ` +${recipients.length - 1}` : ''
-    return `${m.fromName ?? m.fromAddr ?? '?'} ‹${m.fromAddr ?? '?'}› → ${destination}${more} · ${rowTime(lang, m.date)}`.toUpperCase()
+    return `${m.fromName ?? m.fromAddr ?? '?'} ‹${m.fromAddr ?? '?'}› → ${destination}${more} · ${rowTime(lang, m.date)}`
   }
 
   const newestFirst = [...(messages.data ?? [])].reverse()
@@ -1461,7 +1463,7 @@ export function EmailSheet(): React.JSX.Element {
 
   return (
     <div className="sheet-card min-w-0 flex-1 overflow-y-auto" style={{ padding: '24px 28px' }}>
-      <div style={{ font: '500 21px var(--serif)' }}>
+      <div style={{ font: '500 var(--fs-xl) var(--serif)' }}>
         {listItem?.subject ?? lastMsg?.subject ?? '—'}
       </div>
 
@@ -1481,10 +1483,16 @@ export function EmailSheet(): React.JSX.Element {
           className="ink-card flex items-center gap-2.5"
           style={{ padding: '8px 12px', marginTop: 18 }}
         >
-          <span className="mlabel flex-none" style={{ fontSize: 8, color: 'var(--muted)' }}>
+          <span
+            className="mlabel flex-none"
+            style={{ fontSize: 'var(--fs-xs)', color: 'var(--muted)' }}
+          >
             {t('owlFoundTask')}
           </span>
-          <span className="min-w-0 flex-1 truncate" style={{ font: '400 13px var(--serif)' }}>
+          <span
+            className="min-w-0 flex-1 truncate"
+            style={{ font: '400 var(--fs-md) var(--serif)' }}
+          >
             ☐ {listItem.suggestedTask.label}
           </span>
           {listItem.suggestedTask.due && (
@@ -1500,7 +1508,7 @@ export function EmailSheet(): React.JSX.Element {
             onClick={() => decideTask(true)}
             className="btn-bare flex-none"
             style={{
-              font: '500 9px var(--mono)',
+              font: '500 var(--fs-xs) var(--mono)',
               color: 'var(--paper)',
               background: 'var(--ink)',
               padding: '2px 8px'
@@ -1513,7 +1521,7 @@ export function EmailSheet(): React.JSX.Element {
             onClick={() => decideTask(false)}
             className="btn-bare hit-target flex-none"
             aria-label={t('toastTaskDismissed')}
-            style={{ font: '500 9px var(--mono)', color: 'var(--muted)' }}
+            style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}
           >
             X
           </button>
@@ -1524,12 +1532,15 @@ export function EmailSheet(): React.JSX.Element {
           className="flex items-center gap-2.5"
           style={{ border: '1px solid var(--hairline)', padding: '8px 12px', marginTop: 18 }}
         >
-          <span className="mlabel flex-none" style={{ fontSize: 8, color: 'var(--ac)' }}>
+          <span
+            className="mlabel flex-none"
+            style={{ fontSize: 'var(--fs-xs)', color: 'var(--ac)' }}
+          >
             {t('inYourTasks')}
           </span>
           <span
             className="min-w-0 flex-1 truncate"
-            style={{ font: '400 13px var(--serif)', color: 'var(--secondary)' }}
+            style={{ font: '400 var(--fs-md) var(--serif)', color: 'var(--secondary)' }}
           >
             {listItem.suggestedTask.label}
           </span>
@@ -1555,13 +1566,16 @@ export function EmailSheet(): React.JSX.Element {
           className="flex items-center gap-3"
           style={{ marginTop: 16, padding: '10px 12px', border: '1px dashed var(--hairline)' }}
         >
-          <span className="mlabel flex-none" style={{ fontSize: 8, color: 'var(--muted)' }}>
+          <span
+            className="mlabel flex-none"
+            style={{ fontSize: 'var(--fs-xs)', color: 'var(--muted)' }}
+          >
             {mbox === 'spam' ? t('mboxSpam') : t('mboxSent')}
           </span>
           <span
             className="flex-1"
             style={{
-              font: '400 13px var(--serif)',
+              font: '400 var(--fs-md) var(--serif)',
               fontStyle: 'italic',
               color: 'var(--secondary)'
             }}
@@ -1574,7 +1588,7 @@ export function EmailSheet(): React.JSX.Element {
               onClick={notSpam}
               className="btn-bare flex-none"
               style={{
-                font: '500 9px var(--mono)',
+                font: '500 var(--fs-xs) var(--mono)',
                 color: 'var(--paper)',
                 background: 'var(--ink)',
                 padding: '4px 10px'
@@ -1591,7 +1605,10 @@ export function EmailSheet(): React.JSX.Element {
           {replyTarget && (
             <div style={{ margin: '0 2px 6px' }}>
               <div className="flex items-center gap-2.5" style={{ minWidth: 0 }}>
-                <span className="mlabel flex-none" style={{ fontSize: 8, color: 'var(--muted)' }}>
+                <span
+                  className="mlabel flex-none"
+                  style={{ fontSize: 'var(--fs-xs)', color: 'var(--muted)' }}
+                >
                   {t('replyScopeLabel')}
                 </span>
                 <span className="reply-chips min-w-0 flex-1">
@@ -1665,7 +1682,10 @@ export function EmailSheet(): React.JSX.Element {
               </div>
               {isReplyAll && replyCcLive.length > 0 && (
                 <div className="flex items-baseline gap-2.5" style={{ marginTop: 5, minWidth: 0 }}>
-                  <span className="mlabel flex-none" style={{ fontSize: 9, color: 'var(--ac)' }}>
+                  <span
+                    className="mlabel flex-none"
+                    style={{ fontSize: 'var(--fs-xs)', color: 'var(--ac)' }}
+                  >
                     CC
                   </span>
                   <span className="reply-chips min-w-0 flex-1">
@@ -1712,7 +1732,12 @@ export function EmailSheet(): React.JSX.Element {
                     >
                       <span
                         className="mlabel flex-none"
-                        style={{ fontSize: 8, color: 'var(--muted)', width: 34, marginTop: 7 }}
+                        style={{
+                          fontSize: 'var(--fs-xs)',
+                          color: 'var(--muted)',
+                          width: 34,
+                          marginTop: 7
+                        }}
                       >
                         {field.label}
                       </span>

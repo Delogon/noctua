@@ -11,7 +11,11 @@ export function SheetEmpty({ line, sub }: { line: string; sub: string }): React.
         <OwlGlyph pose="asleep" size={30} />
       </div>
       <div
-        style={{ font: '400 16px var(--serif)', fontStyle: 'italic', color: 'var(--secondary)' }}
+        style={{
+          font: '400 var(--fs-lg) var(--serif)',
+          fontStyle: 'italic',
+          color: 'var(--secondary)'
+        }}
       >
         {line}
       </div>

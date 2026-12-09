@@ -568,10 +568,9 @@ export function ComposeSheet(): React.JSX.Element {
   const fieldLabel: CSSProperties = {
     width: 52,
     flex: 'none',
-    font: '500 8.5px var(--mono)',
-    letterSpacing: '1.5px',
+    font: '500 var(--fs-xs) var(--mono)',
+    letterSpacing: 0,
     color: 'var(--muted)',
-    textTransform: 'uppercase',
     paddingTop: 4
   }
 
@@ -593,13 +592,15 @@ export function ComposeSheet(): React.JSX.Element {
       style={{ padding: '24px 28px' }}
       onKeyDown={revealShortcut}
     >
-      <div className="flex items-baseline gap-3">
-        <div style={{ font: '500 21px var(--serif)' }}>{t('composeHead')}</div>
-        <div className="mmeta" style={{ letterSpacing: '.5px' }}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
+        <div style={{ font: '500 var(--fs-xl) var(--serif)', whiteSpace: 'nowrap' }}>
+          {t('composeHead')}
+        </div>
+        <div className="mmeta" style={{ letterSpacing: 0, flex: '1 1 140px', minWidth: 0 }}>
           {t('composeSub')}
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
             {t('composeFrom')}
           </span>
           <FromAccountPicker accounts={accs} account={account} onSelect={switchAccount} />
@@ -609,7 +610,7 @@ export function ComposeSheet(): React.JSX.Element {
       {autoNote && (
         <div
           role="status"
-          style={{ font: '400 9.5px var(--mono)', color: 'var(--ac)', marginTop: 10 }}
+          style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ac)', marginTop: 10 }}
         >
           {t('composeAutoSwitched', { name: autoNote.name, addr: autoNote.addr })}
         </div>
@@ -726,7 +727,7 @@ export function ComposeSheet(): React.JSX.Element {
               border: 'none',
               outline: 'none',
               background: 'transparent',
-              font: '500 15px var(--serif)',
+              font: '500 var(--fs-base) var(--serif)',
               color: 'var(--ink)'
             }}
             spellCheck={false}

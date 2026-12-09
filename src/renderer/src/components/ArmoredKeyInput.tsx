@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useT } from '@renderer/lib/i18n'
 
-const fieldFont = '400 10px var(--mono)'
+const fieldFont = '400 var(--fs-xs) var(--mono)'
 
 /**
  * Paste an armored OpenPGP key or pick a key file, then submit. Used by
@@ -43,7 +43,7 @@ export function ArmoredKeyInput({
           const file = e.target.files?.[0]
           if (file && file.size < 1_000_000) void file.text().then(setArmored)
         }}
-        style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}
+        style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}
       />
       {withPassphrase && (
         <input

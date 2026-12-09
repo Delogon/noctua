@@ -578,20 +578,24 @@ export function WaitingSheet(): React.JSX.Element {
 
   return (
     <div className="sheet-card min-w-0 flex-1 overflow-y-auto" style={{ padding: '24px 28px' }}>
-      <div style={{ font: '500 21px var(--serif)' }}>{sel.subject ?? '—'}</div>
-      <div className="mmeta" style={{ marginTop: 5, letterSpacing: '.5px' }}>
-        {t('youArrow')} {(sel.toAddrs[0] ?? '?').toUpperCase()} ·{' '}
+      <div style={{ font: '500 var(--fs-xl) var(--serif)' }}>{sel.subject ?? '—'}</div>
+      <div className="mmeta" style={{ marginTop: 5, letterSpacing: 0 }}>
+        {t('youArrow')} {sel.toAddrs[0] ?? '?'} ·{' '}
         {days === 0 ? t('sentToday') : t('sentDaysAgo', { d: days })}
       </div>
       <div
         className="flex items-center gap-2.5"
         style={{ border: '1px solid var(--ac)', padding: '8px 12px', marginTop: 16 }}
       >
-        <span className="mlabel flex-none" style={{ fontSize: 8, color: 'var(--ac)' }}>
+        <span className="mlabel flex-none" style={{ fontSize: 'var(--fs-xs)', color: 'var(--ac)' }}>
           {t('silence')}
         </span>
         <span
-          style={{ font: '400 13px var(--serif)', fontStyle: 'italic', color: 'var(--secondary)' }}
+          style={{
+            font: '400 var(--fs-md) var(--serif)',
+            fontStyle: 'italic',
+            color: 'var(--secondary)'
+          }}
         >
           {days === 0 ? t('silenceToday') : t('silenceLine', { d: days })}
         </span>
@@ -604,7 +608,7 @@ export function WaitingSheet(): React.JSX.Element {
             <span className="mlabel" style={{ color: 'var(--ac)' }}>
               {t('nudgeLabel')}
             </span>
-            <span style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}>
+            <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
               {t('nudgeSub')}
             </span>
           </div>
@@ -653,7 +657,7 @@ export function WaitingSheet(): React.JSX.Element {
           </span>
           <span
             style={{
-              font: '400 13px var(--serif)',
+              font: '400 var(--fs-md) var(--serif)',
               fontStyle: 'italic',
               color: 'var(--secondary)'
             }}
@@ -664,7 +668,7 @@ export function WaitingSheet(): React.JSX.Element {
       )}
 
       <div className="double-rule" style={{ marginTop: 20 }} />
-      <div className="mmeta" style={{ marginTop: 14, letterSpacing: '1.5px' }}>
+      <div className="mmeta" style={{ marginTop: 14, letterSpacing: 0 }}>
         {t('originalSentMail')}
       </div>
       <div className="tint-card" style={{ padding: '12px 14px', marginTop: 8 }}>

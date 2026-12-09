@@ -18,22 +18,21 @@ import {
  */
 
 const labelStyle: React.CSSProperties = {
-  font: '500 9px var(--mono)',
-  letterSpacing: '.6px',
+  font: '500 var(--fs-xs) var(--mono)',
+  letterSpacing: 0,
   color: 'var(--muted)',
-  minWidth: 52,
-  textTransform: 'uppercase'
+  minWidth: 52
 }
 const valueStyle: React.CSSProperties = {
-  font: '400 13px/1.45 var(--serif)',
+  font: '400 var(--fs-md)/1.45 var(--serif)',
   color: 'var(--body-text)',
   minWidth: 0,
   overflowWrap: 'anywhere'
 }
 const buttonStyle = (primary: boolean, disabled: boolean): React.CSSProperties => ({
   cursor: disabled ? 'default' : 'pointer',
-  font: '500 10px var(--mono)',
-  letterSpacing: '.5px',
+  font: '500 var(--fs-xs) var(--mono)',
+  letterSpacing: 0,
   padding: '4px 11px',
   border: '1px solid var(--ink)',
   background: primary ? 'var(--ink)' : 'transparent',
@@ -110,14 +109,16 @@ function Card({ s }: { s: EventSuggestionView }): React.JSX.Element {
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ font: '600 9.5px var(--mono)', letterSpacing: '1px' }}>
+        <span style={{ font: '600 var(--fs-xs) var(--mono)', letterSpacing: 0 }}>
           {t('eventSuggestHead')}
         </span>
-        <span style={{ font: '500 9px var(--mono)', color: 'var(--muted)' }}>
+        <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
           {s.kind === 'confirmed' ? t('eventSuggestConfirmed') : t('eventSuggestProposed')}
         </span>
       </div>
-      <div style={{ font: '600 15px/1.3 var(--serif)', color: 'var(--ink)' }}>{s.title}</div>
+      <div style={{ font: '600 var(--fs-base)/1.3 var(--serif)', color: 'var(--ink)' }}>
+        {s.title}
+      </div>
       <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
         <span style={labelStyle}>{t('eventSuggestWhen')}</span>
         <span style={valueStyle}>{when}</span>
@@ -129,7 +130,7 @@ function Card({ s }: { s: EventSuggestionView }): React.JSX.Element {
         </div>
       )}
       {done ? (
-        <div style={{ font: '500 10px var(--mono)', color: 'var(--muted)', marginTop: 2 }}>
+        <div style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--muted)', marginTop: 2 }}>
           {t('eventSuggestAdded')}
         </div>
       ) : (

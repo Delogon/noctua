@@ -23,7 +23,7 @@ export function OriginalMailBody({ message, loading }: OriginalMailBodyProps): R
 
   if (loading) {
     return (
-      <div style={{ font: 'italic 13px var(--serif)', color: 'var(--faint)' }}>
+      <div style={{ font: 'italic var(--fs-md) var(--serif)', color: 'var(--faint)' }}>
         {t('originalMailLoading')}
       </div>
     )
@@ -31,7 +31,7 @@ export function OriginalMailBody({ message, loading }: OriginalMailBodyProps): R
 
   if (!message || (!html && !message.bodyText?.trim())) {
     return (
-      <div style={{ font: 'italic 13px var(--serif)', color: 'var(--faint)' }}>
+      <div style={{ font: 'italic var(--fs-md) var(--serif)', color: 'var(--faint)' }}>
         {t('originalMailUnavailable')}
       </div>
     )

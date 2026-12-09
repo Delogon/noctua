@@ -29,7 +29,7 @@ export function LocalThinkingToggle(): React.JSX.Element {
         <span className="mlabel" style={{ color: 'var(--ac)' }}>
           {t('localThinkingHead')}
         </span>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
           {t('localThinkingSub')}
         </span>
       </div>
@@ -41,11 +41,11 @@ export function LocalThinkingToggle(): React.JSX.Element {
               style={{ background: on ? 'var(--paper)' : 'var(--ink)', marginLeft: on ? 12 : 0 }}
             />
           </span>
-          <span style={{ font: '400 10px var(--mono)', color: 'var(--ink)' }}>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
             {t('localThinkingToggle')}
           </span>
         </span>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
           {on ? t('localThinkingNoteOn') : t('localThinkingNoteOff')}
         </span>
       </div>

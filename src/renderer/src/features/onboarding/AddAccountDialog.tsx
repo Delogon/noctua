@@ -91,7 +91,9 @@ export function AddAccountDialog(): React.JSX.Element | null {
       }}
     >
       <form onSubmit={submit} className="panel max-w-md p-5">
-        <h2 className="text-[15px] font-semibold text-text">{t('addAccountTitle')}</h2>
+        <h2 className="text-[length:var(--fs-base)] font-semibold text-text">
+          {t('addAccountTitle')}
+        </h2>
 
         <div className="mt-4 flex gap-2">
           {(
@@ -105,7 +107,7 @@ export function AddAccountDialog(): React.JSX.Element | null {
               key={value}
               type="button"
               onClick={() => setProvider(value)}
-              className={`rounded-lg border px-3 py-1.5 text-[12.5px] transition-all duration-150 active:scale-95 ${
+              className={`rounded-lg border px-3 py-1.5 text-[length:var(--fs-sm)] transition-all duration-150 active:scale-95 ${
                 provider === value
                   ? 'border-accent bg-accent-soft text-accent'
                   : 'border-border text-text-muted hover:border-border-strong'
@@ -125,7 +127,7 @@ export function AddAccountDialog(): React.JSX.Element | null {
           className={`${inputClass} mt-4`}
         />
 
-        <label className="mt-3 block text-[11.5px] text-text-muted">
+        <label className="mt-3 block text-[length:var(--fs-xs)] text-text-muted">
           {t('addSyncRangeLabel')}
           <select
             value={syncDays}
@@ -142,9 +144,11 @@ export function AddAccountDialog(): React.JSX.Element | null {
 
         {oauth ? (
           <div className="mt-4 space-y-3">
-            <p className="text-[12.5px] leading-relaxed text-text-muted">{oauth.note}</p>
+            <p className="text-[length:var(--fs-sm)] leading-relaxed text-text-muted">
+              {oauth.note}
+            </p>
             {oauth.mutation.isError && (
-              <p className="anim-rise rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-[12.5px] text-danger">
+              <p className="anim-rise rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-[length:var(--fs-sm)] text-danger">
                 {oauth.mutation.error instanceof Error
                   ? oauth.mutation.error.message
                   : t('addLoginFailed')}
@@ -169,7 +173,7 @@ export function AddAccountDialog(): React.JSX.Element | null {
               </button>
             </div>
             {oauth.mutation.isPending && (
-              <p className="text-[11.5px] text-text-faint">{t('addBrowserTabNote')}</p>
+              <p className="text-[length:var(--fs-xs)] text-text-faint">{t('addBrowserTabNote')}</p>
             )}
           </div>
         ) : (
@@ -226,7 +230,7 @@ export function AddAccountDialog(): React.JSX.Element | null {
             </div>
 
             {addAccount.isError && (
-              <p className="anim-rise mt-3 rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-[12.5px] text-danger">
+              <p className="anim-rise mt-3 rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-[length:var(--fs-sm)] text-danger">
                 {addAccount.error instanceof Error
                   ? addAccount.error.message
                   : t('addConnectionFailed')}

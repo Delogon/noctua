@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { invoke, onPush } from '@renderer/lib/ipc'
 import { clearRendererDiagnostics, rendererDiagnostics } from '@renderer/lib/diagnostics'
 import { foregroundPerf } from '@renderer/lib/foreground-perf'
-import { loadStartupFrameSettings, usePaper } from '@renderer/stores/paper'
+import { loadStartupFrameSettings, TEXT_SCALE, usePaper } from '@renderer/stores/paper'
 import { reportStartupInboxUsable } from '@renderer/lib/startup-signal'
 import { initDraftAutosave } from '@renderer/features/paper/draft-autosave'
 import { onboardingBootDecision } from '@renderer/features/paper/onboarding-steps'
@@ -147,6 +147,7 @@ function App(): React.JSX.Element {
   const onboarding = usePaper((s) => s.onboarding)
   const layout = usePaper((s) => s.layout)
   const theme = usePaper((s) => s.theme)
+  const textSize = usePaper((s) => s.textSize)
   const queryClient = useQueryClient()
   useThreadInvalidation()
   useTaskInvalidation()
@@ -307,11 +308,13 @@ function App(): React.JSX.Element {
       className="relative flex h-full flex-col overflow-hidden"
       data-layout={onboarding ? 'letterpress' : layout}
       data-theme={theme}
+      data-text-size={textSize}
       // Classic has no wide header: narrower windows work, the columns make room
       style={{
         minWidth: layout === 'classic' && !onboarding ? 860 : 1180,
         background: 'var(--paper)',
-        color: 'var(--ink)'
+        color: 'var(--ink)',
+        ['--fs-scale' as string]: TEXT_SCALE[textSize]
       }}
     >
       {onboarding ? (
@@ -321,15 +324,17 @@ function App(): React.JSX.Element {
           <ClassicTopBar />
           <div className="flex min-h-0 flex-1">
             <ClassicAppRail />
-            <PanelGate />
+            <main className="flex min-h-0 min-w-0 flex-1">
+              <PanelGate />
+            </main>
           </div>
         </>
       ) : (
         <>
           <Masthead />
-          <div className="flex min-h-0 flex-1">
+          <main className="flex min-h-0 flex-1">
             <PanelGate />
-          </div>
+          </main>
         </>
       )}
 

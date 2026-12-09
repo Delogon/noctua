@@ -67,9 +67,11 @@ export function AddressBooksPanel({ accountId }: { accountId: number }): React.J
     <div style={{ marginTop: 8 }}>
       <div className="flex items-center gap-2">
         <Toggle on={data.enabled} label={t('cardSync')} onClick={toggleSync} disabled={busy} />
-        <span style={{ font: '400 11px var(--mono)', color: 'var(--ink)' }}>{t('cardSync')}</span>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
+          {t('cardSync')}
+        </span>
         {data.enabled && data.lastSync && (
-          <span style={{ font: '500 9px var(--mono)', color: 'var(--muted)' }}>
+          <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
             {t('cardSynced', {
               time: hhmm(data.lastSync)
             })}
@@ -92,11 +94,11 @@ export function AddressBooksPanel({ accountId }: { accountId: number }): React.J
                     .catch(fail)
                 }
               />
-              <span style={{ font: '400 11px var(--mono)', color: 'var(--ink)' }}>
+              <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
                 {b.displayName}
               </span>
               {b.enabled && (
-                <span style={{ font: '500 8.5px var(--mono)', color: 'var(--faint)' }}>
+                <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
                   {t('cardCount', { n: b.contactCount })}
                 </span>
               )}
@@ -106,13 +108,13 @@ export function AddressBooksPanel({ accountId }: { accountId: number }): React.J
       )}
       {(error ?? (data.enabled ? data.error : null)) && (
         <div
-          style={{ font: '400 12px var(--serif)', fontStyle: 'italic', color: 'var(--ac)' }}
+          style={{ font: '400 var(--fs-sm) var(--serif)', fontStyle: 'italic', color: 'var(--ac)' }}
           role="alert"
         >
           {error ?? data.error}
         </div>
       )}
-      <div style={{ font: '400 9px var(--mono)', color: 'var(--faint)', marginTop: 2 }}>
+      <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', marginTop: 2 }}>
         {t('cardNote')}
       </div>
     </div>

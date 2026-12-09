@@ -273,8 +273,8 @@ export function Onboarding(): React.JSX.Element {
 
   const ctaStyle = (enabled: boolean): React.CSSProperties => ({
     cursor: enabled ? 'pointer' : 'default',
-    font: '500 11px var(--mono)',
-    letterSpacing: 1,
+    font: '500 var(--fs-xs) var(--mono)',
+    letterSpacing: 0,
     padding: '9px 18px',
     ...(enabled
       ? { color: 'var(--paper)', background: 'var(--ink)' }
@@ -312,9 +312,9 @@ export function Onboarding(): React.JSX.Element {
             </div>
             <div
               style={{
-                font: '400 12px var(--mono)',
+                font: '400 var(--fs-sm) var(--mono)',
                 color: 'var(--muted)',
-                letterSpacing: 1,
+                letterSpacing: 0,
                 marginTop: 6
               }}
             >
@@ -322,7 +322,7 @@ export function Onboarding(): React.JSX.Element {
             </div>
             <div
               style={{
-                font: '400 16px/1.7 var(--serif)',
+                font: '400 var(--fs-lg)/1.7 var(--serif)',
                 color: 'var(--body-text)',
                 marginTop: 22,
                 maxWidth: 460
@@ -344,7 +344,7 @@ export function Onboarding(): React.JSX.Element {
                 onClick={finish}
                 className="btn-bare"
                 style={{
-                  font: '400 10px var(--mono)',
+                  font: '400 var(--fs-xs) var(--mono)',
                   color: 'var(--faint)',
                   borderBottom: '1px solid var(--hairline)'
                 }}
@@ -357,13 +357,15 @@ export function Onboarding(): React.JSX.Element {
 
         {step === 2 && (
           <div>
-            <div className="mlabel" style={{ letterSpacing: 2, color: 'var(--ac)' }}>
+            <div className="mlabel" style={{ letterSpacing: 0, color: 'var(--ac)' }}>
               {t('obStep2')}
             </div>
-            <div style={{ font: '500 24px var(--serif)', marginTop: 8 }}>{t('obConnectHead')}</div>
+            <div style={{ font: '500 var(--fs-2xl) var(--serif)', marginTop: 8 }}>
+              {t('obConnectHead')}
+            </div>
             <div
               style={{
-                font: '400 13.5px/1.6 var(--serif)',
+                font: '400 var(--fs-md)/1.6 var(--serif)',
                 fontStyle: 'italic',
                 color: 'var(--secondary)',
                 marginTop: 4
@@ -389,20 +391,20 @@ export function Onboarding(): React.JSX.Element {
                           width: 26,
                           height: 26,
                           border: '1px solid var(--ink)',
-                          font: '600 10px var(--mono)'
+                          font: '600 var(--fs-xs) var(--mono)'
                         }}
                       >
                         {p.glyph}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div style={{ font: '500 14px var(--serif)' }}>{p.name}</div>
+                        <div style={{ font: '500 var(--fs-base) var(--serif)' }}>{p.name}</div>
                         <div className="mmeta" style={{ marginTop: 1 }}>
                           {acc ? `${acc.accountName} · ${acc.email}` : ''}
                         </div>
                       </div>
                       <span
                         className="flex items-center gap-1.5"
-                        style={{ font: '400 9px var(--mono)', color: 'var(--ac)' }}
+                        style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ac)' }}
                       >
                         {done && acc ? (
                           acc.syncState === 'connecting' || acc.syncState === 'syncing' ? (
@@ -427,8 +429,8 @@ export function Onboarding(): React.JSX.Element {
                         }}
                         className="btn-bare flex-none"
                         style={{
-                          font: '500 9px var(--mono)',
-                          letterSpacing: 1,
+                          font: '500 var(--fs-xs) var(--mono)',
+                          letterSpacing: 0,
                           padding: '5px 12px',
                           ...(done
                             ? { color: 'var(--muted)', border: '1px solid var(--hairline)' }
@@ -488,7 +490,7 @@ export function Onboarding(): React.JSX.Element {
                             onClick={form === 'imap' ? connectForm : () => addOauth(form)}
                             className="btn-bare"
                             style={{
-                              font: '500 10px var(--mono)',
+                              font: '500 var(--fs-xs) var(--mono)',
                               color: 'var(--paper)',
                               background: 'var(--ink)',
                               padding: '5px 12px'
@@ -496,7 +498,9 @@ export function Onboarding(): React.JSX.Element {
                           >
                             {busy ? '···' : t('connect')}
                           </button>
-                          <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+                          <span
+                            style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}
+                          >
                             {form === 'microsoft'
                               ? t('microsoftBrowserNote')
                               : form === 'gmail'
@@ -519,7 +523,7 @@ export function Onboarding(): React.JSX.Element {
               >
                 {t('obContinue')}
               </button>
-              <span style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>
+              <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
                 {connected.length > 0
                   ? anySyncing
                     ? t('obSyncNote')
@@ -532,15 +536,15 @@ export function Onboarding(): React.JSX.Element {
 
         {step === 3 && (
           <div>
-            <div className="mlabel" style={{ letterSpacing: 2, color: 'var(--ac)' }}>
+            <div className="mlabel" style={{ letterSpacing: 0, color: 'var(--ac)' }}>
               {t('obStep3')}
             </div>
-            <div style={{ font: '500 24px var(--serif)', marginTop: 8 }}>
+            <div style={{ font: '500 var(--fs-2xl) var(--serif)', marginTop: 8 }}>
               {orgMode ? t('obOrgHead') : t('obAiHead')}
             </div>
             <div
               style={{
-                font: '400 13.5px/1.6 var(--serif)',
+                font: '400 var(--fs-md)/1.6 var(--serif)',
                 fontStyle: 'italic',
                 color: 'var(--secondary)',
                 marginTop: 4
@@ -553,7 +557,11 @@ export function Onboarding(): React.JSX.Element {
               <>
                 <OnboardingOrgProfiles profiles={orgProfiles} />
                 <div
-                  style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)', marginTop: 12 }}
+                  style={{
+                    font: '400 var(--fs-xs) var(--mono)',
+                    color: 'var(--faint)',
+                    marginTop: 12
+                  }}
                 >
                   {t('obKeyModelsNote')}
                 </div>
@@ -586,7 +594,7 @@ export function Onboarding(): React.JSX.Element {
                   onClick={() => goTraining(false)}
                   className="btn-bare"
                   style={{
-                    font: '400 10px var(--mono)',
+                    font: '400 var(--fs-xs) var(--mono)',
                     color: 'var(--faint)',
                     borderBottom: '1px solid var(--hairline)'
                   }}
@@ -600,13 +608,15 @@ export function Onboarding(): React.JSX.Element {
 
         {step === 4 && (
           <div>
-            <div className="mlabel" style={{ letterSpacing: 2, color: 'var(--ac)' }}>
+            <div className="mlabel" style={{ letterSpacing: 0, color: 'var(--ac)' }}>
               {t('obStep4')}
             </div>
-            <div style={{ font: '500 24px var(--serif)', marginTop: 8 }}>{t('obVoiceHead')}</div>
+            <div style={{ font: '500 var(--fs-2xl) var(--serif)', marginTop: 8 }}>
+              {t('obVoiceHead')}
+            </div>
             <div
               style={{
-                font: '400 13.5px/1.6 var(--serif)',
+                font: '400 var(--fs-md)/1.6 var(--serif)',
                 fontStyle: 'italic',
                 color: 'var(--secondary)',
                 marginTop: 4
@@ -620,15 +630,15 @@ export function Onboarding(): React.JSX.Element {
                 return (
                   <div key={row.accountId} className="tint-card" style={{ padding: '12px 14px' }}>
                     <div className="flex items-baseline gap-2.5">
-                      <span style={{ font: '500 12px var(--serif)', color: 'var(--ink)' }}>
+                      <span style={{ font: '500 var(--fs-sm) var(--serif)', color: 'var(--ink)' }}>
                         {row.accountName}
                       </span>
-                      <span style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}>
+                      <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
                         {row.email}
                       </span>
                       <span
                         className="ml-auto"
-                        style={{ font: '500 9px var(--mono)', color: 'var(--ac)' }}
+                        style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--ac)' }}
                       >
                         {state === 'paused' ? (
                           orgMode ? (
@@ -669,7 +679,7 @@ export function Onboarding(): React.JSX.Element {
                     </div>
                     <div
                       style={{
-                        font: '400 11.5px var(--serif)',
+                        font: '400 var(--fs-xs) var(--serif)',
                         fontStyle: 'italic',
                         color: 'var(--secondary)',
                         marginTop: 8,
@@ -694,7 +704,7 @@ export function Onboarding(): React.JSX.Element {
                 <span
                   className="flex-1"
                   style={{
-                    font: '400 13px var(--serif)',
+                    font: '400 var(--fs-md) var(--serif)',
                     fontStyle: 'italic',
                     color: 'var(--secondary)'
                   }}
@@ -710,8 +720,8 @@ export function Onboarding(): React.JSX.Element {
                   onClick={() => setStep(3)}
                   className="btn-bare flex-none"
                   style={{
-                    font: '500 9px var(--mono)',
-                    letterSpacing: 1,
+                    font: '500 var(--fs-xs) var(--mono)',
+                    letterSpacing: 0,
                     color: 'var(--paper)',
                     background: 'var(--ink)',
                     padding: '5px 12px'
@@ -731,7 +741,7 @@ export function Onboarding(): React.JSX.Element {
               >
                 {t('obEnterCta')}
               </button>
-              <span style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>
+              <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
                 {paused
                   ? orgMode
                     ? t('obPausedFootnote')

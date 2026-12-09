@@ -15,6 +15,13 @@ export const useI18n = create<I18nState>((set) => ({
   }
 }))
 
+/** Keeps <html lang> in step with the UI language so screen readers pick the right voice. */
+function syncDocumentLang(lang: Lang): void {
+  if (typeof document !== 'undefined') document.documentElement.lang = lang
+}
+syncDocumentLang(useI18n.getState().lang)
+useI18n.subscribe((s) => syncDocumentLang(s.lang))
+
 /**
  * Applies the remembered UI language. `prefetched` comes from the startup
  * batch read (`settings:getMany`); without it the key is fetched on its own.
@@ -51,16 +58,14 @@ export function useT(): typeof t {
   return t
 }
 
-/** Date line in the masthead: TUE, 7 JULY 2026 / DI., 7. JULI 2026 */
+/** Date line in the masthead: Tue, 7 July 2026 / Di., 7. Juli 2026 */
 export function mastheadDate(lang: Lang, now = new Date()): string {
-  const s = now
-    .toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    })
-    .toUpperCase()
+  const s = now.toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  })
   return s
 }
 
@@ -78,13 +83,9 @@ export function rowTime(lang: Lang, ts: number | null): string {
   }
   const days = (now.getTime() - d.getTime()) / 86_400_000
   if (days < 6) {
-    return d
-      .toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short' })
-      .toUpperCase()
+    return d.toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short' })
   }
-  return d
-    .toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short' })
-    .toUpperCase()
+  return d.toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short' })
 }
 
 /** Compact time difference for the thread arrows: "4 T. 5 Std." / "4 d 5 h". */

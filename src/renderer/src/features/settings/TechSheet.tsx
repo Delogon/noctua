@@ -60,7 +60,7 @@ function Fig({
       </svg>
       <div
         style={{
-          font: '400 11.5px/1.6 var(--serif)',
+          font: '400 var(--fs-xs)/1.6 var(--serif)',
           fontStyle: 'italic',
           color: 'var(--secondary)',
           marginTop: 10
@@ -89,7 +89,7 @@ function Legend(): React.JSX.Element {
           <svg width="34" height="8" viewBox="0 0 34 8" aria-hidden="true">
             <line x1="0" y1="4" x2="34" y2="4" stroke={INK} strokeWidth="1" />
           </svg>
-          <span style={{ font: '500 8.5px var(--mono)', letterSpacing: 1 }}>
+          <span style={{ font: '500 var(--fs-xs) var(--mono)', letterSpacing: 0 }}>
             {t('techLegendSolid')}
           </span>
         </span>
@@ -105,17 +105,19 @@ function Legend(): React.JSX.Element {
               strokeDasharray={DASH}
             />
           </svg>
-          <span style={{ font: '500 8.5px var(--mono)', letterSpacing: 1 }}>
+          <span style={{ font: '500 var(--fs-xs) var(--mono)', letterSpacing: 0 }}>
             {t('techLegendDashed')}
           </span>
         </span>
-        <span style={{ font: '500 8.5px var(--mono)', letterSpacing: 1, color: 'var(--ac)' }}>
+        <span
+          style={{ font: '500 var(--fs-xs) var(--mono)', letterSpacing: 0, color: 'var(--ac)' }}
+        >
           {t('techLegendModel')}
         </span>
       </div>
       <div
         style={{
-          font: '400 11.5px var(--serif)',
+          font: '400 var(--fs-xs) var(--serif)',
           fontStyle: 'italic',
           color: 'var(--faint)',
           marginTop: 7
@@ -840,8 +842,8 @@ export function TechSheet(): React.JSX.Element {
   const t = useT()
   return (
     <div className="sheet-card min-w-0 flex-1 overflow-y-auto" style={{ padding: '24px 28px' }}>
-      <div style={{ font: '500 21px var(--serif)' }}>{t('techHead')}</div>
-      <div className="mmeta" style={{ marginTop: 5, letterSpacing: '.5px' }}>
+      <div style={{ font: '500 var(--fs-xl) var(--serif)' }}>{t('techHead')}</div>
+      <div className="mmeta" style={{ marginTop: 5, letterSpacing: 0 }}>
         {t('techSub')}
       </div>
       <div style={{ maxWidth: 1120 }}>

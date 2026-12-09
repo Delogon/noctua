@@ -142,10 +142,12 @@ export function OwlRail(): React.JSX.Element {
         <span style={{ alignSelf: 'center', display: 'inline-flex' }}>
           <OwlGlyph size={17} live pose={railPose} />
         </span>
-        <span className="mlabel" style={{ letterSpacing: 2, color: 'var(--ac)' }}>
+        <span className="mlabel" style={{ letterSpacing: 0, color: 'var(--ac)' }}>
           {t('theOwl')}
         </span>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}>{owlStatus}</span>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
+          {owlStatus}
+        </span>
       </div>
 
       <RailCard>
@@ -164,7 +166,7 @@ export function OwlRail(): React.JSX.Element {
                 <div className="flex items-baseline gap-2" style={{ marginTop: i > 0 ? 9 : 8 }}>
                   <span
                     className="min-w-0 flex-1 truncate"
-                    style={{ font: '500 12.5px var(--serif)' }}
+                    style={{ font: '500 var(--fs-sm) var(--serif)' }}
                   >
                     {t('railReplyTo', { name: d.name })}
                   </span>
@@ -174,14 +176,14 @@ export function OwlRail(): React.JSX.Element {
                     className="btn-bare hit-target flex-none"
                     title={t('railDraftDelete')}
                     aria-label={t('railDraftDelete')}
-                    style={{ font: '500 12px var(--mono)', color: 'var(--muted)' }}
+                    style={{ font: '500 var(--fs-sm) var(--mono)', color: 'var(--muted)' }}
                   >
                     ×
                   </button>
                 </div>
                 <div
                   style={{
-                    font: '400 11.5px var(--serif)',
+                    font: '400 var(--fs-xs) var(--serif)',
                     fontStyle: 'italic',
                     color: 'var(--secondary)',
                     marginTop: 3
@@ -195,7 +197,7 @@ export function OwlRail(): React.JSX.Element {
                     onClick={() => openDraft(d.threadKey)}
                     className="btn-bare"
                     style={{
-                      font: '500 9px var(--mono)',
+                      font: '500 var(--fs-xs) var(--mono)',
                       color: 'var(--paper)',
                       background: 'var(--ink)',
                       padding: '3px 9px'
@@ -207,7 +209,13 @@ export function OwlRail(): React.JSX.Element {
               </div>
             ))}
             {railDrafts.length > RAIL_DRAFT_LIMIT && (
-              <div style={{ font: '400 9px var(--mono)', color: 'var(--faint)', marginTop: 9 }}>
+              <div
+                style={{
+                  font: '400 var(--fs-xs) var(--mono)',
+                  color: 'var(--faint)',
+                  marginTop: 9
+                }}
+              >
                 {t('railDraftMore', { n: railDrafts.length - RAIL_DRAFT_LIMIT })}
               </div>
             )}
@@ -215,7 +223,7 @@ export function OwlRail(): React.JSX.Element {
         ) : (
           <div
             style={{
-              font: '400 11.5px/1.55 var(--serif)',
+              font: '400 var(--fs-xs)/1.55 var(--serif)',
               fontStyle: 'italic',
               color: 'var(--faint)',
               marginTop: 8
@@ -235,7 +243,7 @@ export function OwlRail(): React.JSX.Element {
             type="button"
             onClick={() => usePaper.getState().setView('tasks')}
             className="btn-bare ml-auto"
-            style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}
+            style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}
           >
             {t('railOpenArrow', { n: tasks.data?.tasks.length ?? 0 })}
           </button>
@@ -252,7 +260,7 @@ export function OwlRail(): React.JSX.Element {
             />
             <span
               className="min-w-0 flex-1 truncate"
-              style={{ font: '400 12px var(--serif)', color: 'var(--ink)' }}
+              style={{ font: '400 var(--fs-sm) var(--serif)', color: 'var(--ink)' }}
             >
               {task.title}
             </span>
@@ -260,7 +268,7 @@ export function OwlRail(): React.JSX.Element {
               <span
                 className="flex-none"
                 style={{
-                  font: '500 8px var(--mono)',
+                  font: '500 var(--fs-xs) var(--mono)',
                   color: 'var(--paper)',
                   background: 'var(--ac)',
                   padding: '1px 5px'
@@ -284,16 +292,19 @@ export function OwlRail(): React.JSX.Element {
             type="button"
             onClick={() => usePaper.getState().setView('waiting')}
             className="btn-bare ml-auto"
-            style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}
+            style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}
           >
             {t('railWaitingArrow', { n: waiting.length })}
           </button>
         </div>
         {waiting.slice(0, 2).map((w, i) => (
           <div key={w.messageId} className="flex items-center gap-2" style={{ marginTop: 8 }}>
-            <span className="min-w-0 flex-1 truncate" style={{ font: '400 12.5px var(--serif)' }}>
+            <span
+              className="min-w-0 flex-1 truncate"
+              style={{ font: '400 var(--fs-sm) var(--serif)' }}
+            >
               {w.toAddrs[0] ?? '?'}{' '}
-              <span style={{ font: '500 9px var(--mono)', color: 'var(--ac)' }}>
+              <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--ac)' }}>
                 {w.daysWaiting === 0 ? t('today') : `${w.daysWaiting}d`}
               </span>
             </span>
@@ -305,7 +316,7 @@ export function OwlRail(): React.JSX.Element {
               }}
               className="btn-bare flex-none"
               style={{
-                font: '500 8.5px var(--mono)',
+                font: '500 var(--fs-xs) var(--mono)',
                 padding: '2px 8px',
                 ...(i === 0
                   ? { color: 'var(--paper)', background: 'var(--ink)' }
@@ -316,7 +327,9 @@ export function OwlRail(): React.JSX.Element {
             </button>
           </div>
         ))}
-        <div style={{ font: '400 9px/1.5 var(--mono)', color: 'var(--faint)', marginTop: 9 }}>
+        <div
+          style={{ font: '400 var(--fs-xs)/1.5 var(--mono)', color: 'var(--faint)', marginTop: 9 }}
+        >
           {t('railNudgeNote')}
         </div>
       </RailCard>
@@ -327,7 +340,7 @@ export function OwlRail(): React.JSX.Element {
         </div>
         <div
           style={{
-            font: '400 11.5px/1.5 var(--serif)',
+            font: '400 var(--fs-xs)/1.5 var(--serif)',
             fontStyle: 'italic',
             color: 'var(--secondary)',
             marginTop: 4

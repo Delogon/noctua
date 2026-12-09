@@ -11,21 +11,24 @@ import type { Endpoint, OnboardingAi } from '@renderer/features/paper/useOnboard
 // useOnboardingAi; only the rendering is here.
 
 const SMALL_BTN: React.CSSProperties = {
-  font: '500 10px var(--mono)',
-  letterSpacing: 1,
+  font: '500 var(--fs-xs) var(--mono)',
+  letterSpacing: 0,
   color: 'var(--paper)',
   background: 'var(--ink)',
   padding: '8px 14px'
 }
 const SMALL_BTN_GHOST: React.CSSProperties = {
-  font: '500 10px var(--mono)',
-  letterSpacing: 1,
+  font: '500 var(--fs-xs) var(--mono)',
+  letterSpacing: 0,
   color: 'var(--ink)',
   border: '1px solid var(--hairline)',
   padding: '7px 13px'
 }
 const LABEL: React.CSSProperties = { color: 'var(--muted)', display: 'block', marginBottom: 5 }
-const NOTE: React.CSSProperties = { font: '400 9.5px/1.5 var(--mono)', color: 'var(--muted)' }
+const NOTE: React.CSSProperties = {
+  font: '400 var(--fs-xs)/1.5 var(--mono)',
+  color: 'var(--muted)'
+}
 
 /** Header of an option: radio glyph, title, optional badge, one line of description. */
 function OptionCard({
@@ -74,13 +77,15 @@ function OptionCard({
         />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
-            <span style={{ font: '500 13.5px var(--serif)', color: 'var(--ink)' }}>{title}</span>
+            <span style={{ font: '500 var(--fs-md) var(--serif)', color: 'var(--ink)' }}>
+              {title}
+            </span>
             {badge && (
               <span
                 className="flex-none"
                 style={{
-                  font: '500 8.5px var(--mono)',
-                  letterSpacing: '.6px',
+                  font: '500 var(--fs-xs) var(--mono)',
+                  letterSpacing: 0,
                   padding: '1px 5px',
                   border: '1px solid var(--ac)',
                   color: 'var(--ac)'
@@ -93,7 +98,7 @@ function OptionCard({
           <span
             className="block"
             style={{
-              font: '400 12px/1.5 var(--serif)',
+              font: '400 var(--fs-sm)/1.5 var(--serif)',
               fontStyle: 'italic',
               color: 'var(--secondary)',
               marginTop: 1
@@ -132,7 +137,7 @@ function ModelField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="paper-input"
-          style={{ font: '500 11px var(--mono)', width: '100%' }}
+          style={{ font: '500 var(--fs-xs) var(--mono)', width: '100%' }}
         >
           {!value && <option value="">{t('modelPick')}</option>}
           {options.map((id) => (
@@ -221,7 +226,7 @@ function EndpointForm({
             value={ep.style}
             onChange={(e) => edit({ style: e.target.value as 'chat' | 'responses' })}
             className="paper-input"
-            style={{ width: 'auto', font: '500 11px var(--mono)' }}
+            style={{ width: 'auto', font: '500 var(--fs-xs) var(--mono)' }}
           >
             <option value="chat">{t('profileStyleChat')}</option>
             <option value="responses">{t('profileStyleResponses')}</option>
@@ -239,12 +244,12 @@ function EndpointForm({
           {ep.testing ? '···' : t('obAiTest')}
         </button>
         {ep.verified && (
-          <span style={{ font: '400 9.5px var(--mono)', color: 'var(--ink)' }}>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
             {t('obAiTestOk', { n: ep.models.length })}
           </span>
         )}
         {ep.error && (
-          <span role="alert" style={{ font: '400 9.5px var(--mono)', color: 'var(--ac)' }}>
+          <span role="alert" style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ac)' }}>
             ✗ {ep.error}
           </span>
         )}
@@ -319,7 +324,7 @@ function DecisionHint({
               value={ep.decision}
               onChange={(e) => patch({ decision: e.target.value })}
               className="paper-input"
-              style={{ font: '500 11px var(--mono)', width: '100%' }}
+              style={{ font: '500 var(--fs-xs) var(--mono)', width: '100%' }}
             >
               <option value="">{t('decisionOff')}</option>
               {ep.decisionModels.map((id) => (
@@ -380,16 +385,16 @@ function LocalBody({ ai }: { ai: OnboardingAi }): React.JSX.Element {
                     background: on ? 'var(--sheet)' : 'transparent'
                   }}
                 >
-                  <span style={{ font: '500 11.5px var(--mono)', color: 'var(--ink)' }}>
+                  <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
                     {on ? '● ' : '○ '}
                     {ai.kindLabel(s.kind)}
                   </span>
-                  <span style={{ font: '400 9.5px var(--mono)', color: 'var(--faint)' }}>
+                  <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
                     {s.baseUrl.replace(/^https?:\/\//, '').replace(/\/v1$/, '')}
                   </span>
                   <span
                     className="ml-auto"
-                    style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)' }}
+                    style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}
                   >
                     {modelsLabel(s.models.length)}
                   </span>
@@ -594,14 +599,14 @@ function CloudBody({
           {ai.keyErr ? (
             <div
               role="alert"
-              style={{ font: '400 9px var(--mono)', color: 'var(--ac)', marginTop: 8 }}
+              style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ac)', marginTop: 8 }}
             >
               {ai.keyErr}
             </div>
           ) : (
             <div
               style={{
-                font: '400 9px var(--mono)',
+                font: '400 var(--fs-xs) var(--mono)',
                 color: orReady ? 'var(--ink)' : 'var(--muted)',
                 marginTop: 8
               }}
@@ -609,7 +614,9 @@ function CloudBody({
               {orReady ? t('orSaved') : t('orNoKey')}
             </div>
           )}
-          <div style={{ font: '400 9px var(--mono)', color: 'var(--faint)', marginTop: 4 }}>
+          <div
+            style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', marginTop: 4 }}
+          >
             {t('obKeyFootnotePre')}
             <button
               type="button"
@@ -711,7 +718,7 @@ export function OnboardingAiStep({
       {ai.commitError && (
         <div
           role="alert"
-          style={{ font: '400 9.5px var(--mono)', color: 'var(--ac)', marginTop: 10 }}
+          style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ac)', marginTop: 10 }}
         >
           ✗ {ai.commitError}
         </div>

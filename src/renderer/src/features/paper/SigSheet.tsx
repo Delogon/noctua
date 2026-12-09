@@ -205,8 +205,8 @@ export function SigSheet(): React.JSX.Element {
 
   const chip = (active: boolean): React.CSSProperties => ({
     cursor: 'pointer',
-    font: '500 9px var(--mono)',
-    letterSpacing: '.5px',
+    font: '500 var(--fs-xs) var(--mono)',
+    letterSpacing: 0,
     padding: '5px 10px',
     ...(active
       ? { color: 'var(--paper)', background: 'var(--ink)', border: '1px solid var(--ink)' }
@@ -229,8 +229,8 @@ export function SigSheet(): React.JSX.Element {
 
   return (
     <div className="sheet-card min-w-0 flex-1 overflow-y-auto" style={{ padding: '24px 28px' }}>
-      <div style={{ font: '500 21px var(--serif)' }}>{t('sigHead')}</div>
-      <div className="mmeta" style={{ marginTop: 5, letterSpacing: '.5px' }}>
+      <div style={{ font: '500 var(--fs-xl) var(--serif)' }}>{t('sigHead')}</div>
+      <div className="mmeta" style={{ marginTop: 5, letterSpacing: 0 }}>
         {t('sigSub')}
       </div>
 
@@ -250,7 +250,7 @@ export function SigSheet(): React.JSX.Element {
           <span className="mlabel" style={{ color: 'var(--ac)' }}>
             {t('sigBlocks')}
           </span>
-          <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
             {t('sigBlocksHint')}
           </span>
         </div>
@@ -297,7 +297,7 @@ export function SigSheet(): React.JSX.Element {
             <span className="mlabel" style={{ color: 'var(--ac)' }}>
               {t('sigOrder')}
             </span>
-            <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+            <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
               {t('sigOrderHint')}
             </span>
           </div>
@@ -314,8 +314,8 @@ export function SigSheet(): React.JSX.Element {
                 <span
                   className="flex-none"
                   style={{
-                    font: '500 8.5px var(--mono)',
-                    letterSpacing: 1,
+                    font: '500 var(--fs-xs) var(--mono)',
+                    letterSpacing: 0,
                     color: 'var(--ink)',
                     width: 82
                   }}
@@ -347,7 +347,7 @@ export function SigSheet(): React.JSX.Element {
                   onClick={() => persist({ ...cfg, imgPadding: Math.max(0, imagePadding - 4) })}
                   className="cursor-pointer"
                   style={{
-                    font: '600 11px var(--mono)',
+                    font: '600 var(--fs-xs) var(--mono)',
                     border: '1px solid var(--hairline)',
                     padding: '4px 7px',
                     color: imagePadding === 0 ? 'var(--hairline)' : 'var(--ink)'
@@ -357,7 +357,7 @@ export function SigSheet(): React.JSX.Element {
                 </span>
                 <span
                   style={{
-                    font: '500 8.5px var(--mono)',
+                    font: '500 var(--fs-xs) var(--mono)',
                     color: 'var(--muted)',
                     minWidth: 72,
                     textAlign: 'center'
@@ -369,7 +369,7 @@ export function SigSheet(): React.JSX.Element {
                   onClick={() => persist({ ...cfg, imgPadding: Math.min(16, imagePadding + 4) })}
                   className="cursor-pointer"
                   style={{
-                    font: '600 11px var(--mono)',
+                    font: '600 var(--fs-xs) var(--mono)',
                     border: '1px solid var(--hairline)',
                     padding: '4px 7px',
                     color: imagePadding === 16 ? 'var(--hairline)' : 'var(--ink)'
@@ -381,7 +381,7 @@ export function SigSheet(): React.JSX.Element {
                   onClick={() => toggle('img')}
                   className="ml-auto cursor-pointer"
                   style={{
-                    font: '500 10px var(--mono)',
+                    font: '500 var(--fs-xs) var(--mono)',
                     color: 'var(--faint)',
                     border: '1px solid var(--hairline)',
                     padding: '2px 7px'
@@ -448,8 +448,8 @@ export function SigSheet(): React.JSX.Element {
                 <span
                   className="flex-none"
                   style={{
-                    font: '500 8.5px var(--mono)',
-                    letterSpacing: 1,
+                    font: '500 var(--fs-xs) var(--mono)',
+                    letterSpacing: 0,
                     color: 'var(--ink)',
                     width: 82
                   }}
@@ -460,7 +460,7 @@ export function SigSheet(): React.JSX.Element {
                   <span
                     className="flex-1"
                     style={{
-                      font: '400 12px var(--serif)',
+                      font: '400 var(--fs-sm) var(--serif)',
                       fontStyle: 'italic',
                       color: 'var(--secondary)'
                     }}
@@ -478,7 +478,7 @@ export function SigSheet(): React.JSX.Element {
                       border: 'none',
                       outline: 'none',
                       background: 'transparent',
-                      font: '400 12px var(--serif)',
+                      font: '400 var(--fs-sm) var(--serif)',
                       fontStyle: 'italic',
                       color: 'var(--secondary)'
                     }}
@@ -488,7 +488,7 @@ export function SigSheet(): React.JSX.Element {
                   onClick={() => move(k, -1)}
                   className="cursor-pointer"
                   style={{
-                    font: '500 10px var(--mono)',
+                    font: '500 var(--fs-xs) var(--mono)',
                     border: '1px solid var(--hairline)',
                     padding: '2px 7px',
                     color: i === 0 ? 'var(--hairline)' : 'var(--ink)'
@@ -500,7 +500,7 @@ export function SigSheet(): React.JSX.Element {
                   onClick={() => move(k, 1)}
                   className="cursor-pointer"
                   style={{
-                    font: '500 10px var(--mono)',
+                    font: '500 var(--fs-xs) var(--mono)',
                     border: '1px solid var(--hairline)',
                     padding: '2px 7px',
                     color: i === cfg.blocks.length - 1 ? 'var(--hairline)' : 'var(--ink)'
@@ -512,7 +512,7 @@ export function SigSheet(): React.JSX.Element {
                   onClick={() => toggle(k)}
                   className="cursor-pointer"
                   style={{
-                    font: '500 10px var(--mono)',
+                    font: '500 var(--fs-xs) var(--mono)',
                     color: 'var(--faint)',
                     border: '1px solid var(--hairline)',
                     padding: '2px 7px'
@@ -540,16 +540,20 @@ export function SigSheet(): React.JSX.Element {
           <span className="mlabel" style={{ color: 'var(--ac)' }}>
             {t('sigPreview')}
           </span>
-          <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
             {t('sigPreviewSub', { addr: labels.get(account.id) ?? account.email })}
           </span>
         </div>
         <div className="rail-card" style={{ padding: '16px 18px', marginTop: 10 }}>
-          <div style={{ font: '400 13px/1.65 var(--serif)', color: 'var(--faint)' }}>
+          <div style={{ font: '400 var(--fs-md)/1.65 var(--serif)', color: 'var(--faint)' }}>
             {t('sigPreviewBody')}
           </div>
           <div
-            style={{ font: '400 13px/1.65 var(--serif)', color: 'var(--body-text)', marginTop: 10 }}
+            style={{
+              font: '400 var(--fs-md)/1.65 var(--serif)',
+              color: 'var(--body-text)',
+              marginTop: 10
+            }}
           >
             {greeting},
           </div>
@@ -570,13 +574,15 @@ export function SigSheet(): React.JSX.Element {
             />
           </div>
         </div>
-        <div style={{ font: '400 9px/1.6 var(--mono)', color: 'var(--faint)', marginTop: 9 }}>
+        <div
+          style={{ font: '400 var(--fs-xs)/1.6 var(--mono)', color: 'var(--faint)', marginTop: 9 }}
+        >
           {t('sigImgFootnote')}
         </div>
       </div>
       <div
         style={{
-          font: '400 11.5px/1.6 var(--serif)',
+          font: '400 var(--fs-xs)/1.6 var(--serif)',
           fontStyle: 'italic',
           color: 'var(--faint)',
           marginTop: 12

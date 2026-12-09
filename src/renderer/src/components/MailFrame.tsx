@@ -3,6 +3,7 @@ import DOMPurify, { type Config } from 'dompurify'
 import { invoke } from '@renderer/lib/ipc'
 import { t, useT } from '@renderer/lib/i18n'
 import { toast } from '@renderer/stores/toast'
+import { TEXT_SCALE, usePaper } from '@renderer/stores/paper'
 import { linkHostMismatch, linkRisks, type LinkRisk } from '@shared/link-check'
 import {
   buildMailSrcdoc,
@@ -134,7 +135,11 @@ function SandboxedMail({
 }): React.JSX.Element {
   const [height, setHeight] = useState(120)
   const observer = useRef<ResizeObserver | null>(null)
-  const srcDoc = useMemo(() => buildMailSrcdoc(body, remoteAllowed), [body, remoteAllowed])
+  const textScale = usePaper((s) => TEXT_SCALE[s.textSize])
+  const srcDoc = useMemo(
+    () => buildMailSrcdoc(body, remoteAllowed, textScale),
+    [body, remoteAllowed, textScale]
+  )
 
   useEffect(() => () => observer.current?.disconnect(), [])
 
@@ -204,7 +209,7 @@ export function MailFrame({
   return (
     <div>
       {blockedCount > 0 && (
-        <div className="anim-rise mb-2 flex items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-[11.5px] text-text-faint">
+        <div className="anim-rise mb-2 flex items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-[length:var(--fs-xs)] text-text-faint">
           <span>
             {blockedCount === 1
               ? t('remoteImagesBlockedOne')
@@ -235,7 +240,7 @@ export function PlainTextBody({ text }: { text: string }): React.JSX.Element {
   const parts = text.split(/(https?:\/\/[^\s<>"]+)/g)
   return (
     <div
-      className="select-text whitespace-pre-wrap px-1 py-2 text-[14px] leading-relaxed text-text"
+      className="select-text whitespace-pre-wrap px-1 py-2 text-[length:var(--fs-base)] leading-relaxed text-text"
       onClick={openLink}
     >
       {parts.map((part, index) =>

@@ -18,10 +18,10 @@ import {
 
 const S = {
   de: {
-    invitation: 'EINLADUNG',
-    cancelled: 'ABGESAGT',
-    reply: 'ANTWORT',
-    counter: 'GEGENVORSCHLAG',
+    invitation: 'Einladung',
+    cancelled: 'Abgesagt',
+    reply: 'Antwort',
+    counter: 'Gegenvorschlag',
     when: 'Wann',
     where: 'Wo',
     organizer: 'Organisator',
@@ -56,10 +56,10 @@ const S = {
     noCalendar: 'Kein Kalender mit Schreibzugriff'
   },
   en: {
-    invitation: 'INVITATION',
-    cancelled: 'CANCELED',
-    reply: 'RESPONSE',
-    counter: 'COUNTER PROPOSAL',
+    invitation: 'Invitation',
+    cancelled: 'Canceled',
+    reply: 'Response',
+    counter: 'Counter proposal',
     when: 'When',
     where: 'Where',
     organizer: 'Organizer',
@@ -97,14 +97,13 @@ const S = {
 
 const row: React.CSSProperties = { display: 'flex', gap: 10, alignItems: 'baseline' }
 const label: React.CSSProperties = {
-  font: '500 9px var(--mono)',
-  letterSpacing: '.6px',
+  font: '500 var(--fs-xs) var(--mono)',
+  letterSpacing: 0,
   color: 'var(--muted)',
-  minWidth: 74,
-  textTransform: 'uppercase'
+  minWidth: 74
 }
 const value: React.CSSProperties = {
-  font: '400 13.5px/1.5 var(--serif)',
+  font: '400 var(--fs-md)/1.5 var(--serif)',
   color: 'var(--body-text)',
   minWidth: 0,
   overflowWrap: 'anywhere'
@@ -145,8 +144,8 @@ function ActionButton({
       disabled={disabled}
       style={{
         cursor: disabled ? 'default' : 'pointer',
-        font: '500 10px var(--mono)',
-        letterSpacing: '.5px',
+        font: '500 var(--fs-xs) var(--mono)',
+        letterSpacing: 0,
         padding: '5px 12px',
         border: '1px solid var(--ink)',
         background: active ? 'var(--ink)' : 'transparent',
@@ -247,16 +246,16 @@ function Card({ inv }: { inv: InvitationView }): React.JSX.Element {
       }}
     >
       <div style={{ ...row, justifyContent: 'space-between' }}>
-        <span style={{ font: '600 9.5px var(--mono)', letterSpacing: '1px' }}>{title}</span>
+        <span style={{ font: '600 var(--fs-xs) var(--mono)', letterSpacing: 0 }}>{title}</span>
         {answered && inv.method === 'REQUEST' && (
-          <span style={{ font: '500 9.5px var(--mono)', color: 'var(--muted)' }}>
+          <span style={{ font: '500 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
             {s.responded[answered]}
           </span>
         )}
       </div>
       <div
         style={{
-          font: '600 17px/1.3 var(--serif)',
+          font: '600 var(--fs-lg)/1.3 var(--serif)',
           color: 'var(--ink)',
           textDecoration: struck ? 'line-through' : 'none'
         }}
@@ -272,7 +271,9 @@ function Card({ inv }: { inv: InvitationView }): React.JSX.Element {
         <div style={value}>
           <strong>{inv.reply.name ?? inv.reply.email}</strong>{' '}
           {(s.replyLine as Record<string, string>)[inv.reply.partstat] ?? inv.reply.partstat}
-          <div style={{ font: '400 11px var(--mono)', color: 'var(--muted)', marginTop: 2 }}>
+          <div
+            style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)', marginTop: 2 }}
+          >
             {inv.state === 'reply-applied' ? s.replyApplied : s.replyIgnored}
           </div>
         </div>
@@ -329,7 +330,7 @@ function Card({ inv }: { inv: InvitationView }): React.JSX.Element {
         <div
           style={{
             ...value,
-            font: '400 12.5px/1.55 var(--serif)',
+            font: '400 var(--fs-sm)/1.55 var(--serif)',
             color: 'var(--muted)',
             whiteSpace: 'pre-wrap',
             maxHeight: 96,
@@ -355,21 +356,21 @@ function Card({ inv }: { inv: InvitationView }): React.JSX.Element {
               active={answered === 'ACCEPTED'}
               onClick={() => void respond('ACCEPTED')}
             >
-              {s.accept.toUpperCase()}
+              {s.accept}
             </ActionButton>
             <ActionButton
               disabled={busy}
               active={answered === 'TENTATIVE'}
               onClick={() => void respond('TENTATIVE')}
             >
-              {s.tentative.toUpperCase()}
+              {s.tentative}
             </ActionButton>
             <ActionButton
               disabled={busy}
               active={answered === 'DECLINED'}
               onClick={() => void respond('DECLINED')}
             >
-              {s.decline.toUpperCase()}
+              {s.decline}
             </ActionButton>
             <button type="button" className="text-btn" onClick={() => setShowComment((v) => !v)}>
               {s.comment}
@@ -401,7 +402,7 @@ function Card({ inv }: { inv: InvitationView }): React.JSX.Element {
               placeholder={s.commentPh}
               rows={2}
               style={{
-                font: '400 13px var(--serif)',
+                font: '400 var(--fs-md) var(--serif)',
                 border: '1px solid var(--hairline)',
                 background: 'transparent',
                 padding: 6,
@@ -415,7 +416,7 @@ function Card({ inv }: { inv: InvitationView }): React.JSX.Element {
               <select
                 value={chosenCalendar ?? ''}
                 onChange={(e) => setCalendarId(Number(e.target.value))}
-                style={{ font: '400 12px var(--mono)', background: 'transparent' }}
+                style={{ font: '400 var(--fs-sm) var(--mono)', background: 'transparent' }}
               >
                 {writable.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -435,7 +436,7 @@ function Card({ inv }: { inv: InvitationView }): React.JSX.Element {
       {inv.method === 'CANCEL' && inv.localEvent && inv.state !== 'removed' && !inv.outdated && (
         <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
           <ActionButton disabled={busy} onClick={() => void removeEvent()}>
-            {s.remove.toUpperCase()}
+            {s.remove}
           </ActionButton>
         </div>
       )}
@@ -469,7 +470,7 @@ function Note({
   return (
     <div
       style={{
-        font: '400 11px/1.4 var(--mono)',
+        font: '400 var(--fs-xs)/1.4 var(--mono)',
         color: warn ? '#b3261e' : 'var(--muted)'
       }}
     >

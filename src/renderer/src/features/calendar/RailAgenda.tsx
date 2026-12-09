@@ -36,11 +36,14 @@ function Row({
       <span className="cal-rail-row__time">
         {event.allDay ? t('cvAllDayShort') : hhmm(event.startUtc)}
       </span>
-      <span className="min-w-0 flex-1 truncate" style={{ font: '400 12px var(--serif)' }}>
+      <span className="min-w-0 flex-1 truncate" style={{ font: '400 var(--fs-sm) var(--serif)' }}>
         {event.summary || t('cvNoTitle')}
       </span>
       {(event.recurring || event.pending) && (
-        <span aria-hidden="true" style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+        <span
+          aria-hidden="true"
+          style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}
+        >
           {event.recurring ? '↻' : ''}
           {event.pending ? '●' : ''}
         </span>
@@ -89,7 +92,7 @@ export function RailAgenda(): React.JSX.Element | null {
           type="button"
           onClick={() => setView('calendar')}
           className="btn-bare ml-auto"
-          style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}
+          style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}
         >
           {t('railAgendaArrow')}
         </button>
@@ -97,7 +100,7 @@ export function RailAgenda(): React.JSX.Element | null {
       {shown.length === 0 && (
         <div
           style={{
-            font: '400 11.5px/1.55 var(--serif)',
+            font: '400 var(--fs-xs)/1.55 var(--serif)',
             fontStyle: 'italic',
             color: 'var(--faint)',
             marginTop: 8
@@ -120,7 +123,7 @@ export function RailAgenda(): React.JSX.Element | null {
         </div>
       ))}
       {hidden > 0 && (
-        <div style={{ font: '400 9px var(--mono)', color: 'var(--faint)', marginTop: 9 }}>
+        <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', marginTop: 9 }}>
           {t('cvMore', { n: hidden })}
         </div>
       )}

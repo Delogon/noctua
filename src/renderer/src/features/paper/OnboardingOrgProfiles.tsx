@@ -35,13 +35,16 @@ function OrgProfileRow({ profile }: { profile: AiProfile }): React.JSX.Element {
   return (
     <div style={{ padding: '10px 0', borderTop: '1px solid var(--hairline)' }}>
       <div className="flex items-baseline gap-2">
-        <span style={{ font: '500 12px var(--serif)' }}>{profile.name}</span>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--muted)' }}>
+        <span style={{ font: '500 var(--fs-sm) var(--serif)' }}>{profile.name}</span>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
           {profile.baseUrl.replace(/^https?:\/\//, '')}
         </span>
         <span
           className="ml-auto"
-          style={{ font: '500 9px var(--mono)', color: ready ? 'var(--ink)' : 'var(--muted)' }}
+          style={{
+            font: '500 var(--fs-xs) var(--mono)',
+            color: ready ? 'var(--ink)' : 'var(--muted)'
+          }}
         >
           {profile.hasKey ? t('obOrgKeySaved') : profile.isLocal ? t('obOrgNoKeyNeeded') : '—'}
         </span>
@@ -69,8 +72,8 @@ function OrgProfileRow({ profile }: { profile: AiProfile }): React.JSX.Element {
             onClick={save}
             className="btn-bare flex-none"
             style={{
-              font: '500 10px var(--mono)',
-              letterSpacing: 1,
+              font: '500 var(--fs-xs) var(--mono)',
+              letterSpacing: 0,
               color: 'var(--paper)',
               background: 'var(--ink)',
               padding: '8px 14px'
@@ -81,7 +84,10 @@ function OrgProfileRow({ profile }: { profile: AiProfile }): React.JSX.Element {
         </div>
       )}
       {error && (
-        <div role="alert" style={{ font: '400 9px var(--mono)', color: 'var(--ac)', marginTop: 6 }}>
+        <div
+          role="alert"
+          style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ac)', marginTop: 6 }}
+        >
           {error}
         </div>
       )}
@@ -97,7 +103,7 @@ export function OnboardingOrgProfiles({ profiles }: { profiles: AiProfile[] }): 
         {t('obOrgProfilesLabel')}
       </div>
       {profiles.length === 0 ? (
-        <div style={{ font: '400 9.5px var(--mono)', color: 'var(--muted)', marginTop: 6 }}>
+        <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)', marginTop: 6 }}>
           {t('obOrgNoProfiles')}
         </div>
       ) : (

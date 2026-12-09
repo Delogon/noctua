@@ -105,7 +105,7 @@ const table = {
   },
 
   // ── Calendar accounts (CalDAV, Phase 2.1) ──
-  taskSyncHead: { en: 'SYNC TASKS (CALDAV)', de: 'AUFGABEN SYNCHRONISIEREN (CALDAV)' },
+  taskSyncHead: { en: 'Sync tasks (CalDAV)', de: 'Aufgaben synchronisieren (CalDAV)' },
   taskSyncNote: {
     en: 'Accepted tasks and one calendar’s task list stay in sync both ways. Owl suggestions you haven’t accepted are never uploaded; dismissing or deleting a task removes it on the server too.',
     de: 'Übernommene Aufgaben und die Aufgabenliste eines Kalenders werden in beide Richtungen abgeglichen. Nicht übernommene Vorschläge der Eule werden nie hochgeladen. Wenn du eine Aufgabe verwirfst oder löschst, verschwindet sie auch auf dem Server.'
@@ -117,12 +117,12 @@ const table = {
     en: 'Conflict — the server version was kept',
     de: 'Konflikt – die Version vom Server wurde behalten'
   },
-  calHead: { en: 'CALENDARS (CALDAV)', de: 'KALENDER (CALDAV)' },
+  calHead: { en: 'Calendars (CalDAV)', de: 'Kalender (CalDAV)' },
   calNote: {
     en: 'Nextcloud, mailbox.org, Fastmail, Posteo, iCloud (app password) and other CalDAV servers. Sign-in works over HTTPS only.',
     de: 'Nextcloud, mailbox.org, Fastmail, Posteo, iCloud (App-Passwort) und andere CalDAV-Server. Die Anmeldung funktioniert nur über HTTPS.'
   },
-  calAdd: { en: '+ ADD CALENDAR', de: '+ KALENDER HINZUFÜGEN' },
+  calAdd: { en: '+ Add calendar', de: '+ Kalender hinzufügen' },
   calEmpty: {
     en: 'No calendar connected yet.',
     de: 'Noch kein Kalender verbunden.'
@@ -142,7 +142,7 @@ const table = {
     en: 'Use the password of the email account (stays in the vault, stored separately)',
     de: 'Passwort des E-Mail-Kontos übernehmen (bleibt im Tresor, wird separat gespeichert)'
   },
-  calTest: { en: 'TEST', de: 'TESTEN' },
+  calTest: { en: 'Test', de: 'Testen' },
   calHttpsNote: { en: 'https:// only', de: 'nur https://' },
   calFound: {
     en: 'Found {n} calendar(s) on {host}',
@@ -154,9 +154,9 @@ const table = {
     de: 'Kalender verbunden ({n} Kalender)'
   },
   calTestOk: { en: 'Connection OK — {n} calendars', de: 'Verbindung OK – {n} Kalender' },
-  calRefresh: { en: 'SYNC NOW', de: 'JETZT ABGLEICHEN' },
-  calRemove: { en: 'DISCONNECT', de: 'TRENNEN' },
-  calRemoveConfirm: { en: 'YES, DISCONNECT', de: 'JA, TRENNEN' },
+  calRefresh: { en: 'Sync now', de: 'Jetzt abgleichen' },
+  calRemove: { en: 'Disconnect', de: 'Trennen' },
+  calRemoveConfirm: { en: 'Yes, disconnect', de: 'Ja, trennen' },
   calSyncing: { en: 'syncing···', de: 'gleicht ab···' },
   calSynced: { en: 'synced {time}', de: 'abgeglichen {time}' },
   calPending: { en: '{n} waiting to upload', de: '{n} warten auf den Upload' },
@@ -172,7 +172,7 @@ const table = {
   cardOff: { en: 'off', de: 'aus' },
   calVisible: { en: 'visible', de: 'sichtbar' },
   calHidden: { en: 'hidden', de: 'ausgeblendet' },
-  calReadOnly: { en: 'READ-ONLY', de: 'NUR LESEN' },
+  calReadOnly: { en: 'Read-only', de: 'Nur lesen' },
   calConflictConflict: {
     en: 'Calendar: “{title}” was changed on the server meanwhile — the server version was kept, your edit was not applied.',
     de: 'Kalender: „{title}“ wurde zwischenzeitlich auf dem Server geändert – die Serverversion bleibt erhalten, deine Änderung wurde nicht übernommen.'
@@ -191,7 +191,7 @@ const table = {
   },
 
   // ── Calendar view (Phase 2.2) ──
-  navCalendar: { en: 'CALENDAR', de: 'KALENDER' },
+  navCalendar: { en: 'Calendar', de: 'Kalender' },
   cmdGoCalendar: { en: 'Go to Calendar', de: 'Zum Kalender' },
   helpCalView: {
     en: 'calendar: day · week · month · today',
@@ -202,19 +202,19 @@ const table = {
     en: 'calendar: new · open · delete event',
     de: 'Kalender: Termin neu · öffnen · löschen'
   },
-  railAgendaHead: { en: 'TODAY', de: 'HEUTE' },
+  railAgendaHead: { en: 'Today', de: 'Heute' },
   railAgendaArrow: { en: 'calendar →', de: 'Kalender →' },
   railAgendaNone: { en: 'Nothing more on the calendar today.', de: 'Heute steht nichts mehr an.' },
-  cvTomorrow: { en: 'TOMORROW', de: 'MORGEN' },
+  cvTomorrow: { en: 'Tomorrow', de: 'Morgen' },
   cvMore: { en: '+{n} more', de: '+{n} weitere' },
   cvKeyView: { en: 'view', de: 'Ansicht' },
   cvKeyToday: { en: 'today', de: 'heute' },
   cvKeyNew: { en: 'new', de: 'neu' },
   cvRecurring: { en: 'Recurring event', de: 'Serientermin' },
   cvPendingTip: { en: 'Not synced to the server yet', de: 'Noch nicht mit dem Server abgeglichen' },
-  cvPending: { en: 'NOT SYNCED YET', de: 'NICHT ABGEGLICHEN' },
+  cvPending: { en: 'Not synced yet', de: 'Nicht abgeglichen' },
   cvNoTitle: { en: '(No title)', de: '(Ohne Titel)' },
-  cvAllDayShort: { en: 'ALL DAY', de: 'GANZTÄGIG' },
+  cvAllDayShort: { en: 'All day', de: 'Ganztägig' },
   cvAllDay: { en: 'All day', de: 'Ganztägig' },
   cvNewAllDayOn: { en: 'New all-day event on {day}', de: 'Neuer ganztägiger Termin am {day}' },
   cvNoAccount: { en: 'No calendar connected yet.', de: 'Noch kein Kalender verbunden.' },
@@ -223,8 +223,8 @@ const table = {
     de: 'Verbinde einen CalDAV-Kalender – Nextcloud, Fastmail, iCloud …'
   },
   cvOpenSettings: {
-    en: 'SET UP IN SETTINGS → ACCOUNTS',
-    de: 'IN DEN EINSTELLUNGEN → KONTEN EINRICHTEN'
+    en: 'Set up in settings → accounts',
+    de: 'In den Einstellungen → Konten einrichten'
   },
   cvNoWritable: {
     en: 'No writable calendar available.',
@@ -236,25 +236,25 @@ const table = {
   },
   cvPrev: { en: 'Previous', de: 'Zurück' },
   cvNext: { en: 'Next', de: 'Weiter' },
-  cvToday: { en: 'TODAY', de: 'HEUTE' },
+  cvToday: { en: 'Today', de: 'Heute' },
   cvViewSwitch: { en: 'Calendar view', de: 'Kalenderansicht' },
-  cvDay: { en: 'DAY', de: 'TAG' },
-  cvWeek: { en: 'WEEK', de: 'WOCHE' },
-  cvMonth: { en: 'MONTH', de: 'MONAT' },
-  cvNew: { en: '+ NEW', de: '+ NEU' },
-  cvHead: { en: 'CALENDAR', de: 'KALENDER' },
-  cvCalendars: { en: 'CALENDARS', de: 'KALENDER' },
+  cvDay: { en: 'Day', de: 'Tag' },
+  cvWeek: { en: 'Week', de: 'Woche' },
+  cvMonth: { en: 'Month', de: 'Monat' },
+  cvNew: { en: '+ New', de: '+ Neu' },
+  cvHead: { en: 'Calendar', de: 'Kalender' },
+  cvCalendars: { en: 'Calendars', de: 'Kalender' },
   cvPrevMonth: { en: 'Previous month', de: 'Vorheriger Monat' },
   cvNextMonth: { en: 'Next month', de: 'Nächster Monat' },
   cvMiniLabel: { en: 'Month overview', de: 'Monatsübersicht' },
   cvColor: { en: 'Color', de: 'Farbe' },
   cvColorFor: { en: 'Color of {name}', de: 'Farbe von {name}' },
-  cvColorDefault: { en: 'DEFAULT', de: 'STANDARD' },
-  cvQuickTitle: { en: 'NEW EVENT', de: 'NEUER TERMIN' },
+  cvColorDefault: { en: 'Default', de: 'Standard' },
+  cvQuickTitle: { en: 'New event', de: 'Neuer Termin' },
   cvTitle: { en: 'Title', de: 'Titel' },
   cvTitlePh: { en: 'Add a title', de: 'Titel hinzufügen' },
-  cvSave: { en: 'SAVE', de: 'SPEICHERN' },
-  cvMoreOptions: { en: 'MORE …', de: 'MEHR …' },
+  cvSave: { en: 'Save', de: 'Speichern' },
+  cvMoreOptions: { en: 'More …', de: 'Mehr …' },
   cvSaveFailed: {
     en: 'Could not save the event: {err}',
     de: 'Der Termin konnte nicht gespeichert werden: {err}'
@@ -272,23 +272,23 @@ const table = {
     en: 'Please enter valid dates and times (HH:mm).',
     de: 'Bitte gib gültige Daten und Uhrzeiten (HH:mm) ein.'
   },
-  cvEditorNew: { en: 'NEW EVENT', de: 'NEUER TERMIN' },
-  cvEditorEdit: { en: 'EVENT', de: 'TERMIN' },
-  cvClose: { en: 'CLOSE', de: 'SCHLIESSEN' },
+  cvEditorNew: { en: 'New event', de: 'Neuer Termin' },
+  cvEditorEdit: { en: 'Event', de: 'Termin' },
+  cvClose: { en: 'Close', de: 'Schließen' },
   cvCalendar: { en: 'Calendar', de: 'Kalender' },
   cvCalendarFixed: {
     en: 'An existing event cannot be moved to another calendar.',
     de: 'Ein vorhandener Termin kann nicht in einen anderen Kalender verschoben werden.'
   },
-  cvWhen: { en: 'WHEN', de: 'WANN' },
-  cvFrom: { en: 'FROM', de: 'VON' },
-  cvTo: { en: 'TO', de: 'BIS' },
+  cvWhen: { en: 'When', de: 'Wann' },
+  cvFrom: { en: 'From', de: 'Von' },
+  cvTo: { en: 'To', de: 'Bis' },
   cvFromTime: { en: 'Start time', de: 'Startzeit' },
   cvToTime: { en: 'End time', de: 'Endzeit' },
-  cvTimezone: { en: 'ZONE', de: 'ZONE' },
-  cvTimezoneShow: { en: 'TIME ZONE …', de: 'ZEITZONE …' },
+  cvTimezone: { en: 'Zone', de: 'Zone' },
+  cvTimezoneShow: { en: 'Time zone …', de: 'Zeitzone …' },
   cvTimezoneFloating: { en: 'Floating (no time zone)', de: 'Ohne Zeitzone (gleitend)' },
-  cvRepeat: { en: 'REPEAT', de: 'WIEDERHOLUNG' },
+  cvRepeat: { en: 'Repeat', de: 'Wiederholung' },
   cvRecNone: { en: 'Does not repeat', de: 'Keine Wiederholung' },
   cvRecDaily: { en: 'Daily', de: 'Täglich' },
   cvRecWeekly: { en: 'Weekly', de: 'Wöchentlich' },
@@ -308,8 +308,8 @@ const table = {
     en: 'Custom repeat rule (kept as is):',
     de: 'Eigene Wiederholungsregel (bleibt unverändert):'
   },
-  cvRecReplace: { en: 'REPLACE WITH A SIMPLE RULE', de: 'DURCH EINFACHE REGEL ERSETZEN' },
-  cvAlarm: { en: 'REMINDER', de: 'ERINNERUNG' },
+  cvRecReplace: { en: 'Replace with a simple rule', de: 'Durch einfache Regel ersetzen' },
+  cvAlarm: { en: 'Reminder', de: 'Erinnerung' },
   cvAlarmNone: { en: 'None', de: 'Keine' },
   cvAlarmAtStart: { en: 'At start', de: 'Zu Beginn' },
   cvAlarm5: { en: '5 minutes before', de: '5 Minuten vorher' },
@@ -319,12 +319,12 @@ const table = {
   cvAlarm60: { en: '1 hour before', de: '1 Stunde vorher' },
   cvAlarm1440: { en: '1 day before', de: '1 Tag vorher' },
   cvAlarmCustom: { en: 'Custom ({n}) — kept', de: 'Eigene ({n}) – bleibt erhalten' },
-  cvShowAs: { en: 'SHOW AS', de: 'ANZEIGEN ALS' },
+  cvShowAs: { en: 'Show as', de: 'Anzeigen als' },
   cvBusy: { en: 'Busy', de: 'Beschäftigt' },
   cvFree: { en: 'Free', de: 'Frei' },
-  cvLocation: { en: 'LOCATION', de: 'ORT' },
-  cvDescription: { en: 'NOTES', de: 'NOTIZEN' },
-  cvAttendees: { en: 'ATTENDEES', de: 'TEILNEHMENDE' },
+  cvLocation: { en: 'Location', de: 'Ort' },
+  cvDescription: { en: 'Notes', de: 'Notizen' },
+  cvAttendees: { en: 'Attendees', de: 'Teilnehmende' },
   cvAttendeeAddPh: {
     en: 'Add attendee: name or address',
     de: 'Teilnehmende hinzufügen: Name oder Adresse'
@@ -354,7 +354,7 @@ const table = {
   },
   cvDiffAdded: { en: '{n} new invitation(s)', de: '{n} neue Einladung(en)' },
   cvDiffRemoved: { en: '{n} cancellation(s)', de: '{n} Absage(n)' },
-  cvRsvpHead: { en: 'YOUR RESPONSE', de: 'DEINE ANTWORT' },
+  cvRsvpHead: { en: 'Your response', de: 'Deine Antwort' },
   cvRsvpYes: { en: 'Accept', de: 'Zusagen' },
   cvRsvpMaybe: { en: 'Tentative', de: 'Mit Vorbehalt' },
   cvRsvpNo: { en: 'Decline', de: 'Absagen' },
@@ -363,7 +363,7 @@ const table = {
     de: 'Die Antwort konnte nicht gesendet werden: {err}'
   },
   cvRsvpSent: { en: 'Reply sent', de: 'Antwort gesendet' },
-  cvFbHead: { en: 'AVAILABILITY 08–20', de: 'VERFÜGBARKEIT 08–20' },
+  cvFbHead: { en: 'Availability 08–20', de: 'Verfügbarkeit 08–20' },
   cvFbUnavailable: { en: 'no information', de: 'keine Angaben' },
   cvFbLoading: { en: 'loading…', de: 'lädt…' },
   cvFbNext: { en: 'Next free slot for everyone', de: 'Nächste freie Zeit für alle' },
@@ -381,24 +381,24 @@ const table = {
   },
   cvFbTentative: { en: 'tentative', de: 'vorläufig' },
   cvFbThisEvent: { en: 'this event', de: 'dieser Termin' },
-  cvOrganizer: { en: 'ORGANIZER', de: 'ORGANISATOR' },
+  cvOrganizer: { en: 'Organizer', de: 'Organisator' },
   cvPartAccepted: { en: 'accepted', de: 'zugesagt' },
   cvPartDeclined: { en: 'declined', de: 'abgesagt' },
   cvPartTentative: { en: 'tentative', de: 'mit Vorbehalt' },
   cvPartNeeds: { en: 'no reply', de: 'offen' },
   cvPartDelegated: { en: 'delegated', de: 'delegiert' },
-  cvDelete: { en: 'DELETE', de: 'LÖSCHEN' },
+  cvDelete: { en: 'Delete', de: 'Löschen' },
   cvDeleteConfirm: { en: 'Delete this event?', de: 'Diesen Termin löschen?' },
-  cvDeleteTitle: { en: 'DELETE EVENT', de: 'TERMIN LÖSCHEN' },
+  cvDeleteTitle: { en: 'Delete event', de: 'Termin löschen' },
   cvDeleteHasAttendees: {
     en: 'This event has {n} attendee(s).',
     de: 'Dieser Termin hat {n} Teilnehmende.'
   },
   cvScopeEditHead: {
-    en: 'RECURRING EVENT — APPLY CHANGE TO',
-    de: 'SERIENTERMIN – ÄNDERUNG GILT FÜR'
+    en: 'Recurring event — apply change to',
+    de: 'Serientermin – änderung gilt für'
   },
-  cvScopeDeleteHead: { en: 'RECURRING EVENT — DELETE', de: 'SERIENTERMIN – LÖSCHEN' },
+  cvScopeDeleteHead: { en: 'Recurring event — delete', de: 'Serientermin – löschen' },
   cvScopeThis: { en: 'Only this event', de: 'Nur diesen Termin' },
   cvScopeFollowing: { en: 'This and following events', de: 'Diesen und alle folgenden' },
   cvScopeAll: { en: 'All events', de: 'Alle Termine' },
@@ -415,8 +415,8 @@ const table = {
   // ── Category override (key l, Design 3d) ──
   overrideTitle: { en: 'Set category', de: 'Kategorie festlegen' },
   overrideReset: { en: 'Let the owl decide again', de: 'Die Eule wieder entscheiden lassen' },
-  overrideFooterSet: { en: '1–7 / 0 SET', de: '1–7 / 0 WÄHLEN' },
-  overrideFooterClose: { en: 'ESC CLOSE', de: 'ESC SCHLIESSEN' },
+  overrideFooterSet: { en: '1–7 / 0 set', de: '1–7 / 0 wählen' },
+  overrideFooterClose: { en: 'Esc close', de: 'Esc schließen' },
   catPersonal: { en: 'Personal', de: 'Persönlich' },
   catWork: { en: 'Work', de: 'Arbeit' },
   catNewsletter: { en: 'Newsletter', de: 'Newsletter' },
@@ -469,14 +469,14 @@ const table = {
     de: 'Fasse meine ungelesenen E-Mails zusammen'
   },
   chatError: { en: 'Error: {msg}', de: 'Fehler: {msg}' },
-  owlConvHead: { en: 'CONVERSATIONS', de: 'GESPRÄCHE' },
-  owlNewChat: { en: 'NEW', de: 'NEU' },
+  owlConvHead: { en: 'Conversations', de: 'Gespräche' },
+  owlNewChat: { en: 'New', de: 'Neu' },
   owlNewChatHint: { en: 'New question (n)', de: 'Neue Frage (n)' },
-  owlConvSub: { en: "↳ = THE OWL'S ANSWER", de: '↳ = ANTWORT DER EULE' },
+  owlConvSub: { en: "↳ = THE OWL'S ANSWER", de: '↳ = Antwort der Eule' },
   owlConvEmpty: { en: 'Nothing asked yet.', de: 'Noch nichts gefragt.' },
   owlConvEmptySub: {
-    en: 'THE OWL REMEMBERS EVERY ANSWER',
-    de: 'DIE EULE MERKT SICH JEDE ANTWORT'
+    en: 'The owl remembers every answer',
+    de: 'Die Eule merkt sich jede Antwort'
   },
   owlKeyOpen: { en: 'open', de: 'öffnen' },
   owlKeyNew: { en: 'new question', de: 'neue Frage' },
@@ -486,27 +486,27 @@ const table = {
     de: 'E-Mails durchsuchen – ↵ fragt die Eule…'
   },
   owlFollowUpPh: { en: 'Ask a follow-up…', de: 'Stell eine Folgefrage…' },
-  owlEscClear: { en: 'ESC CLEAR', de: 'ESC LEEREN' },
+  owlEscClear: { en: 'Esc clear', de: 'Esc leeren' },
   owlAskLabel: { en: 'Ask the owl:', de: 'Frag die Eule:' },
   owlAskNote: {
-    en: 'SYNTHESIZED ANSWER · CITES THE HITS BELOW',
-    de: 'ANTWORT MIT QUELLEN AUS DEN TREFFERN UNTEN'
+    en: 'Synthesized answer · Cites the hits below',
+    de: 'Antwort mit Quellen aus den treffern unten'
   },
   owlAskDisabled: {
     en: 'the owl sleeps — add a key in Settings → AI',
     de: 'Die Eule schläft – hinterlege einen Schlüssel unter Einstellungen → KI'
   },
-  owlHitsLabel: { en: 'EMAIL · BEST MATCHES', de: 'E-MAILS · BESTE TREFFER' },
+  owlHitsLabel: { en: 'Email · Best matches', de: 'E-Mails · Beste Treffer' },
   owlHitsNote: {
-    en: 'LIVE FROM YOUR INDEX, NO TOKENS SPENT',
-    de: 'LIVE AUS DEINEM INDEX · KEINE TOKENS VERBRAUCHT'
+    en: 'Live from your index, no tokens spent',
+    de: 'Live aus deinem index · Keine tokens verbraucht'
   },
-  owlHitOpen: { en: '↵ OPEN', de: '↵ ÖFFNEN' },
+  owlHitOpen: { en: '↵ Open', de: '↵ Öffnen' },
   owlEmptySub: {
-    en: 'THE OWL ANSWERS FROM YOUR EMAIL — WITH SOURCES',
-    de: 'DIE EULE ANTWORTET AUS DEINEN E-MAILS – MIT QUELLEN'
+    en: 'The owl answers from your email — with sources',
+    de: 'Die Eule antwortet aus deinen E-Mails – mit Quellen'
   },
-  owlYouAsked: { en: 'YOU ASKED · {time}', de: 'DEINE FRAGE · {time}' },
+  owlYouAsked: { en: 'You asked · {time}', de: 'Deine Frage · {time}' },
   owlAnsweredFrom: { en: 'answered from {n} threads', de: 'beantwortet aus {n} Unterhaltungen' },
   owlAnsweredFromOne: { en: 'answered from one thread', de: 'beantwortet aus einer Unterhaltung' },
   owlAnsweredFromSources: { en: 'answered from {n} sources', de: 'beantwortet aus {n} Quellen' },
@@ -516,17 +516,17 @@ const table = {
     de: '+ {n} weitere Unterhaltungen geprüft, in der Antwort nicht zitiert'
   },
   owlAnswering: { en: 'reading your email…', de: 'liest deine E-Mails…' },
-  owlSources: { en: 'SOURCES', de: 'QUELLEN' },
-  owlSourceOpen: { en: 'OPEN →', de: 'ÖFFNEN →' },
-  owlYou: { en: 'YOU · {time}', de: 'DU · {time}' },
-  owlFooterHits: { en: 'HITS', de: 'TREFFER' },
+  owlSources: { en: 'Sources', de: 'Quellen' },
+  owlSourceOpen: { en: 'Open →', de: 'Öffnen →' },
+  owlYou: { en: 'You · {time}', de: 'Du · {time}' },
+  owlFooterHits: { en: 'Hits', de: 'Treffer' },
   owlFooterOpen: {
-    en: 'OPEN SELECTED · ASK WHEN NONE',
-    de: 'ÖFFNET DIE AUSWAHL · OHNE AUSWAHL FRAGT DIE EULE'
+    en: 'Open selected · Ask when none',
+    de: 'Öffnet die auswahl · Ohne auswahl fragt die Eule'
   },
   owlIndexStatus: {
-    en: 'THE OWL INDEXES {n} EMAILS · {coverage}% EMBEDDED · LOCAL',
-    de: 'DIE EULE INDEXIERT {n} E-MAILS · {coverage}% SEMANTISCH · LOKAL'
+    en: 'The owl indexes {n} emails · {coverage}% embedded · Local',
+    de: 'Die Eule indexiert {n} E-Mails · {coverage}% semantisch · Lokal'
   },
 
   // ── Account dialog (onboarding) ──
@@ -570,11 +570,11 @@ const table = {
   addConnect: { en: 'Connect', de: 'Verbinden' },
 
   // ── Masthead ──
-  navCompose: { en: 'NEW EMAIL', de: 'NEUE E-MAIL' },
-  navInbox: { en: 'INBOX', de: 'POSTEINGANG' },
-  navWaiting: { en: 'WAITING', de: 'AUSSTEHEND' },
-  navTasks: { en: 'TASKS', de: 'AUFGABEN' },
-  navSettings: { en: 'SETTINGS', de: 'EINSTELLUNGEN' },
+  navCompose: { en: 'New email', de: 'Neue E-Mail' },
+  navInbox: { en: 'Inbox', de: 'Posteingang' },
+  navWaiting: { en: 'Waiting', de: 'Ausstehend' },
+  navTasks: { en: 'Tasks', de: 'Aufgaben' },
+  navSettings: { en: 'Settings', de: 'Einstellungen' },
 
   // ── Key strip / g hint ──
   keyMove: { en: 'move', de: 'navigieren' },
@@ -583,18 +583,18 @@ const table = {
   keyKeys: { en: 'keys', de: 'Kürzel' },
 
   // ── Inbox list ──
-  mailboxFilterLabel: { en: 'ACCOUNT', de: 'KONTO' },
-  mailboxFilterAll: { en: 'ALL ACCOUNTS', de: 'ALLE KONTEN' },
-  mailboxFilterLoading: { en: 'LOADING…', de: 'LÄDT…' },
-  mailboxFilterNone: { en: 'NO ACCOUNT', de: 'KEIN KONTO' },
+  mailboxFilterLabel: { en: 'Account', de: 'Konto' },
+  mailboxFilterAll: { en: 'All accounts', de: 'Alle Konten' },
+  mailboxFilterLoading: { en: 'Loading…', de: 'Lädt…' },
+  mailboxFilterNone: { en: 'No account', de: 'Kein Konto' },
   mailboxFilterCount: { en: '{n} connected', de: '{n} verbunden' },
   mailboxFilterAria: {
     en: 'Filter email by account. Selected: {name}',
     de: 'E-Mails nach Konto filtern. Ausgewählt: {name}'
   },
   mailboxTabsAria: { en: 'Folder', de: 'Ordner' },
-  chipTask: { en: 'TASK', de: 'AUFGABE' },
-  chipDraftReady: { en: 'DRAFT READY', de: 'ENTWURF BEREIT' },
+  chipTask: { en: 'Task', de: 'Aufgabe' },
+  chipDraftReady: { en: 'Draft ready', de: 'Entwurf bereit' },
   prioAria5: { en: 'priority 5 of 5 — rings', de: 'Priorität 5 von 5 – mit Signalton' },
   prioAria4: { en: 'priority 4 of 5 — notifies', de: 'Priorität 4 von 5 – mit Benachrichtigung' },
   helpPrio5: { en: 'urgent — priority 5, it rings', de: 'dringend – Priorität 5, mit Signalton' },
@@ -602,44 +602,44 @@ const table = {
     en: 'high — priority 4, it notifies',
     de: 'wichtig – Priorität 4, mit Benachrichtigung'
   },
-  triageHead: { en: 'TRIAGE', de: 'EINSCHÄTZUNG' },
-  triagePriority: { en: 'PRIORITY {n} OF 5', de: 'PRIORITÄT {n} VON 5' },
-  triageNeedsReply: { en: 'NEEDS A REPLY', de: 'ANTWORT NÖTIG' },
+  triageHead: { en: 'Triage', de: 'Einschätzung' },
+  triagePriority: { en: 'Priority {n} of 5', de: 'Priorität {n} von 5' },
+  triageNeedsReply: { en: 'Needs a reply', de: 'Antwort nötig' },
   prioNote: {
     en: 'priority 4+ raises a desktop notification · 5 rings — set in Settings → AI',
     de: 'Ab Priorität 4 gibt es eine Desktop-Benachrichtigung, bei 5 zusätzlich einen Signalton – einstellbar unter Einstellungen → KI'
   },
-  needsYou: { en: 'NEEDS YOU', de: 'BRAUCHT DICH' },
-  needsYouAll: { en: 'ALL', de: 'ALLE' },
-  filterClearAll: { en: 'reset', de: 'zurücksetzen' },
+  needsYou: { en: 'Needs you', de: 'Braucht dich' },
+  needsYouAll: { en: 'All', de: 'Alle' },
+  filterClearAll: { en: 'Reset', de: 'Zurücksetzen' },
   filterChipRemove: { en: 'remove filter: {name}', de: 'Filter entfernen: {name}' },
-  filterSectPriority: { en: 'PRIORITY', de: 'PRIORITÄT' },
+  filterSectPriority: { en: 'Priority', de: 'Priorität' },
   filterShowAll: { en: 'Show all', de: 'Alle anzeigen' },
   filterZero: { en: 'Nothing matches your filters.', de: 'Nichts passt zu deinen Filtern.' },
-  filterZeroSub: { en: 'LOOSEN A FILTER, SEE MORE', de: 'FILTER LOCKERN, MEHR SEHEN' },
+  filterZeroSub: { en: 'Loosen a filter, see more', de: 'Filter lockern, mehr sehen' },
   needsYouRankNote: { en: '— priority 4+', de: '– Priorität 4+' },
-  needsYouFilterLabel: { en: 'FILTER', de: 'FILTER' },
+  needsYouFilterLabel: { en: 'Filter', de: 'Filter' },
   keyNeedsYou: { en: 'needs you', de: 'braucht dich' },
   needsYouZero: { en: 'Nothing needs you right now.', de: 'Nichts braucht dich gerade.' },
-  needsYouZeroSub: { en: 'RARE. ENJOY IT.', de: 'SELTEN. GENIESS ES.' },
+  needsYouZeroSub: { en: 'Rare. Enjoy it.', de: 'Selten. Genieß es.' },
   inboxZero: { en: 'Inbox zero.', de: 'Posteingang leer.' },
   inboxZeroSub: {
-    en: 'THE OWL APPROVES · Z TO UNDO',
-    de: 'DIE EULE IST ZUFRIEDEN · Z MACHT RÜCKGÄNGIG'
+    en: 'The owl approves · Z to undo',
+    de: 'Die Eule ist zufrieden · Z macht rückgängig'
   },
 
   // ── Waiting ──
-  waitingHead: { en: 'WAITING ON A REPLY', de: 'WARTET AUF ANTWORT' },
-  waitingSub: { en: 'THE OWL COUNTS THE DAYS', de: 'DIE EULE ZÄHLT DIE TAGE' },
+  waitingHead: { en: 'Waiting on a reply', de: 'Wartet auf Antwort' },
+  waitingSub: { en: 'The owl counts the days', de: 'Die Eule zählt die Tage' },
   daysSilent: { en: '{d}d silent', de: 'seit {d} T.' },
   today: { en: 'today', de: 'heute' },
-  nudgedToday: { en: '✓ NUDGED TODAY', de: '✓ HEUTE GESTUPST' },
+  nudgedToday: { en: '✓ Nudged today', de: '✓ Heute gestupst' },
   waitingEmpty: { en: 'Nobody owes you a reply.', de: 'Niemand schuldet dir eine Antwort.' },
-  waitingEmptySub: { en: 'RARE. ENJOY IT.', de: 'SELTEN. GENIESS ES.' },
-  youArrow: { en: 'YOU →', de: 'DU →' },
-  sentDaysAgo: { en: 'SENT {d} DAYS AGO', de: 'GESENDET VOR {d} TAGEN' },
-  sentToday: { en: 'SENT TODAY', de: 'HEUTE GESENDET' },
-  silence: { en: 'SILENCE', de: 'FUNKSTILLE' },
+  waitingEmptySub: { en: 'Rare. Enjoy it.', de: 'Selten. Genieß es.' },
+  youArrow: { en: 'You →', de: 'Du →' },
+  sentDaysAgo: { en: 'Sent {d} days ago', de: 'Gesendet vor {d} Tagen' },
+  sentToday: { en: 'Sent today', de: 'Heute gesendet' },
+  silence: { en: 'Silence', de: 'Funkstille' },
   silenceLine: {
     en: '{d} days without an answer. The owl suggests a gentle nudge.',
     de: '{d} Tage ohne Antwort. Die Eule schlägt einen freundlichen Stups vor.'
@@ -648,10 +648,10 @@ const table = {
     en: 'Sent today — the owl starts counting tonight.',
     de: 'Heute gesendet – die Eule beginnt heute Nacht zu zählen.'
   },
-  nudgeLabel: { en: 'NUDGE, DRAFTED IN YOUR VOICE', de: 'STUPS – IN DEINEM STIL ENTWORFEN' },
+  nudgeLabel: { en: 'Nudge, drafted in your voice', de: 'Stups – in deinem Stil entworfen' },
   nudgeSub: { en: '— polite, no pressure', de: '– höflich, ohne Druck' },
-  sendNudge: { en: 'SEND NUDGE', de: 'STUPS SENDEN' },
-  stopWaiting: { en: 'STOP WAITING', de: 'NICHT MEHR WARTEN' },
+  sendNudge: { en: 'Send nudge', de: 'Stups senden' },
+  stopWaiting: { en: 'Stop waiting', de: 'Nicht mehr warten' },
   nudgedNote: {
     en: 'The owl will tell you the moment they answer.',
     de: 'Die Eule sagt dir sofort Bescheid, wenn die Antwort kommt.'
@@ -660,7 +660,7 @@ const table = {
     en: 'The owl drafts your nudge — edit, dictate, or rewrite it…',
     de: 'Die Eule entwirft deinen Stups – du kannst ihn bearbeiten, diktieren oder umformulieren…'
   },
-  originalSentMail: { en: 'YOUR ORIGINAL EMAIL', de: 'DEINE URSPRÜNGLICHE E-MAIL' },
+  originalSentMail: { en: 'Your original email', de: 'Deine ursprüngliche E-Mail' },
   originalMailLoading: {
     en: 'Loading the original email…',
     de: 'Ursprüngliche E-Mail wird geladen…'
@@ -671,54 +671,54 @@ const table = {
   },
 
   // ── Tasks ──
-  tasksHead: { en: 'TASKS — FOUND IN YOUR EMAIL', de: 'AUFGABEN – AUS E-MAILS ERKANNT' },
-  tasksSub: { en: 'SPACE TO CHECK OFF', de: 'LEERTASTE ZUM ABHAKEN' },
-  tasksFilterStatus: { en: 'STATUS', de: 'STATUS' },
-  tasksFilterOpen: { en: 'OPEN', de: 'OFFEN' },
-  tasksFilterCompleted: { en: 'COMPLETED', de: 'ERLEDIGT' },
-  tasksFilterAll: { en: 'ALL', de: 'ALLE' },
-  tasksFilterNone: { en: 'NONE', de: 'KEINE' },
+  tasksHead: { en: 'Tasks — found in your email', de: 'Aufgaben – aus E-Mails erkannt' },
+  tasksSub: { en: 'Space to check off', de: 'Leertaste zum Abhaken' },
+  tasksFilterStatus: { en: 'Status', de: 'Status' },
+  tasksFilterOpen: { en: 'Open', de: 'Offen' },
+  tasksFilterCompleted: { en: 'Completed', de: 'Erledigt' },
+  tasksFilterAll: { en: 'All', de: 'Alle' },
+  tasksFilterNone: { en: 'None', de: 'Keine' },
   tasksFilterNothing: { en: 'Nothing shown.', de: 'Nichts angezeigt.' },
-  tasksFilterNothingSub: { en: 'ALL STATUS FILTERS ARE OFF', de: 'ALLE STATUS-FILTER SIND AUS' },
+  tasksFilterNothingSub: { en: 'All status filters are off', de: 'Alle Status-Filter sind aus' },
   tasksFilterAria: {
     en: 'Filter tasks by status. Current view: {state}',
     de: 'Aufgaben nach Status filtern. Aktuelle Ansicht: {state}'
   },
   taskFrom: { en: 'from {src}', de: 'aus {src}' },
-  task: { en: 'TASK', de: 'AUFGABE' },
+  task: { en: 'Task', de: 'Aufgabe' },
   extractedAuto: { en: 'found automatically', de: 'automatisch erkannt' },
-  source: { en: 'SOURCE', de: 'QUELLE' },
-  spaceDone: { en: 'DONE', de: 'ERLEDIGT' },
-  spaceReopen: { en: 'REOPEN', de: 'WIEDER ÖFFNEN' },
-  spaceKey: { en: 'SPACE', de: 'LEERTASTE' },
-  openThread: { en: 'O OPEN THREAD', de: 'O E-MAIL ÖFFNEN' },
+  source: { en: 'Source', de: 'Quelle' },
+  spaceDone: { en: 'Done', de: 'Erledigt' },
+  spaceReopen: { en: 'Reopen', de: 'Wieder öffnen' },
+  spaceKey: { en: 'Space', de: 'Leertaste' },
+  openThread: { en: 'O Open thread', de: 'O E-Mail öffnen' },
   threadFiled: { en: 'That thread no longer exists', de: 'Diese Unterhaltung gibt es nicht mehr' },
   tasksEmpty: { en: 'No tasks found yet.', de: 'Noch nichts erkannt.' },
-  tasksEmptySub: { en: 'THE OWL READS ALONG', de: 'DIE EULE LIEST MIT' },
+  tasksEmptySub: { en: 'The owl reads along', de: 'Die Eule liest mit' },
   tasksAllDone: { en: 'Everything is done.', de: 'Alles erledigt.' },
   tasksAllDoneSub: {
-    en: 'COMPLETED TASKS ARE HIDDEN',
-    de: 'ERLEDIGTE AUFGABEN SIND AUSGEBLENDET'
+    en: 'Completed tasks are hidden',
+    de: 'Erledigte Aufgaben sind ausgeblendet'
   },
 
   // ── Reading sheet / task strip ──
-  owlFoundTask: { en: 'THE OWL FOUND A TASK', de: 'DIE EULE FAND EINE AUFGABE' },
-  tAdd: { en: 'T ADD', de: 'T ÜBERNEHMEN' },
-  inYourTasks: { en: '✓ IN YOUR TASKS', de: '✓ IN DEINEN AUFGABEN' },
-  mailDetailsShow: { en: 'DETAILS', de: 'DETAILS' },
-  mailDetailsHide: { en: 'CLOSE', de: 'SCHLIESSEN' },
-  mailDetailsFrom: { en: 'FROM', de: 'VON' },
-  mailDetailsSender: { en: 'SENDER', de: 'SENDER-HEADER' },
-  mailDetailsTo: { en: 'TO', de: 'AN' },
+  owlFoundTask: { en: 'The owl found a task', de: 'Die Eule fand eine Aufgabe' },
+  tAdd: { en: 'T Add', de: 'T Übernehmen' },
+  inYourTasks: { en: '✓ In your tasks', de: '✓ In deinen Aufgaben' },
+  mailDetailsShow: { en: 'Details', de: 'Details' },
+  mailDetailsHide: { en: 'Close', de: 'Schließen' },
+  mailDetailsFrom: { en: 'From', de: 'Von' },
+  mailDetailsSender: { en: 'Sender', de: 'Sender-Header' },
+  mailDetailsTo: { en: 'To', de: 'An' },
   mailDetailsCc: { en: 'CC', de: 'CC' },
   mailDetailsBcc: { en: 'BCC', de: 'BCC' },
-  mailDetailsReplyTo: { en: 'REPLY TO', de: 'ANTWORT AN' },
-  mailDetailsSubject: { en: 'SUBJECT', de: 'BETREFF' },
-  mailDetailsSent: { en: 'SENT', de: 'GESENDET' },
-  mailDetailsReceived: { en: 'RECEIVED', de: 'EMPFANGEN' },
-  mailDetailsSize: { en: 'SIZE', de: 'GRÖSSE' },
-  mailDetailsMessageId: { en: 'MESSAGE ID', de: 'MESSAGE-ID' },
-  mailDetailsSecurity: { en: 'DELIVERY & AUTHENTICATION', de: 'ZUSTELLUNG & AUTHENTIFIZIERUNG' },
+  mailDetailsReplyTo: { en: 'Reply to', de: 'Antwort an' },
+  mailDetailsSubject: { en: 'Subject', de: 'Betreff' },
+  mailDetailsSent: { en: 'Sent', de: 'Gesendet' },
+  mailDetailsReceived: { en: 'Received', de: 'Empfangen' },
+  mailDetailsSize: { en: 'Size', de: 'Größe' },
+  mailDetailsMessageId: { en: 'Message ID', de: 'Message-ID' },
+  mailDetailsSecurity: { en: 'Delivery & authentication', de: 'Zustellung & Authentifizierung' },
   mailDetailsSecurityNote: {
     en: 'Signals reported by the mail server — useful evidence, not a guarantee that the message is trustworthy.',
     de: 'Gemeldete Signale des Mailservers – hilfreiche Hinweise, aber keine Garantie, dass die E-Mail vertrauenswürdig ist.'
@@ -727,13 +727,13 @@ const table = {
     en: 'The reply address uses a different domain than the visible sender.',
     de: 'Die Antwortadresse hat eine andere Domain als der angezeigte Absender.'
   },
-  mailDetailsReturnPath: { en: 'RETURN PATH', de: 'RETURN-PATH' },
-  mailDetailsDeliveredTo: { en: 'DELIVERED TO', de: 'ZUGESTELLT AN' },
-  mailDetailsMailedBy: { en: 'MAILED BY', de: 'VERSENDET ÜBER' },
-  mailDetailsSignedBy: { en: 'SIGNED BY', de: 'SIGNIERT VON' },
-  mailDetailsReportedBy: { en: 'REPORTED BY', de: 'GEMELDET VON' },
-  mailDetailsReceivedPath: { en: 'RECEIVED PATH · {n} HOPS', de: 'EMPFANGSWEG · {n} STATIONEN' },
-  mailDetailsSpamSignals: { en: 'SPAM FILTER HEADERS', de: 'SPAMFILTER-HEADER' },
+  mailDetailsReturnPath: { en: 'Return path', de: 'Return-Path' },
+  mailDetailsDeliveredTo: { en: 'Delivered to', de: 'Zugestellt an' },
+  mailDetailsMailedBy: { en: 'Mailed by', de: 'Versendet über' },
+  mailDetailsSignedBy: { en: 'Signed by', de: 'Signiert von' },
+  mailDetailsReportedBy: { en: 'Reported by', de: 'Gemeldet von' },
+  mailDetailsReceivedPath: { en: 'Received path · {n} hops', de: 'Empfangsweg · {n} Stationen' },
+  mailDetailsSpamSignals: { en: 'Spam filter headers', de: 'Spamfilter-Header' },
   mailDetailsAuthPass: { en: 'passed', de: 'bestanden' },
   mailDetailsAuthFail: { en: 'failed', de: 'fehlgeschlagen' },
   mailDetailsAuthSoftfail: { en: 'soft fail', de: 'Softfail' },
@@ -754,28 +754,28 @@ const table = {
     en: 'Technical headers are not available right now. The basic sender and recipient data cached locally remains visible above.',
     de: 'Die technischen Header sind gerade nicht verfügbar. Die lokal gespeicherten Basisdaten zu Absender und Empfängern bleiben oben sichtbar.'
   },
-  mailDetailsRaw: { en: 'RAW MESSAGE HEADERS', de: 'ROH-HEADER' },
+  mailDetailsRaw: { en: 'Raw message headers', de: 'Roh-Header' },
   mailDetailsRawTruncated: {
     en: 'Header display was capped at 512 KB.',
     de: 'Die Anzeige der Header ist auf 512 KB begrenzt.'
   },
 
   // ── Masthead search ──
-  mastheadSearch: { en: 'SEARCH', de: 'SUCHEN' },
+  mastheadSearch: { en: 'Search', de: 'Suchen' },
 
   // ── Composer ──
-  listening: { en: 'LISTENING', de: 'HÖRT ZU' },
+  listening: { en: 'Listening', de: 'Hört zu' },
   voiceNothingHeard: {
     en: 'Could not hear anything — please dictate again',
     de: 'Nichts zu hören – bitte diktiere noch einmal'
   },
   voiceQueryStart: { en: 'Dictate your question (⌘D)', de: 'Frage diktieren (⌘D)' },
   voicePrefix: { en: 'voice:', de: 'diktat:' },
-  send: { en: '↵ SEND', de: '↵ SENDEN' },
-  redraft: { en: '⇧R REDRAFT', de: '⇧R NEU ENTWERFEN' },
+  send: { en: '↵ Send', de: '↵ Senden' },
+  redraft: { en: '⇧R Redraft', de: '⇧R Neu entwerfen' },
 
   // ── Owl rail ──
-  theOwl: { en: 'THE OWL', de: 'DIE EULE' },
+  theOwl: { en: 'The owl', de: 'Die Eule' },
   owlQuiet: { en: 'working quietly', de: 'arbeitet leise' },
   owlAsleepNoKey: { en: 'asleep — no key.', de: 'schläft – kein Schlüssel.' },
   owlAsleepLocalOnly: {
@@ -784,33 +784,33 @@ const table = {
   },
   owlListening: { en: 'listening…', de: 'hört zu…' },
   owlDraftingS: { en: 'drafting…', de: 'entwirft…' },
-  railDrafts: { en: 'DRAFTS AWAITING YOU', de: 'ENTWÜRFE FÜR DICH' },
+  railDrafts: { en: 'Drafts awaiting you', de: 'Entwürfe für dich' },
   railDraftNone: {
     en: 'None right now. Press {v} on any thread and talk — a draft appears here.',
     de: 'Gerade keine. Drück {v} bei einer Unterhaltung und sprich – der Entwurf erscheint hier.'
   },
-  railReview: { en: '↵ REVIEW', de: '↵ PRÜFEN' },
+  railReview: { en: '↵ Review', de: '↵ Prüfen' },
   railReplyTo: { en: 'Reply to {name}', de: 'Antwort an {name}' },
   railDraftDelete: { en: 'Discard draft', de: 'Entwurf verwerfen' },
   railDraftMore: { en: '+ {n} more', de: '+ {n} weitere' },
   toastDraftDeleted: { en: 'Draft discarded', de: 'Entwurf verworfen' },
-  railTasksHead: { en: 'TASKS FROM EMAIL', de: 'AUFGABEN AUS E-MAILS' },
+  railTasksHead: { en: 'Tasks from email', de: 'Aufgaben aus E-Mails' },
   railOpenArrow: { en: '{n} open →', de: '{n} offen →' },
-  railWaitingHead: { en: 'NO REPLY YET', de: 'NOCH KEINE ANTWORT' },
+  railWaitingHead: { en: 'No reply yet', de: 'Noch keine Antwort' },
   railWaitingArrow: { en: '{n} waiting →', de: '{n} ausstehend →' },
-  nudgeBtn: { en: 'NUDGE', de: 'STUPS' },
+  nudgeBtn: { en: 'Nudge', de: 'Stups' },
   railNudgeNote: {
     en: 'nudges drafted in your voice — you approve every send',
     de: 'Stups-Entwürfe in deinem Stil – jeder Versand braucht dein OK'
   },
-  yourStyle: { en: 'YOUR STYLE', de: 'DEIN STIL' },
+  yourStyle: { en: 'Your style', de: 'Dein Stil' },
   railVoiceNote: {
     en: 'Writing as {addr} — learned from your sent replies.',
     de: 'Schreibt als {addr} – gelernt aus deinen gesendeten Antworten.'
   },
 
   // ── Settings ──
-  settingsHead: { en: 'SETTINGS — LOCAL, YOURS', de: 'EINSTELLUNGEN – LOKAL, GANZ DEINE' },
+  settingsHead: { en: 'Settings — local, yours', de: 'Einstellungen – lokal, ganz deine' },
   setAccounts: { en: 'Accounts', de: 'Konten' },
   setStyle: { en: 'Style', de: 'Stil' },
   setIntel: { en: 'AI', de: 'KI' },
@@ -848,20 +848,20 @@ const table = {
     de: 'die Google-Anmeldung öffnet sich im Browser – kein App-Passwort nötig'
   },
   accountsSub: {
-    en: 'ONE STYLE PER ADDRESS · INDEXED LOCALLY',
-    de: 'EIN STIL PRO ADRESSE · LOKAL INDEXIERT'
+    en: 'One style per address · Indexed locally',
+    de: 'Ein Stil pro Adresse · Lokal indexiert'
   },
   synced: { en: '✓ synced', de: '✓ synchronisiert' },
   indexing: { en: 'indexing…', de: 'indexiert…' },
   errorState: { en: 'error', de: 'Fehler' },
-  disconnect: { en: 'DISCONNECT', de: 'TRENNEN' },
+  disconnect: { en: 'Disconnect', de: 'Trennen' },
   // Second-click confirmation when disconnecting (Design 3b)
   disconnectHint: {
     en: 'removes the account + its local index',
     de: 'entfernt das Konto und seinen lokalen Index'
   },
-  disconnectYes: { en: 'YES, DISCONNECT', de: 'JA, TRENNEN' },
-  disconnectKeep: { en: 'KEEP', de: 'BEHALTEN' },
+  disconnectYes: { en: 'Yes, disconnect', de: 'Ja, trennen' },
+  disconnectKeep: { en: 'Keep', de: 'Behalten' },
   // Inline sync error (Design 3b): stored error text + timestamp
   syncFailed: { en: 'sync failed', de: 'Sync fehlgeschlagen' },
   syncNeedsReauth: { en: 'sign-in needed', de: 'Anmeldung nötig' },
@@ -869,27 +869,27 @@ const table = {
     en: 'The server rejected the sign-in — update the password or sign in again.',
     de: 'Der Server hat die Anmeldung abgelehnt – aktualisiere das Passwort oder melde dich erneut an.'
   },
-  credReenter: { en: 'RE-ENTER PASSWORD', de: 'PASSWORT NEU EINGEBEN' },
-  credSignInAgain: { en: 'SIGN IN AGAIN', de: 'ERNEUT ANMELDEN' },
+  credReenter: { en: 'Re-enter password', de: 'Passwort neu eingeben' },
+  credSignInAgain: { en: 'Sign in again', de: 'Erneut anmelden' },
   credNewPassword: { en: 'New password', de: 'Neues Passwort' },
-  credSave: { en: 'SAVE', de: 'SPEICHERN' },
+  credSave: { en: 'Save', de: 'Speichern' },
   credChecking: { en: 'checking···', de: 'wird geprüft···' },
-  credCancel: { en: 'CANCEL', de: 'ABBRECHEN' },
+  credCancel: { en: 'Cancel', de: 'Abbrechen' },
   toastCredUpdated: { en: 'Password updated', de: 'Passwort aktualisiert' },
   toastReauthorized: { en: 'Signed in again', de: 'Erneut angemeldet' },
   sinceTime: { en: 'since {time}', de: 'seit {time}' },
-  addAddress: { en: 'ADD AN ADDRESS', de: 'ADRESSE HINZUFÜGEN' },
+  addAddress: { en: 'Add an address', de: 'Adresse hinzufügen' },
   waitingForBrowser: {
     en: 'waiting for the browser sign-in···',
     de: 'wartet auf die Anmeldung im Browser···'
   },
   waitingForBrowserHint: { en: '— check your browser window', de: '– sieh im Browserfenster nach' },
-  cancelCaps: { en: 'CANCEL', de: 'ABBRECHEN' },
+  cancelCaps: { en: 'Cancel', de: 'Abbrechen' },
   imapAddrPh: { en: 'address — you@yourdomain.com', de: 'Adresse – du@deinedomain.de' },
   imapHostPh: { en: 'imap host — mail.yourdomain.com', de: 'IMAP-Host – mail.deinedomain.de' },
   smtpHostOptionalPh: { en: 'smtp host — empty = same as imap', de: 'SMTP-Host – leer = wie IMAP' },
   imapPassPh: { en: 'password', de: 'Passwort' },
-  connect: { en: 'CONNECT', de: 'VERBINDEN' },
+  connect: { en: 'Connect', de: 'Verbinden' },
   imapNote: {
     en: 'port 993 = SSL, others STARTTLS · Proton Bridge: 127.0.0.1, ports 1143/1025',
     de: 'Port 993 = SSL, sonst STARTTLS · Proton Bridge: 127.0.0.1, Ports 1143/1025'
@@ -908,8 +908,8 @@ const table = {
     en: 'provider/model — e.g. moonshotai/kimi-k2',
     de: 'anbieter/modell – z. B. moonshotai/kimi-k2'
   },
-  customModelTest: { en: 'TEST', de: 'TESTEN' },
-  customModelApply: { en: 'USE MODEL', de: 'ÜBERNEHMEN' },
+  customModelTest: { en: 'Test', de: 'Testen' },
+  customModelApply: { en: 'Use model', de: 'Übernehmen' },
   customModelOk: { en: '✓ works — {ms} ms · ~{cost}', de: '✓ funktioniert – {ms} ms · ca. {cost}' },
   customModelFailed: { en: 'test failed', de: 'Test fehlgeschlagen' },
   customModelOkShort: { en: '✓ works', de: '✓ funktioniert' },
@@ -923,44 +923,44 @@ const table = {
     en: '{n} attempt(s) · finish: {finish} · reasoning: {reasoning} characters',
     de: '{n} Versuch(e) · finish: {finish} · Denken: {reasoning} Zeichen'
   },
-  zdrHead: { en: 'PRIVACY', de: 'DATENSCHUTZ' },
+  zdrHead: { en: 'Privacy', de: 'Datenschutz' },
   zdrLabel: {
-    en: 'ZERO-DATA-RETENTION PROVIDERS ONLY',
-    de: 'NUR ANBIETER OHNE DATENSPEICHERUNG'
+    en: 'Zero-data-retention providers only',
+    de: 'Nur Anbieter ohne datenspeicherung'
   },
   zdrNote: {
     en: 'Requests are routed only to providers that don’t store prompts (ZDR). Turning this off can make more models available — without that guarantee.',
     de: 'Anfragen gehen nur an Anbieter, die Prompts nicht speichern (Zero Data Retention). Wenn du das ausschaltest, stehen eventuell mehr Modelle zur Verfügung – ohne diese Garantie.'
   },
-  obSyncingMails: { en: 'LOADING EMAILS · {n}', de: 'E-MAILS WERDEN GELADEN · {n}' },
+  obSyncingMails: { en: 'Loading emails · {n}', de: 'E-Mails werden geladen · {n}' },
   obSyncNote: {
     en: 'emails keep loading in the background — you can already continue',
     de: 'E-Mails werden im Hintergrund weiter geladen – du kannst schon fortfahren'
   },
   yourStyleHead: { en: 'Your style', de: 'Dein Stil' },
   styleSub: {
-    en: 'ONE PER ADDRESS · LEARNED FROM SENT EMAILS · STORED LOCALLY',
-    de: 'EINER PRO ADRESSE · AUS GESENDETEN E-MAILS GELERNT · LOKAL GESPEICHERT'
+    en: 'One per address · Learned from sent emails · Stored locally',
+    de: 'Einer pro Adresse · Aus gesendeten E-Mails gelernt · Lokal gespeichert'
   },
   styleIntro: {
     en: 'Every draft starts from the address you’re answering from. The owl studies each account’s sent replies — tone, greetings, sign-offs, language — and writes accordingly.',
     de: 'Jeder Entwurf beginnt bei der Adresse, von der du antwortest. Die Eule liest die gesendeten Antworten jedes Kontos – Ton, Anrede, Grußformel, Sprache – und schreibt entsprechend.'
   },
   learnFromSends: { en: 'learn from my sent emails', de: 'aus meinen gesendeten E-Mails lernen' },
-  retrain: { en: 'RETRAIN', de: 'NEU LERNEN' },
-  voiceRulesLabel: { en: 'YOUR RULES FOR THIS ADDRESS', de: 'DEINE REGELN FÜR DIESE ADRESSE' },
+  retrain: { en: 'Retrain', de: 'Neu lernen' },
+  voiceRulesLabel: { en: 'Your rules for this address', de: 'Deine Regeln für diese Adresse' },
   voiceRulesPh: {
     en: 'e.g. always informal, short sentences, sign off with “Cheers, Tim”',
     de: 'z. B. immer duzen, kurze Sätze, Gruß „Viele Grüße, Tim“'
   },
-  previewBtn: { en: 'SAMPLE REPLY', de: 'BEISPIEL' },
-  previewRunning: { en: 'WRITING…', de: 'SCHREIBT…' },
+  previewBtn: { en: 'Sample reply', de: 'Beispiel' },
+  previewRunning: { en: 'Writing…', de: 'Schreibt…' },
   previewLabel: {
-    en: 'SAMPLE — REPLY TO A TEST EMAIL',
-    de: 'BEISPIEL – ANTWORT AUF EINE TEST-E-MAIL'
+    en: 'Sample — reply to a test email',
+    de: 'Beispiel – Antwort auf eine test-e-mail'
   },
   voiceRulesSaved: { en: '✓ saved', de: '✓ gespeichert' },
-  reading: { en: 'READING…', de: 'LIEST…' },
+  reading: { en: 'Reading…', de: 'Liest…' },
   replies: { en: '{n} replies', de: '{n} Antworten' },
   updatedToday: { en: 'updated today', de: 'heute aktualisiert' },
   updatedYesterday: { en: 'updated yesterday', de: 'gestern aktualisiert' },
@@ -974,7 +974,7 @@ const table = {
     en: 'not learned yet — press RETRAIN',
     de: 'noch nicht gelernt – drück NEU LERNEN'
   },
-  tryIt: { en: 'TRY IT', de: 'PROBIER ES AUS' },
+  tryIt: { en: 'Try it', de: 'Probier es aus' },
   tryItLine: {
     en: 'Pick any thread in the inbox, press {v} — the reply arrives in that address’s voice.',
     de: 'Wähl im Posteingang eine Unterhaltung aus und drück {v} – die Antwort kommt im Stil dieser Adresse.'
@@ -985,11 +985,11 @@ const table = {
   },
   intelligence: { en: 'AI', de: 'KI' },
   intelSub: {
-    en: 'YOUR KEYS, YOUR SERVERS · CALLS GO STRAIGHT TO THE PROVIDER YOU CHOOSE · NOTHING PASSES THROUGH US',
-    de: 'EIGENE SCHLÜSSEL, EIGENE SERVER · ANFRAGEN GEHEN DIREKT AN DEN GEWÄHLTEN ANBIETER · NICHTS LÄUFT ÜBER UNS'
+    en: 'Your keys, your servers · Calls go straight to the provider you choose · Nothing passes through us',
+    de: 'Eigene Schlüssel, eigene Server · Anfragen gehen direkt an den gewählten Anbieter · Nichts läuft über uns'
   },
-  orKeyHead: { en: 'OPENROUTER KEY', de: 'OPENROUTER-SCHLÜSSEL' },
-  save: { en: 'SAVE', de: 'SPEICHERN' },
+  orKeyHead: { en: 'OpenRouter key', de: 'OpenRouter-Schlüssel' },
+  save: { en: 'Save', de: 'Speichern' },
   orNoKey: {
     en: 'no key yet — scanning & drafting are paused until you add one',
     de: 'noch kein Schlüssel – Scannen & Entwerfen pausieren, bis du einen hinterlegst'
@@ -998,17 +998,17 @@ const table = {
     en: '✓ saved · sk-or-•••• — in the macOS keychain, it never leaves this machine',
     de: '✓ gespeichert · sk-or-•••• – im macOS-Schlüsselbund, verlässt diesen Rechner nie'
   },
-  modelScan: { en: 'MODEL — INBOX SCANNING', de: 'MODELL – POSTEINGANG SCANNEN' },
+  modelScan: { en: 'Model — inbox scanning', de: 'Modell – Posteingang scannen' },
   modelScanSub: {
     en: 'gists · tasks · reply tracking, on every email — cheap wins',
     de: 'Kurzfassungen · Aufgaben · Nachverfolgung unbeantworteter E-Mails – hier gewinnt günstig'
   },
-  modelWrite: { en: 'MODEL — WRITING', de: 'MODELL – SCHREIBEN' },
+  modelWrite: { en: 'Model — writing', de: 'Modell – schreiben' },
   modelWriteSub: {
     en: 'your drafts, your nudges — quality wins',
     de: 'deine Entwürfe, deine Stupser – hier gewinnt Qualität'
   },
-  modelStt: { en: 'MODEL — DICTATION', de: 'MODELL – DIKTAT' },
+  modelStt: { en: 'Model — dictation', de: 'Modell – Diktat' },
   modelSttSub: {
     en: 'turns your voice into the idea — audio-capable models',
     de: 'macht aus Gesprochenem deinen Entwurf – Modelle mit Audio-Eingabe'
@@ -1017,9 +1017,9 @@ const table = {
     en: 'Dictation now transcribed by {model}',
     de: 'Diktat wird jetzt von {model} transkribiert'
   },
-  accountColor: { en: 'COLOR', de: 'FARBE' },
+  accountColor: { en: 'Color', de: 'Farbe' },
   // Privacy default flipped (Design 3b): block until the user allows
-  privacyHead: { en: 'PRIVACY', de: 'PRIVATSPHÄRE' },
+  privacyHead: { en: 'Privacy', de: 'Privatsphäre' },
   imagesBlockToggle: {
     en: 'block remote images until I allow them',
     de: 'externe Bilder blockieren, bis ich sie erlaube'
@@ -1058,24 +1058,24 @@ const table = {
   },
 
   // ── AI providers (profiles), task assignment, Local only ──
-  profilesHead: { en: 'AI PROVIDERS', de: 'KI-ANBIETER' },
+  profilesHead: { en: 'AI providers', de: 'KI-Anbieter' },
   profilesSub: {
     en: 'OpenRouter or any OpenAI-compatible server — Ollama, LM Studio, vLLM, LiteLLM …',
     de: 'OpenRouter oder jeder OpenAI-kompatible Server – Ollama, LM Studio, vLLM, LiteLLM …'
   },
-  profileLocal: { en: 'LOCAL', de: 'LOKAL' },
-  profileExternal: { en: 'EXTERNAL', de: 'EXTERN' },
-  profileManaged: { en: 'ORGANIZATION', de: 'ORGANISATION' },
+  profileLocal: { en: 'Local', de: 'Lokal' },
+  profileExternal: { en: 'External', de: 'Extern' },
+  profileManaged: { en: 'Organization', de: 'Organisation' },
   profileManagedNote: {
     en: 'Provided by your organization: URL, API style and name are fixed. Only the key can be changed.',
     de: 'Von deiner Organisation bereitgestellt: URL, API-Stil und Name sind fest vorgegeben. Nur der Schlüssel lässt sich ändern.'
   },
-  profileName: { en: 'NAME', de: 'NAME' },
-  profileUrl: { en: 'BASE URL', de: 'BASIS-URL' },
-  profileStyle: { en: 'API STYLE', de: 'API-STIL' },
+  profileName: { en: 'Name', de: 'Name' },
+  profileUrl: { en: 'Base URL', de: 'Basis-URL' },
+  profileStyle: { en: 'API style', de: 'API-Stil' },
   profileStyleChat: { en: 'OpenAI Chat Completions', de: 'OpenAI Chat Completions' },
   profileStyleResponses: { en: 'OpenAI Responses', de: 'OpenAI Responses' },
-  profileKey: { en: 'API KEY', de: 'API-SCHLÜSSEL' },
+  profileKey: { en: 'API key', de: 'API-Schlüssel' },
   profileKeyPh: { en: 'optional', de: 'optional' },
   profileKeySaved: {
     en: '✓ saved — type to replace',
@@ -1088,7 +1088,7 @@ const table = {
     en: 'Counts as local for “Local only”. Suggested from the address — you decide.',
     de: 'Zählt bei „Nur lokal“ als lokal. Vorschlag anhand der Adresse – du entscheidest.'
   },
-  profileTest: { en: 'TEST CONNECTION', de: 'VERBINDUNG TESTEN' },
+  profileTest: { en: 'Test connection', de: 'Verbindung testen' },
   profileTestOk: {
     en: '✓ connected — {n} models · {ms} ms',
     de: '✓ verbunden – {n} Modelle · {ms} ms'
@@ -1099,7 +1099,7 @@ const table = {
   profileDelete: { en: 'delete provider', de: 'Anbieter löschen' },
   profileBlockedLocalOnly: { en: 'blocked — Local only', de: 'gesperrt (Nur lokal)' },
   toastProfileSaved: { en: '✓ {name} saved', de: '✓ {name} gespeichert' },
-  taskProvider: { en: 'PROVIDER', de: 'ANBIETER' },
+  taskProvider: { en: 'Provider', de: 'Anbieter' },
   taskBlockedLocalOnly: {
     en: 'External provider — paused while Local only is on. Pick a local one.',
     de: 'Externer Anbieter – pausiert, solange „Nur lokal“ aktiv ist. Wähle einen lokalen.'
@@ -1130,19 +1130,19 @@ const table = {
     en: 'Local only: the model list is not fetched automatically.',
     de: 'Nur lokal: Die Modellliste wird nicht automatisch abgerufen.'
   },
-  modelListLoad: { en: 'LOAD MODEL LIST', de: 'MODELLLISTE LADEN' },
+  modelListLoad: { en: 'Load model list', de: 'Modellliste laden' },
   modelPick: { en: 'choose a model…', de: 'Modell wählen…' },
   modelFreeText: { en: 'or type a model id…', de: 'oder Modell-ID eingeben…' },
-  localOnlyHead: { en: 'LOCAL ONLY', de: 'NUR LOKAL' },
+  localOnlyHead: { en: 'Local only', de: 'Nur lokal' },
   localOnlyLabel: {
-    en: 'KEEP AI AND LOOKUPS ON THIS DEVICE',
-    de: 'KI UND ABRUFE NUR AUF DIESEM GERÄT'
+    en: 'Keep AI and lookups on this device',
+    de: 'KI und abrufe nur auf diesem Gerät'
   },
   localOnlyNote: {
     en: 'AI uses only providers marked local. Nothing is fetched automatically from the internet: no update check, no model catalog, no search-model download, no remote images. Your mail servers and sign-in are not affected.',
     de: 'Die KI nutzt nur Anbieter, die als lokal markiert sind. Aus dem Internet wird nichts automatisch geladen: keine Update-Prüfung, kein Modellkatalog, kein Download des Suchmodells, keine externen Bilder. Deine Mailserver und die Anmeldung sind davon nicht betroffen.'
   },
-  localOnlyBadge: { en: 'LOCAL ONLY', de: 'NUR LOKAL' },
+  localOnlyBadge: { en: 'Local only', de: 'Nur lokal' },
   localOnlyBadgeTip: {
     en: 'Local only is on — click for settings',
     de: '„Nur lokal“ ist aktiv – ein Klick öffnet die Einstellungen'
@@ -1152,7 +1152,7 @@ const table = {
     de: '„Nur lokal“ ist an – KI und Abrufe bleiben auf diesem Gerät'
   },
   toastLocalOnlyOff: { en: 'Local only is off', de: '„Nur lokal“ ist aus' },
-  onDemandHead: { en: 'ON DEMAND', de: 'AUF ANFRAGE' },
+  onDemandHead: { en: 'On demand', de: 'Auf Anfrage' },
   onDemandNote: {
     en: 'These run by themselves in the background. With Local only they wait for your click.',
     de: 'Das läuft sonst von selbst im Hintergrund. Mit „Nur lokal“ wartet es auf deinen Klick.'
@@ -1161,10 +1161,10 @@ const table = {
     en: 'Local only is on — nothing below runs by itself. Use the buttons when you want it.',
     de: '„Nur lokal“ ist an – nichts davon läuft von selbst. Nutze die Schaltflächen, wenn du es brauchst.'
   },
-  updatesHead: { en: 'UPDATES', de: 'UPDATES' },
-  updateCheckBtn: { en: 'CHECK FOR UPDATES', de: 'AUF UPDATES PRÜFEN' },
+  updatesHead: { en: 'Updates', de: 'Updates' },
+  updateCheckBtn: { en: 'Check for updates', de: 'Auf Updates prüfen' },
   updateUpToDate: { en: 'You are up to date.', de: 'Du bist auf dem neuesten Stand.' },
-  embedHead: { en: 'SEARCH MODEL', de: 'SUCHMODELL' },
+  embedHead: { en: 'Search model', de: 'Suchmodell' },
   embedReady: {
     en: 'ready — semantic search on ({n}/{total} emails indexed)',
     de: 'bereit – semantische Suche aktiv ({n}/{total} E-Mails indexiert)'
@@ -1177,8 +1177,8 @@ const table = {
     en: 'not downloaded — search uses full text only',
     de: 'nicht geladen – die Suche nutzt nur Volltext'
   },
-  embedDownload: { en: 'DOWNLOAD SEARCH MODEL (~120 MB)', de: 'SUCHMODELL LADEN (~120 MB)' },
-  embedDownloading: { en: 'DOWNLOADING…', de: 'LÄDT…' },
+  embedDownload: { en: 'Download search model (~120 MB)', de: 'Suchmodell laden (~120 MB)' },
+  embedDownloading: { en: 'Downloading…', de: 'Lädt…' },
   toastEmbedReady: {
     en: '✓ Search model ready — indexing starts',
     de: '✓ Suchmodell bereit – Indexierung startet'
@@ -1187,9 +1187,9 @@ const table = {
   // ── Palette (commands only — mail search lives with the owl) ──
   palPlaceholder: { en: 'Type a command…', de: 'Befehl eingeben…' },
   palAria: { en: 'Command palette', de: 'Befehlspalette' },
-  palCommandMode: { en: 'COMMANDS ONLY', de: 'NUR BEFEHLE' },
-  palCommandSection: { en: 'COMMANDS', de: 'BEFEHLE' },
-  palFooterOwl: { en: 'EMAIL SEARCH: / — WITH THE OWL', de: 'E-MAIL-SUCHE: / – BEI DER EULE' },
+  palCommandMode: { en: 'Commands only', de: 'Nur Befehle' },
+  palCommandSection: { en: 'Commands', de: 'Befehle' },
+  palFooterOwl: { en: 'Email search: / — with the owl', de: 'E-Mail-Suche: / – bei der Eule' },
   palSearchError: {
     en: 'Local search is unavailable right now. Please try again.',
     de: 'Die lokale Suche ist gerade nicht verfügbar. Bitte versuche es erneut.'
@@ -1205,12 +1205,12 @@ const table = {
   palMailboxSent: { en: 'Sent', de: 'Gesendet' },
   palMailboxArchive: { en: 'Archive', de: 'Archiv' },
   palMailboxOther: { en: 'Other folder', de: 'Anderer Ordner' },
-  palHitClear: { en: 'CLEAR MATCH', de: 'KLARER TREFFER' },
-  palHitPossible: { en: 'POSSIBLE', de: 'MÖGLICH' },
-  palIndexLocal: { en: 'LOCAL EMAIL SEARCH', de: 'LOKALE E-MAIL-SUCHE' },
+  palHitClear: { en: 'Clear match', de: 'Klarer Treffer' },
+  palHitPossible: { en: 'Possible', de: 'Möglich' },
+  palIndexLocal: { en: 'Local email search', de: 'Lokale E-Mail-Suche' },
   helpSearch: { en: 'search & ask the owl', de: 'suchen & die Eule fragen' },
-  palChoose: { en: '↑↓ CHOOSE', de: '↑↓ WÄHLEN' },
-  palRun: { en: '↵ RUN', de: '↵ AUSFÜHREN' },
+  palChoose: { en: '↑↓ Choose', de: '↑↓ Wählen' },
+  palRun: { en: '↵ Run', de: '↵ Ausführen' },
   cmdReviewNudge: { en: 'Review nudge for {name}', de: 'Stups an {name} prüfen' },
   cmdDictate: { en: 'Dictate a reply to {name}', de: 'Antwort an {name} diktieren' },
   cmdHeroMove: { en: 'the hero move', de: 'der Königsweg' },
@@ -1244,8 +1244,8 @@ const table = {
   // ── Help ──
   helpTitle: { en: 'Keyboard', de: 'Tastatur' },
   helpSub: {
-    en: 'EVERYTHING WORKS WITHOUT THE MOUSE · ESC TO CLOSE',
-    de: 'ALLES GEHT OHNE MAUS · ESC ZUM SCHLIESSEN'
+    en: 'Everything works without the mouse · Esc to close',
+    de: 'Alles geht ohne maus · Esc zum schließen'
   },
   helpMove: { en: 'move through the list', de: 'in der Liste navigieren' },
   helpDictate: { en: 'dictate a reply', de: 'Antwort diktieren' },
@@ -1410,26 +1410,26 @@ const table = {
 
   // ── Onboarding ──
   obTagline: {
-    en: 'EMAIL, WITH AN OWL ON YOUR SHOULDER',
-    de: 'E-MAIL MIT EINER EULE AUF DER SCHULTER'
+    en: 'Email, with an owl on your shoulder',
+    de: 'E-Mail mit einer Eule auf der schulter'
   },
   obIntro: {
     en: 'It reads with you, drafts in your voice, remembers who owes you a reply, and turns requests into tasks. You keep your hands on the keyboard — or just talk.',
     de: 'Sie liest mit, entwirft Antworten in deinem Stil, merkt sich, wer dir noch eine Antwort schuldet, und verwandelt Bitten in Aufgaben. Deine Hände bleiben auf der Tastatur – oder du sprichst einfach.'
   },
-  obConnectCta: { en: 'CONNECT AN EMAIL ACCOUNT — ↵', de: 'E-MAIL-KONTO VERBINDEN – ↵' },
+  obConnectCta: { en: 'Connect an email account — ↵', de: 'E-Mail-Konto verbinden – ↵' },
   obSkip: { en: 'skip for now', de: 'vorerst überspringen' },
-  obStep2: { en: 'STEP 2 OF 4', de: 'SCHRITT 2 VON 4' },
-  obStep3: { en: 'STEP 3 OF 4 — THE OWL’S EYES', de: 'SCHRITT 3 VON 4 – DIE AUGEN DER EULE' },
-  obStep4: { en: 'STEP 4 OF 4 — YOUR VOICE', de: 'SCHRITT 4 VON 4 – DEIN STIL' },
+  obStep2: { en: 'Step 2 of 4', de: 'Schritt 2 von 4' },
+  obStep3: { en: 'Step 3 of 4 — the owl’s eyes', de: 'Schritt 3 von 4 – die Augen der Eule' },
+  obStep4: { en: 'Step 4 of 4 — your voice', de: 'Schritt 4 von 4 – dein Stil' },
   obConnectHead: { en: 'Connect your email accounts', de: 'Verbinde deine E-Mail-Konten' },
   obConnectSub: {
     en: 'Noctua works with Gmail, Outlook and any IMAP account. Everything is indexed locally.',
     de: 'Noctua versteht Gmail, Outlook und IMAP. Alles wird lokal indexiert.'
   },
-  obConnect: { en: 'CONNECT', de: 'VERBINDEN' },
-  obConnected: { en: 'CONNECTED', de: 'VERBUNDEN' },
-  obContinue: { en: 'CONTINUE — ↵', de: 'WEITER – ↵' },
+  obConnect: { en: 'Connect', de: 'Verbinden' },
+  obConnected: { en: 'Connected', de: 'Verbunden' },
+  obContinue: { en: 'Continue — ↵', de: 'Weiter – ↵' },
   obNothingLeaves: { en: 'nothing leaves your machine', de: 'nichts verlässt deinen Rechner' },
   obNConnected: { en: '{n} connected — indexed locally', de: '{n} verbunden – lokal indexiert' },
   obVoiceHead: { en: 'The owl learns your voice', de: 'Die Eule lernt deinen Stil' },
@@ -1438,8 +1438,8 @@ const table = {
     de: 'Sie liest, was du bisher gesendet hast – pro Adresse –, damit Entwürfe nach dir klingen und nicht nach Maschine.'
   },
   obReading: { en: 'reading your sent replies…', de: 'liest deine gesendeten Antworten…' },
-  obDone: { en: 'DONE', de: 'FERTIG' },
-  obEnterCta: { en: 'GO TO YOUR INBOX — ↵', de: 'ZUM POSTEINGANG – ↵' },
+  obDone: { en: 'Done', de: 'Fertig' },
+  obEnterCta: { en: 'Go to your inbox — ↵', de: 'Zum Posteingang – ↵' },
   obRetrainNote: {
     en: 'you can retrain any time under STYLE',
     de: 'du kannst den Stil jederzeit unter STIL neu lernen lassen'
@@ -1452,8 +1452,8 @@ const table = {
     de: 'Kurzfassungen, Aufgaben und Entwürfe laufen über die KI-Profile deiner Organisation. Hinterlege deinen Schlüssel, wo einer nötig ist.'
   },
   obOrgProfilesLabel: {
-    en: 'AI PROFILES FROM YOUR ORGANIZATION',
-    de: 'KI-PROFILE DEINER ORGANISATION'
+    en: 'AI profiles from your organization',
+    de: 'Ki-profile deiner Organisation'
   },
   obOrgNoProfiles: {
     en: 'No AI profiles provided — the owl stays paused. You can add one in Settings → AI.',
@@ -1461,30 +1461,30 @@ const table = {
   },
   obOrgKeySaved: { en: '✓ key saved', de: '✓ Schlüssel gespeichert' },
   obOrgNoKeyNeeded: { en: 'local — no key needed', de: 'lokal – kein Schlüssel nötig' },
-  obKeyLabel: { en: 'OPENROUTER API KEY', de: 'OPENROUTER-API-SCHLÜSSEL' },
-  obKeySave: { en: 'SAVE — ↵', de: 'SPEICHERN – ↵' },
+  obKeyLabel: { en: 'OpenRouter API key', de: 'OpenRouter-API-Schlüssel' },
+  obKeySave: { en: 'Save — ↵', de: 'Speichern – ↵' },
   obKeyFootnotePre: { en: 'no account yet? ', de: 'noch kein Konto? ' },
   obKeyFootnotePost: {
     en: ' — a few cents cover a busy week',
     de: ' – ein paar Cent reichen für eine ganze Woche'
   },
   obKeyModelsNote: {
-    en: 'MODELS COME WITH SENSIBLE DEFAULTS — CHANGE THEM ANYTIME IN SETTINGS → AI',
-    de: 'MODELLE HABEN SINNVOLLE VORGABEN – JEDERZEIT ÄNDERBAR UNTER EINSTELLUNGEN → KI'
+    en: 'Models come with sensible defaults — change them anytime in settings → AI',
+    de: 'Modelle haben sinnvolle vorgaben – jederzeit änderbar unter Einstellungen → KI'
   },
-  obTrainCta: { en: 'TRAIN MY VOICE — ↵', de: 'STIL LERNEN – ↵' },
+  obTrainCta: { en: 'Train my voice — ↵', de: 'Stil lernen – ↵' },
   obKeySkip: {
     en: 'skip — the owl sleeps until then',
     de: 'überspringen – bis dahin schläft die Eule'
   },
-  obPausedNoKey: { en: 'PAUSED — NO KEY', de: 'PAUSIERT – KEIN SCHLÜSSEL' },
-  obFailed: { en: 'FAILED —', de: 'FEHLGESCHLAGEN –' },
-  obRetry: { en: 'RETRY', de: 'ERNEUT VERSUCHEN' },
+  obPausedNoKey: { en: 'Paused — no key', de: 'Pausiert – kein Schlüssel' },
+  obFailed: { en: 'Failed —', de: 'Fehlgeschlagen –' },
+  obRetry: { en: 'Retry', de: 'Erneut versuchen' },
   obPausedCallout: {
     en: 'The owl can’t read without its eyes. Add the key and training runs on its own.',
     de: 'Ohne ihre Augen kann die Eule nicht lesen. Hinterlege den Schlüssel, dann läuft das Training von allein.'
   },
-  obAddKey: { en: 'ADD KEY', de: 'SCHLÜSSEL HINTERLEGEN' },
+  obAddKey: { en: 'Add key', de: 'Schlüssel hinterlegen' },
   obPausedFootnote: {
     en: 'email works without a key — the owl just sleeps',
     de: 'E-Mail funktioniert auch ohne Schlüssel – nur die Eule schläft'
@@ -1497,7 +1497,7 @@ const table = {
     de: 'Die Eule liest deine E-Mails, um sie zu sortieren und Entwürfe zu schreiben. Wähle, wo das passiert – du kannst es jederzeit unter Einstellungen → KI ändern.'
   },
   obAiLocalTitle: { en: 'Local server', de: 'Lokaler Server' },
-  obAiRecommended: { en: 'RECOMMENDED', de: 'EMPFOHLEN' },
+  obAiRecommended: { en: 'Recommended', de: 'Empfohlen' },
   obAiLocalSub: {
     en: 'Ollama, LM Studio or similar on this machine — your email never leaves it.',
     de: 'Ollama, LM Studio o. Ä. auf diesem Rechner – deine E-Mails verlassen ihn nie.'
@@ -1533,7 +1533,7 @@ const table = {
     de: 'Vorerst ohne KI. Du kannst sie später unter Einstellungen → KI einrichten.'
   },
   obAiDetecting: { en: 'looking for local servers…', de: 'suche nach lokalen Servern…' },
-  obAiFoundLabel: { en: 'FOUND ON THIS MACHINE', de: 'AUF DIESEM RECHNER GEFUNDEN' },
+  obAiFoundLabel: { en: 'Found on this machine', de: 'Auf diesem Rechner gefunden' },
   obAiModelOne: { en: '1 model', de: '1 Modell' },
   obAiModelMany: { en: '{n} models', de: '{n} Modelle' },
   obAiKindOther: { en: 'LocalAI / vLLM', de: 'LocalAI / vLLM' },
@@ -1543,12 +1543,12 @@ const table = {
   },
   obAiSearchAgain: { en: 'search again', de: 'erneut suchen' },
   obAiOtherAddress: { en: 'use another address', de: 'andere Adresse verwenden' },
-  obAiUrlLabel: { en: 'SERVER ADDRESS', de: 'SERVERADRESSE' },
-  obAiKeyOptional: { en: 'API KEY (OPTIONAL)', de: 'API-SCHLÜSSEL (OPTIONAL)' },
-  obAiTest: { en: 'TEST', de: 'TESTEN' },
+  obAiUrlLabel: { en: 'Server address', de: 'Serveradresse' },
+  obAiKeyOptional: { en: 'API key (optional)', de: 'API-Schlüssel (optional)' },
+  obAiTest: { en: 'Test', de: 'Testen' },
   obAiTestOk: { en: '✓ connected — {n} models', de: '✓ verbunden – {n} Modelle' },
-  obAiScanLabel: { en: 'INBOX SCANNING', de: 'POSTEINGANG SORTIEREN' },
-  obAiWriteLabel: { en: 'WRITING', de: 'SCHREIBEN' },
+  obAiScanLabel: { en: 'Inbox scanning', de: 'Posteingang sortieren' },
+  obAiWriteLabel: { en: 'Writing', de: 'Schreiben' },
   obAiModelsAuto: {
     en: 'We picked a small, fast model for scanning and your largest for writing — change them if you like.',
     de: 'Zum Sortieren haben wir ein kleines, schnelles Modell gewählt, zum Schreiben dein größtes – du kannst beides ändern.'
@@ -1562,7 +1562,7 @@ const table = {
   obAiDictNone: { en: 'not now', de: 'vorerst nicht' },
   obAiWhisperUrl: { en: 'Whisper server address', de: 'Whisper-Serveradresse' },
   obAiWhisperModel: { en: 'Whisper model', de: 'Whisper-Modell' },
-  obAiLocalOnly: { en: 'LOCAL ONLY', de: 'NUR LOKAL' },
+  obAiLocalOnly: { en: 'Local only', de: 'Nur lokal' },
   obAiLocalOnlyNote: {
     en: 'The AI then uses only local providers, and nothing is fetched from the internet automatically.',
     de: 'Die KI nutzt dann nur lokale Anbieter, und aus dem Internet wird nichts automatisch geladen.'
@@ -1571,8 +1571,8 @@ const table = {
     en: 'With Local only on, a cloud provider stays blocked until you switch it off.',
     de: 'Bei aktivem „Nur lokal“ bleibt ein Cloud-Anbieter gesperrt, bis du es ausschaltest.'
   },
-  obAiContinueSkip: { en: 'CONTINUE WITHOUT AI', de: 'OHNE KI WEITER' },
-  obAiPausedNoAi: { en: 'PAUSED — NO AI', de: 'PAUSIERT – KEINE KI' },
+  obAiContinueSkip: { en: 'Continue without AI', de: 'Ohne KI weiter' },
+  obAiPausedNoAi: { en: 'Paused — no AI', de: 'Pausiert – keine KI' },
   obAiPausedCallout: {
     en: 'The owl needs an AI to read and write. Set one up and training runs on its own.',
     de: 'Die Eule braucht eine KI zum Lesen und Schreiben. Richte eine ein, und das Training läuft von allein.'
@@ -1581,20 +1581,20 @@ const table = {
     en: 'Apple Intelligence can sort your inbox, but drafting — and so voice training — needs a local server or a cloud provider.',
     de: 'Apple Intelligence kann deinen Posteingang sortieren, aber für Entwürfe – und damit das Lernen deines Stils – brauchst du einen lokalen Server oder einen Cloud-Anbieter.'
   },
-  obAiSetUp: { en: 'SET UP AI', de: 'KI EINRICHTEN' },
+  obAiSetUp: { en: 'Set up AI', de: 'KI einrichten' },
   obAiPausedFootnote: {
     en: 'email works without AI — the owl just sleeps',
     de: 'E-Mail funktioniert auch ohne KI – nur die Eule schläft'
   },
 
   // ── Compose overlay (feature preserved, not in the prototype) ──
-  composeTo: { en: 'TO', de: 'AN' },
+  composeTo: { en: 'To', de: 'An' },
   composeCc: { en: 'CC', de: 'CC' },
   composeBcc: { en: 'BCC', de: 'BCC' },
   composeHideCc: { en: 'Hide CC', de: 'CC ausblenden' },
   composeHideBcc: { en: 'Hide BCC', de: 'BCC ausblenden' },
-  composeSubject: { en: 'SUBJECT', de: 'BETREFF' },
-  composeFrom: { en: 'FROM', de: 'VON' },
+  composeSubject: { en: 'Subject', de: 'Betreff' },
+  composeFrom: { en: 'From', de: 'Von' },
   composeFromAria: {
     en: 'Sending from {name} — choose account',
     de: 'Absender: {name} – Konto auswählen'
@@ -1607,7 +1607,7 @@ const table = {
     en: 'This address looks unusual — the domain has no dot. You can still send.',
     de: 'Die Adresse sieht ungewöhnlich aus – der Domain fehlt ein Punkt. Du kannst trotzdem senden.'
   },
-  composeNoSubject: { en: 'NO SUBJECT', de: 'OHNE BETREFF' },
+  composeNoSubject: { en: 'No subject', de: 'Ohne Betreff' },
   composeDraftFiled: {
     en: 'Draft saved — NEW EMAIL brings it back',
     de: 'Entwurf gespeichert – „Neue E-Mail“ holt ihn zurück'
@@ -1623,7 +1623,7 @@ const table = {
   folderArchive: { en: 'Archive', de: 'Archiv' },
   folderJunk: { en: 'Junk', de: 'Spam' },
   folderFavorites: { en: 'Favorites', de: 'Favoriten' },
-  foldersToggle: { en: 'FOLDERS', de: 'ORDNER' },
+  foldersToggle: { en: 'Folders', de: 'Ordner' },
   foldersToggleAria: { en: 'Show folders', de: 'Ordner anzeigen' },
   foldersTreeAria: { en: 'Folders', de: 'Ordner' },
   foldersJunkNote: {
@@ -1658,7 +1658,7 @@ const table = {
     en: "Browse each account's folders next to the unified inbox. Your own folders sync in the background once this is on.",
     de: 'Die Ordner jedes Kontos neben dem gemeinsamen Posteingang durchsuchen. Eigene Ordner werden dann im Hintergrund abgeglichen.'
   },
-  junkAlways: { en: 'ALWAYS', de: 'IMMER' },
+  junkAlways: { en: 'Always', de: 'Immer' },
   junkAlwaysNote: {
     en: 'Junk and spam folders never appear in the unified inbox, “needs you” or search — open them only on purpose.',
     de: 'Spam-Ordner erscheinen nie im gemeinsamen Posteingang, bei „Braucht dich“ oder in der Suche – nur, wenn du sie gezielt öffnest.'
@@ -1679,6 +1679,14 @@ const table = {
   themeToLight: { en: 'Switch to light mode', de: 'Zum hellen Modus wechseln' },
   themeToDark: { en: 'Switch to dark mode', de: 'Zum dunklen Modus wechseln' },
   themeHead: { en: 'Colors', de: 'Farben' },
+  textSizeHead: { en: 'Text size', de: 'Textgröße' },
+  textSizeDefault: { en: 'Default', de: 'Standard' },
+  textSizeLarge: { en: 'Large', de: 'Groß' },
+  textSizeLarger: { en: 'Larger', de: 'Größer' },
+  textSizeHint: {
+    en: '⌘+ and ⌘− change it from anywhere, ⌘0 resets.',
+    de: '⌘+ und ⌘− ändern sie überall, ⌘0 setzt sie zurück.'
+  },
   themeLight: { en: 'Light', de: 'Hell' },
   themeDark: { en: 'Dark', de: 'Dunkel' },
   panesHead: { en: 'Panes', de: 'Spalten' },
@@ -1705,9 +1713,9 @@ const table = {
   classicCalendar: { en: 'Calendar', de: 'Kalender' },
   classicOwl: { en: 'Owl', de: 'Eule' },
   classicSettings: { en: 'Settings', de: 'Einstellungen' },
-  mboxInbox: { en: 'INBOX', de: 'POSTEINGANG' },
-  mboxSent: { en: 'SENT', de: 'GESENDET' },
-  mboxSpam: { en: 'SPAM', de: 'SPAM' },
+  mboxInbox: { en: 'Inbox', de: 'Posteingang' },
+  mboxSent: { en: 'Sent', de: 'Gesendet' },
+  mboxSpam: { en: 'Spam', de: 'Spam' },
   mboxSentNote: {
     en: 'Sent by you. If it awaits a reply, you’ll find it under WAITING.',
     de: 'Von dir gesendet. Wenn sie auf eine Antwort wartet, findest du sie unter AUSSTEHEND.'
@@ -1716,18 +1724,18 @@ const table = {
     en: 'Sorted out by the owl — links here are disarmed.',
     de: 'Von der Eule aussortiert – Links sind hier deaktiviert.'
   },
-  echoSending: { en: 'SENDING', de: 'WIRD GESENDET' },
-  echoSendFailed: { en: 'SEND FAILED', de: 'NICHT GESENDET' },
-  echoSendUnknown: { en: 'MAY HAVE BEEN SENT', de: 'VIELLEICHT GESENDET' },
+  echoSending: { en: 'Sending', de: 'Wird gesendet' },
+  echoSendFailed: { en: 'Send failed', de: 'Nicht gesendet' },
+  echoSendUnknown: { en: 'May have been sent', de: 'Vielleicht gesendet' },
   echoSendUnknownHint: {
     en: 'May have been sent — check Sent folder',
     de: 'Möglicherweise gesendet – sieh im Ordner „Gesendet“ nach'
   },
   composeDraftRestored: { en: 'Draft restored', de: 'Entwurf wiederhergestellt' },
   // ── Event suggestions from mails (AI) ──
-  eventSuggestHead: { en: 'ADD TO CALENDAR?', de: 'IN DEN KALENDER EINTRAGEN?' },
-  eventSuggestProposed: { en: 'PROPOSED', de: 'VORSCHLAG' },
-  eventSuggestConfirmed: { en: 'CONFIRMED', de: 'BESTÄTIGT' },
+  eventSuggestHead: { en: 'Add to calendar?', de: 'In den Kalender eintragen?' },
+  eventSuggestProposed: { en: 'Proposed', de: 'Vorschlag' },
+  eventSuggestConfirmed: { en: 'Confirmed', de: 'Bestätigt' },
   eventSuggestWhen: { en: 'When', de: 'Wann' },
   eventSuggestWhere: { en: 'Where', de: 'Wo' },
   eventSuggestAdd: { en: 'Add', de: 'Hinzufügen' },
@@ -1741,7 +1749,7 @@ const table = {
     en: 'Event could not be added',
     de: 'Der Termin konnte nicht hinzugefügt werden'
   },
-  draftCalendarHead: { en: 'AVAILABILITY IN DRAFTS', de: 'VERFÜGBARKEIT IN ENTWÜRFEN' },
+  draftCalendarHead: { en: 'Availability in drafts', de: 'Verfügbarkeit in Entwürfen' },
   draftCalendarSub: {
     en: 'Reply drafts can propose free slots',
     de: 'Antwortentwürfe können freie Zeiten vorschlagen'
@@ -1762,7 +1770,7 @@ const table = {
     en: 'Takes effect once a calendar account is connected.',
     de: 'Wirkt, sobald ein Kalender verbunden ist.'
   },
-  localThinkingHead: { en: 'THINKING MODELS', de: 'DENKENDE MODELLE' },
+  localThinkingHead: { en: 'Thinking models', de: 'Denkende Modelle' },
   localThinkingSub: {
     en: 'Local models may reason while writing',
     de: 'Lokale Modelle dürfen beim Schreiben nachdenken'
@@ -1780,7 +1788,7 @@ const table = {
     de: 'Entwürfe entstehen sofort. Für lokale Modelle bleibt das Nachdenken aus; für Cloud-Anbieter ändert sich nichts.'
   },
 
-  tasksAutoHead: { en: 'TASKS FROM EMAIL', de: 'AUFGABEN AUS E-MAILS' },
+  tasksAutoHead: { en: 'Tasks from email', de: 'Aufgaben aus E-Mails' },
   tasksAutoSub: {
     en: 'The owl spots to-dos while reading',
     de: 'Die Eule erkennt To-dos beim Lesen'
@@ -1805,12 +1813,12 @@ const table = {
     en: 'e.g. “always archive Hetzner invoices and make a task”',
     de: 'z. B. „Hetzner-Rechnungen immer archivieren und als Aufgabe anlegen“'
   },
-  rulesDraftBtn: { en: 'DRAFT — ↵', de: 'VORSCHLAG – ↵' },
-  rulesDrafting: { en: 'THINKING…', de: 'DENKT NACH…' },
-  rulesShowJson: { en: 'SHOW RULE JSON ▸', de: 'REGEL-JSON ANZEIGEN ▸' },
-  rulesHideJson: { en: 'HIDE RULE JSON ▾', de: 'REGEL-JSON AUSBLENDEN ▾' },
-  rulesActivate: { en: 'ACTIVATE RULE', de: 'REGEL AKTIVIEREN' },
-  rulesDiscard: { en: 'DISCARD', de: 'VERWERFEN' },
+  rulesDraftBtn: { en: 'Draft — ↵', de: 'Vorschlag – ↵' },
+  rulesDrafting: { en: 'Thinking…', de: 'Denkt nach…' },
+  rulesShowJson: { en: 'Show rule JSON ▸', de: 'Regel-JSON anzeigen ▸' },
+  rulesHideJson: { en: 'Hide rule JSON ▾', de: 'Regel-JSON ausblenden ▾' },
+  rulesActivate: { en: 'Activate rule', de: 'Regel aktivieren' },
+  rulesDiscard: { en: 'Discard', de: 'Verwerfen' },
   rulesActive: { en: 'Active', de: 'Aktiv' },
   rulesInactive: { en: 'Inactive', de: 'Inaktiv' },
   rulesHits: { en: '{n} hits so far', de: 'bisher {n} Treffer' },
@@ -1819,7 +1827,7 @@ const table = {
     en: 'No rules yet. Describe one above — the owl builds it.',
     de: 'Noch keine Regeln. Beschreibe oben eine – die Eule baut daraus eine feste Regel.'
   },
-  syncRangeLabel: { en: 'SYNC RANGE', de: 'SYNC-ZEITRAUM' },
+  syncRangeLabel: { en: 'Sync range', de: 'Sync-Zeitraum' },
   syncRangeStd: {
     en: 'Default — 90 days (search: 6 months)',
     de: 'Standard – 90 Tage (Suche: 6 Monate)'
@@ -1833,7 +1841,7 @@ const table = {
     en: 'Sync range saved — adjusting in the background',
     de: 'Zeitraum gespeichert – wird im Hintergrund angepasst'
   },
-  notSpamBtn: { en: 'NOT SPAM → INBOX', de: 'KEIN SPAM → POSTEINGANG' },
+  notSpamBtn: { en: 'Not spam → inbox', de: 'Kein Spam → Posteingang' },
   cmdFolderInbox: { en: 'Folder: Inbox', de: 'Ordner: Posteingang' },
   cmdFolderSent: { en: 'Folder: Sent', de: 'Ordner: Gesendet' },
   cmdSig: { en: 'Edit signature', de: 'Signatur bearbeiten' },
@@ -1845,21 +1853,21 @@ const table = {
     en: 'ONE SIGNATURE PER ADDRESS \u00b7 THE OWL APPENDS IT ON SEND',
     de: 'EINE SIGNATUR PRO ADRESSE \u00b7 DIE EULE H\u00c4NGT SIE BEIM SENDEN AN'
   },
-  sigBlocks: { en: 'BLOCKS', de: 'BAUSTEINE' },
+  sigBlocks: { en: 'Blocks', de: 'Bausteine' },
   sigBlocksHint: { en: 'click to add or remove', de: 'zum Hinzufügen oder Entfernen anklicken' },
-  sigShape: { en: 'SHAPE', de: 'FORM' },
-  sigShapeCircle: { en: 'CIRCLE', de: 'KREIS' },
-  sigShapeRounded: { en: 'ROUNDED', de: 'ABGERUNDET' },
-  sigShapeRect: { en: 'SQUARE', de: 'ECKIG' },
-  sigPosLeft: { en: 'LEFT', de: 'LINKS' },
-  sigPosTop: { en: 'ON TOP', de: 'OBEN' },
-  sigPosBottom: { en: 'BELOW', de: 'UNTEN' },
-  sigOrder: { en: 'ARRANGEMENT', de: 'ANORDNUNG' },
+  sigShape: { en: 'Shape', de: 'Form' },
+  sigShapeCircle: { en: 'Circle', de: 'Kreis' },
+  sigShapeRounded: { en: 'Rounded', de: 'Abgerundet' },
+  sigShapeRect: { en: 'Square', de: 'Eckig' },
+  sigPosLeft: { en: 'Left', de: 'Links' },
+  sigPosTop: { en: 'On top', de: 'Oben' },
+  sigPosBottom: { en: 'Below', de: 'Unten' },
+  sigOrder: { en: 'Arrangement', de: 'Anordnung' },
   sigOrderHint: {
     en: 'edit text inline \u00b7 reorder with arrows',
     de: 'Text direkt bearbeiten \u00b7 mit Pfeilen sortieren'
   },
-  sigPreview: { en: 'PREVIEW', de: 'VORSCHAU' },
+  sigPreview: { en: 'Preview', de: 'Vorschau' },
   sigPreviewSub: {
     en: 'as recipients of {addr} will see it',
     de: 'so sehen es die Empfänger von {addr}'
@@ -1869,9 +1877,9 @@ const table = {
     de: '… ich melde mich am Donnerstag mit den Details.'
   },
   sigImgHint: { en: 'click or drop an image', de: 'Bild anklicken oder hineinziehen' },
-  sigImgBorder: { en: 'BORDER', de: 'RAHMEN' },
-  sigImgPadding: { en: 'PADDING', de: 'ABSTAND' },
-  sigImgBackground: { en: 'BACKGROUND', de: 'HINTERGRUND' },
+  sigImgBorder: { en: 'Border', de: 'Rahmen' },
+  sigImgPadding: { en: 'Padding', de: 'Abstand' },
+  sigImgBackground: { en: 'Background', de: 'Hintergrund' },
   sigImgBackgroundTransparent: { en: 'Transparent', de: 'Transparent' },
   // Curated swatches instead of the OS color picker (Design 3f)
   sigSwatchPaper: { en: 'Paper', de: 'Papier' },
@@ -1879,67 +1887,67 @@ const table = {
   sigSwatchInk: { en: 'Ink', de: 'Tinte' },
   sigSwatchCustom: { en: 'Saved color {hex}', de: 'Gespeicherte Farbe {hex}' },
   sigImgFootnote: {
-    en: 'WITH AN IMAGE THE EMAIL IS SENT AS HTML · WITHOUT ONE, AS PLAIN TEXT',
-    de: 'MIT BILD WIRD DIE E-MAIL ALS HTML GESENDET · OHNE BILD ALS REINER TEXT'
+    en: 'With an image the email is sent as HTML · Without one, as plain text',
+    de: 'Mit Bild wird die E-Mail als HTML gesendet · Ohne Bild als reiner Text'
   },
   sigGreetingFootnote: {
     en: 'The closing line comes from your learned style, not from the signature.',
     de: 'Die Grußformel stammt aus deinem gelernten Stil, nicht aus der Signatur.'
   },
-  sigBlock_name: { en: 'NAME', de: 'NAME' },
-  sigBlock_title: { en: 'TITLE', de: 'POSITION' },
-  sigBlock_studio: { en: 'COMPANY', de: 'FIRMA' },
-  sigBlock_phone: { en: 'PHONE', de: 'TELEFON' },
-  sigBlock_website: { en: 'WEBSITE', de: 'WEBSEITE' },
-  sigBlock_address: { en: 'ADDRESS', de: 'ANSCHRIFT' },
-  sigBlock_claim: { en: 'TAGLINE', de: 'SLOGAN' },
-  sigBlock_rule: { en: 'DIVIDER', de: 'TRENNLINIE' },
-  sigBlock_img: { en: 'IMAGE', de: 'BILD' },
+  sigBlock_name: { en: 'Name', de: 'Name' },
+  sigBlock_title: { en: 'Title', de: 'Position' },
+  sigBlock_studio: { en: 'Company', de: 'Firma' },
+  sigBlock_phone: { en: 'Phone', de: 'Telefon' },
+  sigBlock_website: { en: 'Website', de: 'Webseite' },
+  sigBlock_address: { en: 'Address', de: 'Anschrift' },
+  sigBlock_claim: { en: 'Tagline', de: 'Slogan' },
+  sigBlock_rule: { en: 'Divider', de: 'Trennlinie' },
+  sigBlock_img: { en: 'Image', de: 'Bild' },
   cmdFolderSpam: { en: 'Folder: Spam', de: 'Ordner: Spam' },
   cmdFolderSpamNote: { en: 'the owl pre-sorts', de: 'die Eule sortiert vor' },
   toName: { en: 'To: {name}', de: 'An: {name}' },
   quoteShow: { en: 'show earlier messages', de: 'frühere Nachrichten anzeigen' },
   quoteHide: { en: 'hide earlier messages', de: 'frühere Nachrichten ausblenden' },
-  mailAttachmentOne: { en: '1 ATTACHMENT', de: '1 ANHANG' },
-  mailAttachmentMany: { en: '{count} ATTACHMENTS', de: '{count} ANHÄNGE' },
-  mailAttachmentsLoading: { en: 'LOADING ATTACHMENTS', de: 'ANHÄNGE WERDEN GELADEN' },
-  mailAttachmentsTotal: { en: 'TOTAL {size}', de: 'GESAMT {size}' },
+  mailAttachmentOne: { en: '1 attachment', de: '1 Anhang' },
+  mailAttachmentMany: { en: '{count} attachments', de: '{count} Anhänge' },
+  mailAttachmentsLoading: { en: 'Loading attachments', de: 'Anhänge werden geladen' },
+  mailAttachmentsTotal: { en: 'Total {size}', de: 'Gesamt {size}' },
   mailAttachmentUnknown: { en: 'Unnamed attachment', de: 'Unbenannter Anhang' },
-  mailAttachmentSave: { en: 'SAVE', de: 'SPEICHERN' },
-  mailAttachmentSaving: { en: 'SAVING', de: 'WIRD GESPEICHERT' },
-  mailAttachmentSaved: { en: 'SAVED', de: 'GESPEICHERT' },
-  mailAttachmentRetry: { en: 'TRY AGAIN', de: 'NOCHMAL' },
+  mailAttachmentSave: { en: 'Save', de: 'Speichern' },
+  mailAttachmentSaving: { en: 'Saving', de: 'Wird gespeichert' },
+  mailAttachmentSaved: { en: 'Saved', de: 'Gespeichert' },
+  mailAttachmentRetry: { en: 'Try again', de: 'Nochmal' },
   mailAttachmentSaveAria: { en: 'Save attachment {filename}', de: 'Anhang {filename} speichern' },
   mailAttachmentSavedToast: { en: 'Saved: {filename}', de: 'Gespeichert: {filename}' },
   mailAttachmentSaveFailed: {
     en: 'Could not save {filename}',
     de: '{filename} konnte nicht gespeichert werden'
   },
-  mailAttachmentTypePdf: { en: 'PDF DOCUMENT', de: 'PDF-DOKUMENT' },
-  mailAttachmentTypeImage: { en: 'IMAGE', de: 'BILD' },
-  mailAttachmentTypeDocument: { en: 'DOCUMENT', de: 'DOKUMENT' },
-  mailAttachmentTypeSpreadsheet: { en: 'SPREADSHEET', de: 'TABELLE' },
-  mailAttachmentTypePresentation: { en: 'PRESENTATION', de: 'PRÄSENTATION' },
-  mailAttachmentTypeCalendar: { en: 'CALENDAR', de: 'KALENDER' },
-  mailAttachmentTypeArchive: { en: 'ARCHIVE', de: 'ARCHIV' },
-  mailAttachmentTypeAudio: { en: 'AUDIO', de: 'AUDIO' },
-  mailAttachmentTypeVideo: { en: 'VIDEO', de: 'VIDEO' },
-  mailAttachmentTypeText: { en: 'TEXT FILE', de: 'TEXTDATEI' },
-  mailAttachmentTypeFile: { en: 'FILE', de: 'DATEI' },
+  mailAttachmentTypePdf: { en: 'PDF document', de: 'PDF-Dokument' },
+  mailAttachmentTypeImage: { en: 'Image', de: 'Bild' },
+  mailAttachmentTypeDocument: { en: 'Document', de: 'Dokument' },
+  mailAttachmentTypeSpreadsheet: { en: 'Spreadsheet', de: 'Tabelle' },
+  mailAttachmentTypePresentation: { en: 'Presentation', de: 'Präsentation' },
+  mailAttachmentTypeCalendar: { en: 'Calendar', de: 'Kalender' },
+  mailAttachmentTypeArchive: { en: 'Archive', de: 'Archiv' },
+  mailAttachmentTypeAudio: { en: 'Audio', de: 'Audio' },
+  mailAttachmentTypeVideo: { en: 'Video', de: 'Video' },
+  mailAttachmentTypeText: { en: 'Text file', de: 'Textdatei' },
+  mailAttachmentTypeFile: { en: 'File', de: 'Datei' },
   composeHead: { en: 'New email', de: 'Neue E-Mail' },
   composeSub: {
-    en: 'THE OWL WRITES IN THIS ADDRESS’S VOICE',
-    de: 'DIE EULE SCHREIBT IM STIL DIESER ADRESSE'
+    en: 'The owl writes in this address’s voice',
+    de: 'Die Eule schreibt im Stil dieser Adresse'
   },
   composeToPh: { en: 'name or address…', de: 'Name oder Adresse…' },
   composeSubjectPh: { en: 'what is it about?', de: 'worum geht’s?' },
   composeDictationPolished: {
-    en: '✓ DICTATION LIGHTLY POLISHED',
-    de: '✓ DIKTAT LEICHT GEGLÄTTET'
+    en: '✓ Dictation lightly polished',
+    de: '✓ Diktat leicht geglättet'
   },
   composeIdeaDrafted: {
-    en: '✓ DRAFTED FROM YOUR IDEA',
-    de: '✓ AUS DEINER IDEE FORMULIERT'
+    en: '✓ Drafted from your idea',
+    de: '✓ Aus deiner idee formuliert'
   },
   composeFormatting: { en: 'formatting', de: 'Formatierung' },
   composeHideFormatting: { en: 'Hide formatting', de: 'Formatierung ausblenden' },
@@ -1952,8 +1960,8 @@ const table = {
   composeSizeLarge: { en: 'Large', de: 'Groß' },
   composeLink: { en: 'link', de: 'Link' },
   composeApply: { en: 'Apply', de: 'Übernehmen' },
-  composerListening: { en: 'RECORDING', de: 'AUFNAHME LÄUFT' },
-  composerStopRecording: { en: 'STOP RECORDING', de: 'AUFNAHME STOPPEN' },
+  composerListening: { en: 'Recording', de: 'Aufnahme läuft' },
+  composerStopRecording: { en: 'Stop recording', de: 'Aufnahme stoppen' },
   composerNewPlaceholder: {
     en: 'Write your message, notes, or an instruction…',
     de: 'Schreib deine Nachricht, Stichpunkte oder eine Anweisung…'
@@ -1962,14 +1970,14 @@ const table = {
     en: 'Write your reply, notes, or an instruction…',
     de: 'Schreib deine Antwort, Stichpunkte oder eine Anweisung…'
   },
-  replyScopeLabel: { en: 'REPLY TO', de: 'ANTWORT AN' },
-  replyAllToggle: { en: 'REPLY ALL', de: 'ALLEN ANTWORTEN' },
-  replyAllPlus: { en: '+{n}', de: '+{n}' },
+  replyScopeLabel: { en: 'Reply to', de: 'Antwort an' },
+  replyAllToggle: { en: 'Reply all', de: 'Allen antworten' },
+  replyAllPlus: { en: '+{N}', de: '+{N}' },
   replyExtraAria: {
     en: 'Add recipients (to/CC/BCC)',
     de: 'Weitere Empfänger hinzufügen (An/CC/BCC)'
   },
-  replyExtraTo: { en: '+TO', de: '+AN' },
+  replyExtraTo: { en: '+To', de: '+An' },
   replyDropRecipient: {
     en: 'Do not reply to {addr}',
     de: 'Nicht an {addr} antworten'
@@ -1986,15 +1994,15 @@ const table = {
     en: 'reply to all — {n} more recipients',
     de: 'allen antworten – {n} weitere Empfänger'
   },
-  sendToN: { en: 'SEND TO {n}', de: 'AN {n} SENDEN' },
+  sendToN: { en: 'Send to {n}', de: 'An {n} senden' },
   toastReplyAllAlone: {
     en: 'No other recipients — the reply goes to the sender.',
     de: 'Keine weiteren Empfänger – die Antwort geht an den Absender.'
   },
-  composerTranscribing: { en: 'PROCESSING DICTATION', de: 'DIKTAT WIRD VERARBEITET' },
-  composerKeepsText: { en: 'YOUR TEXT STAYS IN PLACE', de: 'DEIN TEXT BLEIBT ERHALTEN' },
-  composerGenerating: { en: 'THE OWL IS WRITING', de: 'DIE EULE FORMULIERT' },
-  composerThinking: { en: 'THE OWL IS THINKING', de: 'DIE EULE DENKT NACH' },
+  composerTranscribing: { en: 'Processing dictation', de: 'Diktat wird verarbeitet' },
+  composerKeepsText: { en: 'Your text stays in place', de: 'Dein Text bleibt erhalten' },
+  composerGenerating: { en: 'The owl is writing', de: 'Die Eule formuliert' },
+  composerThinking: { en: 'The owl is thinking', de: 'Die Eule denkt nach' },
   composerThinkingNote: {
     en: 'A local thinking model — this can take a minute. Your text stays in place.',
     de: 'Ein lokales Modell denkt nach – das kann eine Minute dauern. Dein Text bleibt erhalten.'
@@ -2007,18 +2015,18 @@ const table = {
     en: 'The owl did not return a draft. Your original text is still here.',
     de: 'Die Eule hat keinen Entwurf geliefert. Dein ursprünglicher Text ist noch da.'
   },
-  composerDictationInserted: { en: '✓ DICTATION INSERTED', de: '✓ DIKTAT EINGEFÜGT' },
-  composerGenerated: { en: '✓ WRITTEN FROM YOUR TEXT', de: '✓ AUS DEINEM TEXT FORMULIERT' },
-  composerRetry: { en: 'TRY AGAIN', de: 'ERNEUT VERSUCHEN' },
-  composerDismiss: { en: 'DISMISS', de: 'SCHLIESSEN' },
-  composerRestoreOriginal: { en: 'RESTORE ORIGINAL', de: 'ORIGINAL WIEDERHERSTELLEN' },
-  composerSendReply: { en: 'SEND REPLY', de: 'ANTWORT SENDEN' },
-  composerSendMessage: { en: 'SEND EMAIL', de: 'E-MAIL SENDEN' },
-  composerSending: { en: 'SENDING…', de: 'WIRD GESENDET…' },
-  composerGenerate: { en: 'WRITE WITH THE OWL', de: 'MIT DER EULE FORMULIEREN' },
-  composerDictate: { en: 'DICTATE', de: 'DIKTIEREN' },
-  composerFormat: { en: 'FORMAT', de: 'FORMAT' },
-  composerDiscard: { en: 'DISCARD DRAFT', de: 'ENTWURF VERWERFEN' },
+  composerDictationInserted: { en: '✓ Dictation inserted', de: '✓ Diktat eingefügt' },
+  composerGenerated: { en: '✓ Written from your text', de: '✓ Aus deinem Text formuliert' },
+  composerRetry: { en: 'Try again', de: 'Erneut versuchen' },
+  composerDismiss: { en: 'Dismiss', de: 'Schließen' },
+  composerRestoreOriginal: { en: 'Restore original', de: 'Original wiederherstellen' },
+  composerSendReply: { en: 'Send reply', de: 'Antwort senden' },
+  composerSendMessage: { en: 'Send email', de: 'E-Mail senden' },
+  composerSending: { en: 'Sending…', de: 'Wird gesendet…' },
+  composerGenerate: { en: 'Write with the owl', de: 'Mit der Eule formulieren' },
+  composerDictate: { en: 'Dictate', de: 'Diktieren' },
+  composerFormat: { en: 'Format', de: 'Format' },
+  composerDiscard: { en: 'Discard draft', de: 'Entwurf verwerfen' },
   toastInvalidLink: {
     en: 'Please enter a valid web or email address',
     de: 'Bitte gib eine gültige Web- oder E-Mail-Adresse ein'
@@ -2033,7 +2041,7 @@ const table = {
   loading: { en: 'loading…', de: 'lädt…' },
 
   // ── Spell checking ──
-  followupRadarHead: { en: 'FOLLOW-UP RADAR', de: 'NACHFASS-RADAR' },
+  followupRadarHead: { en: 'Follow-up radar', de: 'Nachfass-Radar' },
   followupRadarSub: {
     en: 'when unanswered sent emails appear under WAITING',
     de: 'ab wann unbeantwortete gesendete E-Mails unter AUSSTEHEND erscheinen'
@@ -2045,7 +2053,7 @@ const table = {
     en: 'window 3–21 days · applies at the next scan',
     de: 'Spanne 3–21 Tage · gilt ab dem nächsten Scan'
   },
-  spellIgnore: { en: 'IGNORE', de: 'IGNORIEREN' },
+  spellIgnore: { en: 'Ignore', de: 'Ignorieren' },
   spellNoSuggestions: { en: 'no suggestions', de: 'keine Vorschläge' },
 
   // ── Technology page: "How the owl thinks" (pipelines in pictures) ──
@@ -2053,15 +2061,15 @@ const table = {
   cmdTechNote: { en: 'every pipeline, one picture', de: 'jeder Ablauf als Bild' },
   techHead: { en: 'How the owl thinks', de: 'Wie die Eule denkt' },
   techSub: {
-    en: 'TEN PIPELINES, TEN PICTURES, ONE LIVE NETWORK LIST · NO MAGIC, JUST PLUMBING',
-    de: 'ZEHN ABLÄUFE, ZEHN BILDER, EINE LIVE-NETZWERKLISTE · KEINE MAGIE, NUR HANDWERK'
+    en: 'Ten pipelines, ten pictures, one live network list · No magic, just plumbing',
+    de: 'Zehn abläufe, zehn Bilder, eine live-netzwerkliste · Keine magie, nur handwerk'
   },
-  techLegendSolid: { en: 'SOLID — ON YOUR DEVICE', de: 'DURCHGEZOGEN – AUF DEINEM GERÄT' },
+  techLegendSolid: { en: 'Solid — on your device', de: 'Durchgezogen – auf deinem Gerät' },
   techLegendDashed: {
-    en: 'DASHED — API CALL TO AN AI PROFILE',
-    de: 'GESTRICHELT – API-AUFRUF AN EIN KI-PROFIL'
+    en: 'Dashed — API call to an AI profile',
+    de: 'Gestrichelt – api-aufruf an ein KI-Profil'
   },
-  techLegendModel: { en: '✦ — A LANGUAGE MODEL', de: '✦ – EIN SPRACHMODELL' },
+  techLegendModel: { en: '✦ — A language model', de: '✦ – Ein Sprachmodell' },
   techLegendNote: {
     en: 'Dashed lines only exist once an AI profile is set up (by default OpenRouter, with your key) — without one, the owl stays fully on paper. Which servers are actually contacted is listed at the bottom.',
     de: 'Gestrichelte Linien gibt es erst, wenn ein KI-Profil eingerichtet ist (standardmäßig OpenRouter mit deinem Schlüssel) – ohne Profil bleibt die Eule ganz auf dem Papier. Welche Server tatsächlich kontaktiert werden, steht ganz unten.'
@@ -2069,21 +2077,21 @@ const table = {
 
   // 01 · Triage
   techTriageTitle: { en: 'Triage — every new email', de: 'Vorsortierung – jede neue E-Mail' },
-  techTriageIn: { en: 'NEW EMAIL', de: 'NEUE E-MAIL' },
-  techTriageQueue: { en: 'QUEUE', de: 'WARTESCHLANGE' },
-  techTriageBudget: { en: 'BUDGET GUARD', de: 'BUDGET-WÄCHTER' },
-  techTriageBudgetNote1: { en: 'DAY & MONTH', de: 'TAG & MONAT' },
-  techTriageBudgetNote2: { en: 'CAPPED', de: 'GEDECKELT' },
-  techTriageModel: { en: 'SCAN MODEL', de: 'SCAN-MODELL' },
-  techTriageModelNote: { en: 'DEEPSEEK · YOUR PICK', de: 'DEEPSEEK · WÄHLBAR' },
-  techTriageCard: { en: 'ANNOTATION', de: 'ANMERKUNG' },
-  techTriageRow1: { en: 'CATEGORY — WORK', de: 'KATEGORIE – ARBEIT' },
-  techTriagePrio: { en: 'PRIORITY', de: 'PRIORITÄT' },
+  techTriageIn: { en: 'New email', de: 'Neue E-Mail' },
+  techTriageQueue: { en: 'Queue', de: 'Warteschlange' },
+  techTriageBudget: { en: 'Budget guard', de: 'Budget-Wächter' },
+  techTriageBudgetNote1: { en: 'Day & month', de: 'Tag & Monat' },
+  techTriageBudgetNote2: { en: 'Capped', de: 'Gedeckelt' },
+  techTriageModel: { en: 'Scan model', de: 'Scan-Modell' },
+  techTriageModelNote: { en: 'DeepSeek · Your pick', de: 'DeepSeek · Wählbar' },
+  techTriageCard: { en: 'Annotation', de: 'Anmerkung' },
+  techTriageRow1: { en: 'Category — work', de: 'Kategorie – Arbeit' },
+  techTriagePrio: { en: 'Priority', de: 'Priorität' },
   techTriageGist: { en: '“The gist in one line.”', de: '„Der Kern in einer Zeile.“' },
-  techTriageRow4: { en: 'REPLY? · TASKS · FOR ME?', de: 'ANTWORT? · AUFGABEN · AN MICH?' },
+  techTriageRow4: { en: 'Reply? · Tasks · For me?', de: 'Antwort? · Aufgaben · An mich?' },
   techTriageSpam: {
-    en: 'ONLY THE INBOX — SPAM IS NEVER READ',
-    de: 'NUR DER POSTEINGANG – SPAM WIRD NIE GELESEN'
+    en: 'Only the inbox — spam is never read',
+    de: 'Nur der Posteingang – Spam wird nie gelesen'
   },
   techTriageCap: {
     en: 'Every new inbox email gets one cheap read: category, priority, the one-liner — and whether it needs you. A budget guard caps the daily and monthly spend; when the budget is spent, the queue simply waits.',
@@ -2092,22 +2100,22 @@ const table = {
 
   // 02 · Addressee detection
   techAddrTitle: { en: 'Who is actually meant', de: 'Wer wirklich gemeint ist' },
-  techAddrS1: { en: '1 · SALUTATION', de: '1 · ANREDE' },
+  techAddrS1: { en: '1 · Salutation', de: '1 · Anrede' },
   techAddrS1Sample: { en: '“Hi Tim,”', de: '„Hallo Tim,“' },
-  techAddrMyName: { en: 'MY NAME', de: 'MEIN NAME' },
-  techAddrForeign: { en: 'SOMEONE ELSE’S NAME', de: 'FREMDER NAME' },
-  techAddrNoSal: { en: 'NO NAME · GROUP (“HI ALL”)', de: 'KEIN NAME · GRUPPE („HALLO ZUSAMMEN“)' },
-  techAddrS2: { en: '2 · ENVELOPE', de: '2 · UMSCHLAG' },
-  techAddrS2Sample: { en: 'TO · CC · NOT LISTED', de: 'AN · CC · NICHT ADRESSIERT' },
-  techAddrCc: { en: 'CC / LIST ONLY', de: 'NUR CC / VERTEILER' },
-  techAddrTo: { en: 'I AM IN “TO”', de: 'ICH STEHE IM „AN“' },
-  techAddrS3: { en: '3 · MODEL VERDICT', de: '3 · MODELL-URTEIL' },
-  techAddrS3Sample: { en: 'ADDRESSED_TO_ME', de: 'ADDRESSED_TO_ME' },
-  techAddrYes: { en: 'YES', de: 'JA' },
-  techAddrNo: { en: 'NO', de: 'NEIN' },
-  techAddrCreate: { en: 'CREATE TASK', de: 'AUFGABE ANLEGEN' },
-  techAddrNone: { en: 'NOTHING', de: 'NICHTS' },
-  techAddrSuggest: { en: 'SUGGEST ONLY', de: 'NUR VORSCHLAG' },
+  techAddrMyName: { en: 'My name', de: 'Mein Name' },
+  techAddrForeign: { en: 'Someone else’s name', de: 'Fremder Name' },
+  techAddrNoSal: { en: 'No name · Group (“hi all”)', de: 'Kein Name · Gruppe („hallo zusammen“)' },
+  techAddrS2: { en: '2 · Envelope', de: '2 · Umschlag' },
+  techAddrS2Sample: { en: 'To · CC · Not listed', de: 'An · CC · Nicht adressiert' },
+  techAddrCc: { en: 'CC / list only', de: 'Nur CC / Verteiler' },
+  techAddrTo: { en: 'I am in “to”', de: 'Ich stehe im „an“' },
+  techAddrS3: { en: '3 · Model verdict', de: '3 · Modell-Urteil' },
+  techAddrS3Sample: { en: 'addressed_to_me', de: 'addressed_to_me' },
+  techAddrYes: { en: 'Yes', de: 'Ja' },
+  techAddrNo: { en: 'No', de: 'Nein' },
+  techAddrCreate: { en: 'Create task', de: 'Aufgabe anlegen' },
+  techAddrNone: { en: 'Nothing', de: 'Nichts' },
+  techAddrSuggest: { en: 'Suggest only', de: 'Nur Vorschlag' },
   techAddrCap: {
     en: 'A task only appears when you are truly meant: a salutation naming you beats the envelope, the envelope beats the model. And when the model doubts, the owl merely suggests — it never creates in silence.',
     de: 'Eine Aufgabe entsteht nur, wenn wirklich du gemeint bist: Eine Anrede mit deinem Namen schlägt den Umschlag, der Umschlag schlägt das Modell. Und wenn das Modell zweifelt, schlägt die Eule nur vor – nie legt sie etwas stillschweigend an.'
@@ -2115,20 +2123,20 @@ const table = {
 
   // 03 · Task sieve
   techSieveTitle: { en: 'The task sieve', de: 'Das Aufgaben-Sieb' },
-  techSieveIn: { en: 'ACTION ITEMS FROM TRIAGE', de: 'KANDIDATEN AUS DER VORSORTIERUNG' },
-  techSieve1: { en: 'AUTO-CREATE IS OFF', de: 'AUTOMATISCHES ANLEGEN IST AUS' },
-  techSieve2: { en: 'CATEGORY WITHOUT TASKS', de: 'KATEGORIE OHNE AUFGABEN' },
-  techSieve2b: { en: 'NEWSLETTER · PROMO · ALERTS', de: 'NEWSLETTER · WERBUNG · INFOS' },
-  techSieve3: { en: 'SECURITY EMAIL', de: 'SICHERHEITS-E-MAIL' },
-  techSieve3b: { en: 'LOGIN · 2FA · PASSWORD', de: 'LOGIN · 2FA · PASSWORT' },
-  techSieve4: { en: 'NOT ADDRESSED TO ME', de: 'NICHT AN MICH GERICHTET' },
-  techSieve4b: { en: 'CC · LIST · FOREIGN NAME', de: 'CC · VERTEILER · FREMDE ANREDE' },
-  techSieve5: { en: 'WRITTEN BY MYSELF', de: 'VON MIR SELBST' },
-  techSieve6: { en: 'FORWARD WITHOUT A REQUEST', de: 'WEITERLEITUNG OHNE BITTE' },
-  techSieveSuggest: { en: 'IN DOUBT: SUGGEST ONLY', de: 'IM ZWEIFEL: NUR VORSCHLAG' },
-  techSieveSuggestB: { en: 'SHOWN INSIDE THE EMAIL', de: 'ERSCHEINT IN DER E-MAIL' },
-  techSieveTask: { en: 'TASK', de: 'AUFGABE' },
-  techSieveTaskNote: { en: 'MAX 5 + “REPLY” TASK', de: 'MAX. 5 + „ANTWORTEN“' },
+  techSieveIn: { en: 'Action items from triage', de: 'Kandidaten aus der Vorsortierung' },
+  techSieve1: { en: 'Auto-create is off', de: 'Automatisches Anlegen ist aus' },
+  techSieve2: { en: 'Category without tasks', de: 'Kategorie ohne Aufgaben' },
+  techSieve2b: { en: 'Newsletter · Promo · Alerts', de: 'Newsletter · Werbung · Infos' },
+  techSieve3: { en: 'Security email', de: 'Sicherheits-E-Mail' },
+  techSieve3b: { en: 'Login · 2FA · Password', de: 'Login · 2FA · Passwort' },
+  techSieve4: { en: 'Not addressed to me', de: 'Nicht an mich gerichtet' },
+  techSieve4b: { en: 'CC · List · Foreign name', de: 'CC · Verteiler · Fremde Anrede' },
+  techSieve5: { en: 'Written by myself', de: 'Von mir selbst' },
+  techSieve6: { en: 'Forward without a request', de: 'Weiterleitung ohne Bitte' },
+  techSieveSuggest: { en: 'In doubt: suggest only', de: 'Im Zweifel: nur Vorschlag' },
+  techSieveSuggestB: { en: 'Shown inside the email', de: 'Erscheint in der E-Mail' },
+  techSieveTask: { en: 'Task', de: 'Aufgabe' },
+  techSieveTaskNote: { en: 'Max 5 + “Reply” task', de: 'Max. 5 + „Antworten“' },
   techSieveCap: {
     en: 'Six sieves, in exactly this order — whatever gets caught is dropped, and in doubt the owl only suggests. Only what falls through all six becomes a task on its own.',
     de: 'Sechs Siebe in genau dieser Reihenfolge – was hängen bleibt, wird verworfen, und im Zweifel gibt es nur einen Vorschlag. Nur was durch alle sechs fällt, wird von selbst zur Aufgabe.'
@@ -2136,16 +2144,16 @@ const table = {
 
   // 04 · Semantic search
   techSearchTitle: { en: 'Search — text and meaning', de: 'Suche – Text und Bedeutung' },
-  techSearchIn: { en: 'YOUR QUERY', de: 'DEINE SUCHE' },
+  techSearchIn: { en: 'Your query', de: 'Deine Suche' },
   techSearchSample: { en: '“lease agreement”', de: '„mietvertrag“' },
-  techSearchFts: { en: 'FULL TEXT — FTS5', de: 'VOLLTEXT – FTS5' },
-  techSearchFtsNote: { en: 'BM25 RANKING', de: 'BM25-RANKING' },
-  techSearchVec: { en: 'MEANING — VECTORS', de: 'BEDEUTUNG – VEKTOREN' },
-  techSearchVecNote: { en: 'E5-SMALL · ON DEVICE', de: 'E5-SMALL · AUF DEM GERÄT' },
-  techSearchFuse: { en: 'FUSION', de: 'FUSION' },
+  techSearchFts: { en: 'Full text — FTS5', de: 'Volltext – FTS5' },
+  techSearchFtsNote: { en: 'BM25 ranking', de: 'BM25-Ranking' },
+  techSearchVec: { en: 'Meaning — vectors', de: 'Bedeutung – Vektoren' },
+  techSearchVecNote: { en: 'E5-small · On device', de: 'E5-small · Auf dem Gerät' },
+  techSearchFuse: { en: 'Fusion', de: 'Fusion' },
   techSearchFuseNote: { en: 'RRF', de: 'RRF' },
-  techSearchHits: { en: 'HITS', de: 'TREFFER' },
-  techSearchChip: { en: 'LOCAL · 0 TOKENS', de: 'LOKAL · 0 TOKENS' },
+  techSearchHits: { en: 'Hits', de: 'Treffer' },
+  techSearchChip: { en: 'Local · 0 tokens', de: 'Lokal · 0 Tokens' },
   techSearchCap: {
     en: 'Full text and meaning search in parallel; a rank fusion blends both lists. All of it runs on your device — the embedding model lives locally, costs no tokens, and its coverage shows in the owl’s footer.',
     de: 'Volltext- und Bedeutungssuche laufen parallel, eine Rang-Fusion mischt beide Listen. Alles läuft auf deinem Gerät – das Embedding-Modell liegt lokal, kostet keine Tokens, und die Abdeckung steht unten in der Eulen-Ansicht.'
@@ -2153,16 +2161,16 @@ const table = {
 
   // 05 · Ask the owl
   techAskTitle: { en: 'Ask the owl', de: 'Die Eule fragen' },
-  techAskQ: { en: 'YOUR QUESTION', de: 'DEINE FRAGE' },
-  techAskExpand: { en: 'SEARCH TERMS', de: 'SUCHBEGRIFFE' },
-  techAskLocal: { en: 'LOCAL SEARCH', de: 'LOKALE SUCHE' },
-  techAskLocalNote: { en: 'VECTOR + FULL TEXT', de: 'VEKTOR + VOLLTEXT' },
-  techAskSources: { en: 'SOURCES', de: 'QUELLEN' },
-  techAskModel: { en: 'WRITING MODEL', de: 'SCHREIB-MODELL' },
-  techAskModelNote: { en: 'DEFAULT CLAUDE · YOUR PICK', de: 'STANDARD: CLAUDE · WÄHLBAR' },
-  techAskAnswer: { en: 'STREAMED ANSWER', de: 'ANTWORT IM STREAM' },
-  techAskStore: { en: 'STAYS IN SQLITE', de: 'BLEIBT IN SQLITE' },
-  techAskStoreNote: { en: 'YOUR LOCAL DATABASE', de: 'DEINE LOKALE DATENBANK' },
+  techAskQ: { en: 'Your question', de: 'Deine Frage' },
+  techAskExpand: { en: 'Search terms', de: 'Suchbegriffe' },
+  techAskLocal: { en: 'Local search', de: 'Lokale Suche' },
+  techAskLocalNote: { en: 'Vector + full text', de: 'Vektor + Volltext' },
+  techAskSources: { en: 'Sources', de: 'Quellen' },
+  techAskModel: { en: 'Writing model', de: 'Schreib-Modell' },
+  techAskModelNote: { en: 'Default Claude · Your pick', de: 'Standard: Claude · Wählbar' },
+  techAskAnswer: { en: 'Streamed answer', de: 'Antwort im Stream' },
+  techAskStore: { en: 'Stays in SQLite', de: 'Bleibt in SQLite' },
+  techAskStoreNote: { en: 'Your local database', de: 'Deine lokale Datenbank' },
   techAskCap: {
     en: 'A question first searches your email locally; only the question and the found excerpts travel to the model. The answer streams in with [n] citations — the conversation itself stays in your local database.',
     de: 'Eine Frage durchsucht zuerst lokal deine E-Mails; nur die Frage und die gefundenen Ausschnitte gehen an das Modell. Die Antwort kommt als Stream mit [n]-Zitaten – das Gespräch selbst bleibt in deiner lokalen Datenbank.'
@@ -2170,22 +2178,22 @@ const table = {
 
   // 06 · Drafts & voice
   techVoiceTitle: { en: 'Drafts & your voice', de: 'Entwürfe & dein Stil' },
-  techVoiceSent1: { en: 'SENT', de: 'GESENDETE' },
-  techVoiceSent2: { en: 'EMAILS', de: 'E-MAILS' },
-  techVoiceProfile: { en: 'STYLE PROFILE', de: 'STILPROFIL' },
-  techVoiceProfileNote: { en: 'ONE PER ADDRESS', de: 'EINES PRO ADRESSE' },
-  techVoiceThread1: { en: 'THREAD WITH', de: 'VERLAUF MIT' },
-  techVoiceThread2: { en: 'THIS PERSON', de: 'DIESER PERSON' },
-  techVoiceFormal: { en: 'DU / SIE', de: 'DU / SIE' },
-  techVoiceFormalNote1: { en: 'DETERMINISTIC', de: 'DETERMINISTISCH' },
-  techVoiceFormalNote2: { en: 'BEATS THE PROFILE', de: 'SCHLÄGT DAS PROFIL' },
-  techVoiceMic: { en: 'DICTATION', de: 'DIKTAT' },
-  techVoiceStt: { en: 'TRANSCRIPTION', de: 'TRANSKRIPTION' },
-  techVoiceModel: { en: 'DRAFT MODEL', de: 'ENTWURFS-MODELL' },
-  techVoiceDraft: { en: 'DRAFT', de: 'ENTWURF' },
-  techVoiceDraftNote: { en: 'IN YOUR VOICE', de: 'IN DEINEM STIL' },
-  techVoiceSend: { en: 'YOU PRESS SEND', de: 'DU DRÜCKST SENDEN' },
-  techVoiceSendNote: { en: 'ALWAYS BY HAND', de: 'IMMER VON HAND' },
+  techVoiceSent1: { en: 'Sent', de: 'Gesendete' },
+  techVoiceSent2: { en: 'Emails', de: 'E-Mails' },
+  techVoiceProfile: { en: 'Style profile', de: 'Stilprofil' },
+  techVoiceProfileNote: { en: 'One per address', de: 'Eines pro Adresse' },
+  techVoiceThread1: { en: 'Thread with', de: 'Verlauf mit' },
+  techVoiceThread2: { en: 'This person', de: 'Dieser Person' },
+  techVoiceFormal: { en: 'Du / Sie', de: 'Du / Sie' },
+  techVoiceFormalNote1: { en: 'Deterministic', de: 'Deterministisch' },
+  techVoiceFormalNote2: { en: 'Beats the profile', de: 'Schlägt das Profil' },
+  techVoiceMic: { en: 'Dictation', de: 'Diktat' },
+  techVoiceStt: { en: 'Transcription', de: 'Transkription' },
+  techVoiceModel: { en: 'Draft model', de: 'Entwurfs-Modell' },
+  techVoiceDraft: { en: 'Draft', de: 'Entwurf' },
+  techVoiceDraftNote: { en: 'In your voice', de: 'In deinem Stil' },
+  techVoiceSend: { en: 'You press send', de: 'Du drückst senden' },
+  techVoiceSendNote: { en: 'Always by hand', de: 'Immer von Hand' },
   techVoiceCap: {
     en: 'The owl learns your voice per address from emails you sent; Du or Sie follows the actual thread with that person — deterministically, overriding the profile. And nothing ever sends itself: the last click is always yours.',
     de: 'Die Eule lernt deinen Stil pro Adresse aus deinen gesendeten E-Mails. Ob du duzt oder siezt, richtet sich nach dem tatsächlichen Verlauf mit der Person – deterministisch und vor dem Profil. Und es wird nie etwas von allein gesendet: Der letzte Klick gehört immer dir.'
@@ -2194,13 +2202,13 @@ const table = {
   // 07 · Spell checking
   techSpellTitle: { en: 'Spelling — offline, honest', de: 'Rechtschreibung – offline und ehrlich' },
   techSpellSample: { en: 'definately', de: 'Rechtschreibpürfung' },
-  techSpellEngine: { en: 'HUNSPELL · WASM', de: 'HUNSPELL · WASM' },
-  techSpellDictNote: { en: 'BUNDLED LOCALLY', de: 'LOKAL IM PAKET' },
-  techSpellSuggest: { en: 'SUGGESTIONS', de: 'VORSCHLÄGE' },
+  techSpellEngine: { en: 'Hunspell · WASM', de: 'Hunspell · WASM' },
+  techSpellDictNote: { en: 'Bundled locally', de: 'Lokal im Paket' },
+  techSpellSuggest: { en: 'Suggestions', de: 'Vorschläge' },
   techSpellFix: { en: 'definitely', de: 'Rechtschreibprüfung' },
-  techSpellIgnoreNote: { en: 'IGNORE — THIS SESSION ONLY', de: 'IGNORIEREN – NUR DIESE SITZUNG' },
-  techSpellChip: { en: 'NO CLOUD', de: 'KEINE CLOUD' },
-  techSpellChipNote: { en: 'REPLACES THE MACOS CHECKER', de: 'ERSETZT DIE MACOS-PRÜFUNG' },
+  techSpellIgnoreNote: { en: 'Ignore — this session only', de: 'Ignorieren – nur diese Sitzung' },
+  techSpellChip: { en: 'No cloud', de: 'Keine Cloud' },
+  techSpellChipNote: { en: 'Replaces the macOS checker', de: 'Ersetzt die macOS-Prüfung' },
   techSpellCap: {
     en: 'A real Hunspell runs as WebAssembly inside the app; German and English dictionaries ship in the box. No word ever leaves your machine — the built-in macOS checker is deliberately switched off.',
     de: 'Ein echtes Hunspell läuft als WebAssembly direkt in der App, deutsche und englische Wörterbücher sind gleich mit dabei. Kein Wort verlässt deinen Rechner – die Rechtschreibprüfung von macOS ist bewusst abgeschaltet.'
@@ -2213,26 +2221,26 @@ const table = {
   },
   techRulesQuote1: { en: '“Archive Hetzner invoices,', de: '„Hetzner-Rechnungen archivieren,' },
   techRulesQuote2: { en: 'make a task.”', de: 'Aufgabe anlegen.“' },
-  techRulesDraft: { en: 'DRAFTS THE RULE', de: 'ENTWIRFT DIE REGEL' },
-  techRulesJson: { en: 'RULE JSON', de: 'REGEL-JSON' },
+  techRulesDraft: { en: 'Drafts the rule', de: 'Entwirft die Regel' },
+  techRulesJson: { en: 'Rule JSON', de: 'Regel-JSON' },
   techRulesJsonIf: {
-    en: 'IF: SENDER · SUBJECT · CATEGORY',
-    de: 'WENN: ABSENDER · BETREFF · KATEGORIE'
+    en: 'If: sender · Subject · Category',
+    de: 'Wenn: Absender · Betreff · Kategorie'
   },
   techRulesJsonThen: {
-    en: 'THEN: ARCHIVE · TASK · FLAG',
-    de: 'DANN: ARCHIVIEREN · AUFGABE · MARKIEREN'
+    en: 'Then: archive · Task · Flag',
+    de: 'Dann: archivieren · Aufgabe · Markieren'
   },
-  techRulesLaneA: { en: 'ONCE — WHEN YOU DESCRIBE IT', de: 'EINMAL – WENN DU SIE BESCHREIBST' },
+  techRulesLaneA: { en: 'Once — when you describe it', de: 'Einmal – wenn du sie beschreibst' },
   techRulesLaneB: {
-    en: 'EVERY EMAIL — DETERMINISTIC · 0 AI CALLS',
-    de: 'BEI JEDER E-MAIL – DETERMINISTISCH · 0 KI-AUFRUFE'
+    en: 'Every email — deterministic · 0 AI calls',
+    de: 'Bei jeder E-Mail – deterministisch · 0 ki-aufrufe'
   },
-  techRulesMatch: { en: 'DOES IT MATCH?', de: 'PASST DIE REGEL?' },
-  techRulesMatchNote: { en: 'PLAIN COMPARISONS', de: 'REINE VERGLEICHE' },
-  techRulesAct1: { en: 'ARCHIVE', de: 'ARCHIVIEREN' },
-  techRulesAct2: { en: 'TASK', de: 'AUFGABE' },
-  techRulesAct3: { en: 'CATEGORY', de: 'KATEGORIE' },
+  techRulesMatch: { en: 'Does it match?', de: 'Passt die Regel?' },
+  techRulesMatchNote: { en: 'Plain comparisons', de: 'Reine Vergleiche' },
+  techRulesAct1: { en: 'Archive', de: 'Archivieren' },
+  techRulesAct2: { en: 'Task', de: 'Aufgabe' },
+  techRulesAct3: { en: 'Category', de: 'Kategorie' },
   techRulesCap: {
     en: 'The model only drafts the rule JSON from your description — one single time. Applying it happens deterministically on every email, without any further AI calls.',
     de: 'Das Modell entwirft das Regel-JSON nur einmal, aus deiner Beschreibung. Angewendet wird die Regel danach bei jeder E-Mail deterministisch – ganz ohne weitere KI-Aufrufe.'
@@ -2240,19 +2248,19 @@ const table = {
 
   // 09 · Follow-up radar
   techRadarTitle: { en: 'The follow-up radar', de: 'Das Nachfass-Radar' },
-  techRadarSent1: { en: 'YOUR SENT', de: 'GESENDETE' },
-  techRadarSent2: { en: 'EMAIL', de: 'E-MAIL' },
-  techRadarDays: { en: '3 DAYS OF SILENCE', de: '3 TAGE OHNE ANTWORT' },
-  techRadarDaysNote1: { en: 'THRESHOLD ADJUSTABLE', de: 'SCHWELLE EINSTELLBAR' },
-  techRadarDaysNote2: { en: 'WINDOW 3–21 DAYS', de: 'SPANNE 3–21 TAGE' },
-  techRadarCheck: { en: 'EXPECTS A REPLY?', de: 'ANTWORT ERWARTET?' },
-  techRadarCheckNote: { en: 'THE CHEAP SCAN MODEL', de: 'DAS GÜNSTIGE SCAN-MODELL' },
-  techRadarList: { en: 'SHOWS UP IN “WAITING”', de: 'ERSCHEINT UNTER „AUSSTEHEND“' },
-  techRadarOpen: { en: 'WHEN YOU OPEN IT:', de: 'WENN DU ES ÖFFNEST:' },
-  techRadarNudge: { en: 'NUDGE DRAFT', de: 'STUPS-ENTWURF' },
-  techRadarVoice: { en: 'IN YOUR VOICE', de: 'IN DEINEM STIL' },
-  techRadarVoiceNote: { en: 'PROFILE + DU/SIE', de: 'PROFIL + DU/SIE' },
-  techRadarSend: { en: 'YOU SEND IT', de: 'DU SENDEST' },
+  techRadarSent1: { en: 'Your sent', de: 'Gesendete' },
+  techRadarSent2: { en: 'Email', de: 'E-Mail' },
+  techRadarDays: { en: '3 days of silence', de: '3 Tage ohne Antwort' },
+  techRadarDaysNote1: { en: 'Threshold adjustable', de: 'Schwelle einstellbar' },
+  techRadarDaysNote2: { en: 'Window 3–21 days', de: 'Spanne 3–21 Tage' },
+  techRadarCheck: { en: 'Expects a reply?', de: 'Antwort erwartet?' },
+  techRadarCheckNote: { en: 'The cheap scan model', de: 'Das günstige Scan-Modell' },
+  techRadarList: { en: 'Shows up in “waiting”', de: 'Erscheint unter „ausstehend“' },
+  techRadarOpen: { en: 'When you open it:', de: 'Wenn du es öffnest:' },
+  techRadarNudge: { en: 'Nudge draft', de: 'Stups-Entwurf' },
+  techRadarVoice: { en: 'In your voice', de: 'In deinem Stil' },
+  techRadarVoiceNote: { en: 'Profile + du/Sie', de: 'Profil + du/Sie' },
+  techRadarSend: { en: 'You send it', de: 'Du sendest' },
   techRadarCap: {
     en: 'The radar finds your sent emails that stayed unanswered, counts the days, and asks a cheap model whether a reply is even expected. The nudge is only a draft in your voice — sending it stays your move.',
     de: 'Das Radar findet deine gesendeten E-Mails, die unbeantwortet geblieben sind, zählt die Tage und fragt ein günstiges Modell, ob überhaupt eine Antwort erwartet wird. Der Stups ist nur ein Entwurf in deinem Stil – abgeschickt wird er von dir.'
@@ -2260,24 +2268,24 @@ const table = {
 
   // 10 · Data storage
   techDataTitle: { en: 'Where your data lives', de: 'Wo deine Daten liegen' },
-  techDataMac: { en: 'YOUR MAC', de: 'DEIN MAC' },
-  techDataDb: { en: 'NOCTUA.SQLITE', de: 'NOCTUA.SQLITE' },
-  techDataDbRow1: { en: 'EMAILS · TASKS · CHATS', de: 'E-MAILS · AUFGABEN · GESPRÄCHE' },
-  techDataDbRow2: { en: 'SEARCH INDEX · RULES', de: 'SUCHINDEX · REGELN' },
-  techDataVault: { en: 'VAULT', de: 'TRESOR' },
-  techDataVaultRow1: { en: 'SAFESTORAGE · KEYCHAIN', de: 'SAFESTORAGE · SCHLÜSSELBUND' },
+  techDataMac: { en: 'Your Mac', de: 'Dein Mac' },
+  techDataDb: { en: 'noctua.sqlite', de: 'noctua.sqlite' },
+  techDataDbRow1: { en: 'Emails · Tasks · Chats', de: 'E-Mails · Aufgaben · Gespräche' },
+  techDataDbRow2: { en: 'Search index · Rules', de: 'Suchindex · Regeln' },
+  techDataVault: { en: 'Vault', de: 'Tresor' },
+  techDataVaultRow1: { en: 'safeStorage · Keychain', de: 'safeStorage · Schlüsselbund' },
   techDataVaultRow2: {
-    en: 'PASSWORDS · TOKENS · API KEY',
-    de: 'PASSWÖRTER · TOKEN · API-SCHLÜSSEL'
+    en: 'Passwords · tokens · API key',
+    de: 'Passwörter · Token · API-Schlüssel'
   },
-  techDataOnboard: { en: 'INCLUDED:', de: 'MITGELIEFERT:' },
-  techDataChip1: { en: 'E5 EMBEDDINGS', de: 'E5-EMBEDDINGS' },
-  techDataChip2: { en: 'HUNSPELL DE+EN', de: 'HUNSPELL DE+EN' },
-  techDataChip3: { en: 'SQLITE-VEC', de: 'SQLITE-VEC' },
-  techDataNet: { en: 'NETWORK', de: 'NETZWERK' },
-  techDataNetNote: { en: 'LIVE LIST BELOW', de: 'LIVE-LISTE UNTEN' },
-  techDataPixels: { en: 'TRACKING PIXELS', de: 'TRACKING-PIXEL' },
-  techDataBlocked: { en: 'BLOCKED BY DEFAULT', de: 'STANDARDMÄSSIG GEBLOCKT' },
+  techDataOnboard: { en: 'Included:', de: 'Mitgeliefert:' },
+  techDataChip1: { en: 'E5 embeddings', de: 'E5-Embeddings' },
+  techDataChip2: { en: 'Hunspell DE+EN', de: 'Hunspell DE+EN' },
+  techDataChip3: { en: 'sqlite-vec', de: 'sqlite-vec' },
+  techDataNet: { en: 'Network', de: 'Netzwerk' },
+  techDataNetNote: { en: 'Live list below', de: 'Live-Liste unten' },
+  techDataPixels: { en: 'Tracking pixels', de: 'Tracking-Pixel' },
+  techDataBlocked: { en: 'Blocked by default', de: 'Standardmäßig geblockt' },
   techDataCap: {
     en: 'Everything lives in one local SQLite file; credentials sit safeStorage-encrypted in a Keychain-backed vault. What actually talks to the outside is listed live below — it depends on your accounts, AI profiles and settings.',
     de: 'Alles liegt in einer lokalen SQLite-Datei. Zugangsdaten sind mit safeStorage verschlüsselt und liegen in einem Tresor, der auf dem Schlüsselbund beruht. Was tatsächlich nach außen kommuniziert, steht live in der Liste darunter – es hängt von deinen Konten, KI-Profilen und Einstellungen ab.'
@@ -2287,30 +2295,30 @@ const table = {
     en: 'Computed from your accounts, AI profiles, update source and the Local only switch. Tracking pixels and remote images stay blocked unless you allow them.',
     de: 'Berechnet aus deinen Konten, KI-Profilen, der Update-Quelle und dem Schalter „Nur lokal“. Tracking-Pixel und externe Bilder bleiben blockiert, solange du sie nicht erlaubst.'
   },
-  techNetLocalOnlyOn: { en: 'LOCAL ONLY: ON', de: 'NUR LOKAL: AN' },
-  techNetLocalOnlyOff: { en: 'LOCAL ONLY: OFF', de: 'NUR LOKAL: AUS' },
-  techNetKindMail: { en: 'EMAIL SERVER', de: 'E-MAIL-SERVER' },
-  techNetKindCalendar: { en: 'CALENDAR SERVER', de: 'KALENDERSERVER' },
-  techNetKindKeys: { en: 'KEY LOOKUP', de: 'SCHLÜSSELSUCHE' },
-  techNetKindOauth: { en: 'SIGN-IN (OAUTH)', de: 'ANMELDUNG (OAUTH)' },
-  techNetKindAi: { en: 'AI PROFILE', de: 'KI-PROFIL' },
-  techNetKindUpdates: { en: 'UPDATE CHECK', de: 'UPDATE-PRÜFUNG' },
-  techNetKindEmbeddings: { en: 'SEARCH MODEL', de: 'SUCHMODELL' },
-  techNetActive: { en: 'ACTIVE', de: 'AKTIV' },
-  techNetBlocked: { en: 'BLOCKED (LOCAL ONLY)', de: 'GESPERRT (NUR LOKAL)' },
-  techNetManual: { en: 'ONLY ON REQUEST', de: 'NUR AUF ANFRAGE' },
-  techNetOnDemand: { en: 'DOWNLOAD ON DEMAND', de: 'DOWNLOAD BEI BEDARF' },
-  techNetCached: { en: 'CACHED · NO NETWORK', de: 'IM CACHE · KEIN NETZ' },
-  techNetOff: { en: 'OFF', de: 'AUS' },
-  techNetLocal: { en: 'LOCAL', de: 'LOKAL' },
-  techNetExternal: { en: 'EXTERNAL', de: 'EXTERN' },
+  techNetLocalOnlyOn: { en: 'Local only: on', de: 'Nur lokal: an' },
+  techNetLocalOnlyOff: { en: 'Local only: off', de: 'Nur lokal: aus' },
+  techNetKindMail: { en: 'Email server', de: 'E-Mail-Server' },
+  techNetKindCalendar: { en: 'Calendar server', de: 'Kalenderserver' },
+  techNetKindKeys: { en: 'Key lookup', de: 'Schlüsselsuche' },
+  techNetKindOauth: { en: 'Sign-in (OAuth)', de: 'Anmeldung (OAuth)' },
+  techNetKindAi: { en: 'AI profile', de: 'KI-Profil' },
+  techNetKindUpdates: { en: 'Update check', de: 'Update-Prüfung' },
+  techNetKindEmbeddings: { en: 'Search model', de: 'Suchmodell' },
+  techNetActive: { en: 'Active', de: 'Aktiv' },
+  techNetBlocked: { en: 'Blocked (local only)', de: 'Gesperrt (nur lokal)' },
+  techNetManual: { en: 'Only on request', de: 'Nur auf Anfrage' },
+  techNetOnDemand: { en: 'Download on demand', de: 'Download bei Bedarf' },
+  techNetCached: { en: 'Cached · No network', de: 'Im Cache · Kein Netz' },
+  techNetOff: { en: 'Off', de: 'Aus' },
+  techNetLocal: { en: 'Local', de: 'Lokal' },
+  techNetExternal: { en: 'External', de: 'Extern' },
   techNetTaskTriage: { en: 'triage', de: 'Vorsortierung' },
   techNetTaskDraft: { en: 'drafts', de: 'Entwürfe' },
   techNetTaskStt: { en: 'dictation', de: 'Diktat' },
   techNetTaskDecision: { en: 'decisions', de: 'Entscheidungen' },
 
   // Decision models (Ollama System One: clef-flash, nimble, …)
-  modelDecision: { en: 'DECISIONS', de: 'ENTSCHEIDUNGEN' },
+  modelDecision: { en: 'Decisions', de: 'Entscheidungen' },
   modelDecisionSub: {
     en: 'optional · decision model on your own Ollama server',
     de: 'optional · Entscheidungsmodell auf deinem eigenen Ollama-Server'
@@ -2349,7 +2357,7 @@ const table = {
     en: 'Decision model switched off',
     de: 'Entscheidungsmodell ausgeschaltet'
   },
-  obAiDecisionLabel: { en: 'DECISIONS', de: 'ENTSCHEIDUNGEN' },
+  obAiDecisionLabel: { en: 'Decisions', de: 'Entscheidungen' },
   obAiDecisionFound: {
     en: 'Decision model found — it sorts your email faster, without generating text.',
     de: 'Entscheidungsmodell gefunden – es sortiert deine E-Mails schneller, ohne Text zu erzeugen.'
@@ -2361,7 +2369,7 @@ const table = {
 
   // Phishing warning in the mail view
   // ── OpenPGP settings ──
-  pgpHead: { en: 'ENCRYPTION (OPENPGP)', de: 'VERSCHLÜSSELUNG (OPENPGP)' },
+  pgpHead: { en: 'Encryption (OpenPGP)', de: 'Verschlüsselung (OpenPGP)' },
   pgpIntro: {
     en: 'Noctua opens encrypted and signed email. Your key stays on this Mac.',
     de: 'Noctua öffnet verschlüsselte und signierte E-Mails. Dein Schlüssel bleibt auf diesem Mac.'
@@ -2436,9 +2444,9 @@ const table = {
     en: 'Asks the recipient’s domain (WKD) and then keys.openpgp.org for a key. The server learns which address you look up. Off while “Local only” is on.',
     de: 'Fragt die Domain des Empfängers (WKD) und danach keys.openpgp.org nach einem Schlüssel. Der Server erfährt, welche Adresse du suchst. Aus, solange „Nur lokal“ an ist.'
   },
-  pgpComposeEncrypted: { en: 'ENCRYPTED', de: 'VERSCHLÜSSELT' },
-  pgpComposeEncryptedSmime: { en: 'ENCRYPTED · S/MIME', de: 'VERSCHLÜSSELT · S/MIME' },
-  pgpComposeEncryptedPq: { en: 'ENCRYPTED · QUANTUM-SAFE', de: 'VERSCHLÜSSELT · QUANTENSICHER' },
+  pgpComposeEncrypted: { en: 'Encrypted', de: 'Verschlüsselt' },
+  pgpComposeEncryptedSmime: { en: 'Encrypted · S/MIME', de: 'Verschlüsselt · S/MIME' },
+  pgpComposeEncryptedPq: { en: 'Encrypted · Quantum-safe', de: 'Verschlüsselt · Quantensicher' },
   pgpPqHead: {
     en: 'Quantum-safe encryption (RFC 9980)',
     de: 'Quantensichere Verschlüsselung (RFC 9980)'
@@ -2458,9 +2466,9 @@ const table = {
     en: 'This key was imported. If you also use it in GnuPG, that copy cannot read email encrypted to the new part.',
     de: 'Dieser Schlüssel wurde importiert. Nutzt du ihn auch in GnuPG, kann diese Kopie E-Mails nicht lesen, die an den neuen Teil verschlüsselt sind.'
   },
-  pgpComposeChecking: { en: 'CHECKING KEYS…', de: 'SCHLÜSSEL WERDEN GEPRÜFT…' },
-  pgpComposePlain: { en: 'NOT ENCRYPTED', de: 'NICHT VERSCHLÜSSELT' },
-  pgpComposeBlocked: { en: 'CAN’T ENCRYPT', de: 'VERSCHLÜSSELN NICHT MÖGLICH' },
+  pgpComposeChecking: { en: 'Checking keys…', de: 'Schlüssel werden geprüft…' },
+  pgpComposePlain: { en: 'Not encrypted', de: 'Nicht verschlüsselt' },
+  pgpComposeBlocked: { en: 'Can’t encrypt', de: 'Verschlüsseln nicht möglich' },
   pgpComposeMissing: { en: 'no key for {addrs}', de: 'kein Schlüssel für {addrs}' },
   pgpComposeKeyChanged: {
     en: 'new key for {addrs}. If you did not expect that, confirm it with them by phone or in person.',

@@ -96,7 +96,7 @@ function RecurrenceEditor({
     return (
       <div className="tint-card" style={{ padding: '8px 10px' }}>
         <div className="mmeta">{t('cvRecCustom')}</div>
-        <div style={{ font: '400 11px var(--mono)', marginTop: 4, wordBreak: 'break-all' }}>
+        <div style={{ font: '400 var(--fs-xs) var(--mono)', marginTop: 4, wordBreak: 'break-all' }}>
           {customText}
         </div>
         <button
@@ -127,7 +127,10 @@ function RecurrenceEditor({
       </select>
       {rec.freq !== 'NONE' && (
         <>
-          <div className="flex items-center gap-2" style={{ font: '400 11.5px var(--serif)' }}>
+          <div
+            className="flex items-center gap-2"
+            style={{ font: '400 var(--fs-xs) var(--serif)' }}
+          >
             <span>{t('cvEvery')}</span>
             <input
               type="number"
@@ -386,7 +389,7 @@ function EditorForm({
         className="flex flex-none items-baseline gap-2 border-b border-hairline"
         style={{ padding: '12px 18px 9px' }}
       >
-        <span className="mlabel" style={{ letterSpacing: 1.5, color: 'var(--ac)' }}>
+        <span className="mlabel" style={{ letterSpacing: 0, color: 'var(--ac)' }}>
           {t(detail ? 'cvEditorEdit' : 'cvEditorNew')}
         </span>
         {readOnly && (
@@ -407,7 +410,7 @@ function EditorForm({
           className="btn-bare hit-target ml-auto"
           aria-label={t('cvClose')}
           title={t('cvClose')}
-          style={{ font: '500 13px var(--mono)', color: 'var(--muted)' }}
+          style={{ font: '500 var(--fs-md) var(--mono)', color: 'var(--muted)' }}
           onClick={closeEditor}
         >
           ×
@@ -495,7 +498,11 @@ function EditorForm({
           <Field label={t('cvDescription')}>
             <textarea
               className="paper-input"
-              style={{ minHeight: 84, resize: 'vertical', font: '400 12.5px/1.5 var(--serif)' }}
+              style={{
+                minHeight: 84,
+                resize: 'vertical',
+                font: '400 var(--fs-sm)/1.5 var(--serif)'
+              }}
               aria-label={t('cvDescription')}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
@@ -530,7 +537,7 @@ function EditorForm({
                 ) : (
                   <label
                     className="flex items-start gap-2"
-                    style={{ font: '400 12px var(--serif)' }}
+                    style={{ font: '400 var(--fs-sm) var(--serif)' }}
                   >
                     <input
                       type="checkbox"
@@ -578,7 +585,9 @@ function EditorForm({
 
       <div className="flex-none border-t border-hairline" style={{ padding: '10px 18px 12px' }}>
         {error && (
-          <div style={{ font: '400 10px var(--mono)', color: 'var(--ac)', marginBottom: 8 }}>
+          <div
+            style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ac)', marginBottom: 8 }}
+          >
             {error === 'endBeforeStart'
               ? t('cvErrEnd')
               : error === 'invalidUntil'
@@ -597,7 +606,7 @@ function EditorForm({
         {prompt === 'delete' && organizerIsMe && !serverSends && baseAttendees.length > 0 && (
           <label
             className="flex items-start gap-2"
-            style={{ font: '400 12px var(--serif)', marginBottom: 8 }}
+            style={{ font: '400 var(--fs-sm) var(--serif)', marginBottom: 8 }}
           >
             <input
               type="checkbox"
@@ -618,7 +627,7 @@ function EditorForm({
         )}
         {prompt === 'delete' && !recurring && (
           <div className="flex items-center gap-3">
-            <span style={{ font: '400 12px var(--serif)', fontStyle: 'italic' }}>
+            <span style={{ font: '400 var(--fs-sm) var(--serif)', fontStyle: 'italic' }}>
               {t('cvDeleteConfirm')}
             </span>
             <button
@@ -679,7 +688,7 @@ function Skeleton({ text, onClose }: { text: string; onClose: () => void }): Rea
           type="button"
           className="btn-bare hit-target ml-auto"
           aria-label={t('cvClose')}
-          style={{ font: '500 13px var(--mono)', color: 'var(--muted)' }}
+          style={{ font: '500 var(--fs-md) var(--mono)', color: 'var(--muted)' }}
           onClick={onClose}
         >
           ×

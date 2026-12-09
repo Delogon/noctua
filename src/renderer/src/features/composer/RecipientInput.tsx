@@ -124,7 +124,7 @@ export function RecipientInput({
   return (
     <div className="composer-field group relative flex items-start gap-3 px-5 py-2.5">
       {label !== '' && (
-        <span className="mt-1 w-12 shrink-0 text-[12px] font-medium text-text-faint transition-colors group-focus-within:text-accent">
+        <span className="mt-1 w-12 shrink-0 text-[length:var(--fs-sm)] font-medium text-text-faint transition-colors group-focus-within:text-accent">
           {label}
         </span>
       )}
@@ -162,7 +162,7 @@ export function RecipientInput({
           }}
           placeholder={chips.length === 0 ? placeholder : undefined}
           autoFocus={autoFocus}
-          className="min-w-[140px] flex-1 bg-transparent py-0.5 text-[13.5px] text-text placeholder:text-text-faint focus:outline-none"
+          className="min-w-[140px] flex-1 bg-transparent py-0.5 text-[length:var(--fs-md)] text-text placeholder:text-text-faint focus:outline-none"
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
@@ -187,11 +187,15 @@ export function RecipientInput({
             >
               {s.name ? (
                 <>
-                  <span className="truncate text-[13px] font-medium text-text">{s.name}</span>
-                  <span className="truncate text-[12px] text-text-faint">{s.addr}</span>
+                  <span className="truncate text-[length:var(--fs-md)] font-medium text-text">
+                    {s.name}
+                  </span>
+                  <span className="truncate text-[length:var(--fs-sm)] text-text-faint">
+                    {s.addr}
+                  </span>
                 </>
               ) : (
-                <span className="truncate text-[13px] text-text">{s.addr}</span>
+                <span className="truncate text-[length:var(--fs-md)] text-text">{s.addr}</span>
               )}
             </button>
           ))}

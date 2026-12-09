@@ -31,7 +31,7 @@ export function DraftCalendarToggle(): React.JSX.Element {
         <span className="mlabel" style={{ color: 'var(--ac)' }}>
           {t('draftCalendarHead')}
         </span>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
           {t('draftCalendarSub')}
         </span>
       </div>
@@ -43,11 +43,11 @@ export function DraftCalendarToggle(): React.JSX.Element {
               style={{ background: on ? 'var(--paper)' : 'var(--ink)', marginLeft: on ? 12 : 0 }}
             />
           </span>
-          <span style={{ font: '400 10px var(--mono)', color: 'var(--ink)' }}>
+          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>
             {t('draftCalendarToggle')}
           </span>
         </span>
-        <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>
+        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>
           {on ? t('draftCalendarNoteOn') : t('draftCalendarNoteOff')}
           {on && !hasAccount && ` ${t('draftCalendarNoAccount')}`}
         </span>

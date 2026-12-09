@@ -173,6 +173,8 @@ describe('Handler-seitige Schlüssel-Prüfung (SEC-2)', () => {
     expect(() => assertSettingValue('ai.triageProvider', 'apple')).not.toThrow()
     expect(() => assertSettingValue('ai.triageProvider', '<script>')).toThrow(ForbiddenKeyError)
     expect(() => assertSettingValue('ui.layout', 'classic')).not.toThrow()
+    expect(() => assertSettingValue('ui.textSize', 'larger')).not.toThrow()
+    expect(() => assertSettingValue('ui.textSize', '300%')).toThrow(ForbiddenKeyError)
     expect(() => assertSettingValue('security.autoJunk', 'yes')).toThrow(ForbiddenKeyError)
     expect(() => assertSettingValue('sig.5', 'beliebiger Text')).not.toThrow()
   })

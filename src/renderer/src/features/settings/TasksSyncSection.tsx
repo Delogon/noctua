@@ -36,7 +36,7 @@ export function TasksSyncSection(): React.JSX.Element | null {
       <div className="mlabel" style={{ color: 'var(--muted)' }}>
         {t('taskSyncHead')}
       </div>
-      <div style={{ font: '400 9px var(--mono)', color: 'var(--faint)', marginTop: 4 }}>
+      <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', marginTop: 4 }}>
         {t('taskSyncNote')}
       </div>
       <select

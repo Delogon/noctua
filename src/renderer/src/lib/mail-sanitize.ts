@@ -73,22 +73,30 @@ export function mailFrameCsp(remoteAllowed: boolean): string {
   return `default-src 'none'; img-src ${img}; style-src 'unsafe-inline'`
 }
 
+/** Reading size of mail text in px at the default text size (the app's --fs-base). */
+const MAIL_TEXT_PX = 15
+
 /** Look of the mail surface (previously Tailwind classes on the container, now in the frame). */
-const FRAME_CSS = `
+const frameCss = (textPx: number): string => `
 html{display:flow-root}
-body{display:flow-root;margin:0;padding:16px 20px;overflow-x:hidden;font:14px/1.625 Newsreader,Georgia,serif;color:#26221a;overflow-wrap:break-word}
+body{display:flow-root;margin:0;padding:16px 20px;overflow-x:hidden;font:${textPx}px/1.625 Newsreader,Georgia,serif;color:#26221a;overflow-wrap:break-word}
 a{color:#1d4ed8;text-decoration:underline}
 img{height:auto;max-width:100%}
 img[data-blocked]{display:inline-block;min-width:24px;min-height:24px;border:1px dashed #d4d4d4;border-radius:4px;background:#f5f5f5}
 table{max-width:100%}
 `
 
-/** Builds the srcdoc document for the sandboxed mail iframe (body is already sanitized). */
-export function buildMailSrcdoc(bodyHtml: string, remoteAllowed: boolean): string {
+/**
+ * Builds the srcdoc document for the sandboxed mail iframe (body is already sanitized).
+ * `textScale` is the user's text size (TEXT_SCALE); it scales text the mail does not size itself.
+ */
+export function buildMailSrcdoc(bodyHtml: string, remoteAllowed: boolean, textScale = 1): string {
+  const scale = Number.isFinite(textScale) && textScale > 0 ? textScale : 1
+  const textPx = Math.round(MAIL_TEXT_PX * scale * 10) / 10
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${mailFrameCsp(remoteAllowed)}">` +
-    `<style>${FRAME_CSS}</style></head><body>${bodyHtml}</body></html>`
+    `<style>${frameCss(textPx)}</style></head><body>${bodyHtml}</body></html>`
   )
 }
 
