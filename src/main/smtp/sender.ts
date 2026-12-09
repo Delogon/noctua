@@ -19,6 +19,7 @@ import type Mail from 'nodemailer/lib/mailer'
 import { buildEncryptedMail, mustEncrypt, outgoingSecurity } from '../pgp/outgoing'
 import { signingCertFor } from '../smime/certstore'
 import { buildSmimeEncryptedMail, buildSmimeSignedMail, smimeSignEnabled } from '../smime/sign'
+import type { ResolvedAttachment } from '@shared/outgoing-attachments'
 
 export interface OutgoingMail {
   accountId: number
@@ -35,6 +36,8 @@ export interface OutgoingMail {
   messageId?: string
   /** OpenPGP: undefined = automatic (all recipients have keys), true/false = composer toggle */
   encrypt?: boolean
+  /** User attachments (files, forwarded attachments) */
+  attachments?: ResolvedAttachment[]
 }
 
 interface StoredSignature {
@@ -189,6 +192,13 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
     // the text stays fully intact for plain-text clients.
     let html: string | undefined
     let attachments: Array<{ cid: string; filename: string; content: Buffer }> | undefined
+    // User attachments ride along in every variant (plain, HTML, encrypted —
+    // the PGP/MIME builder encrypts the whole inner MIME tree).
+    const userAttachments: Mail.Attachment[] = (mail.attachments ?? []).map((a) => ({
+      filename: a.filename,
+      contentType: a.mimeType,
+      content: Buffer.from(a.contentBase64, 'base64')
+    }))
     let plainText = mail.textBody
     try {
       const raw = getSetting(`sig.${mail.accountId}`)
@@ -257,7 +267,12 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
       bcc: mail.bcc && mail.bcc.length > 0 ? mail.bcc : undefined,
       subject: mail.subject,
       text: plainText,
-      ...(html ? { html, attachments } : {}),
+      ...(html ? { html } : {}),
+      ...(html && attachments
+        ? { attachments: [...attachments, ...userAttachments] }
+        : userAttachments.length > 0
+          ? { attachments: userAttachments }
+          : {}),
       messageId: mail.messageId ?? `<${randomUUID()}@${domain}>`,
       date: new Date(),
       ...(mail.icalEvent ? { icalEvent: mail.icalEvent } : {}),

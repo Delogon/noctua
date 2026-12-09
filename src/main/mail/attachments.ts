@@ -7,6 +7,12 @@ import { syncEngine } from '../sync/engine'
 import { sanitizeFilename } from './filename'
 import { openSecureSource } from '../pgp/process'
 import { getDb } from '../db'
+import {
+  MAX_OUTGOING_ATTACHMENT_BYTES,
+  base64ByteLength,
+  type OutgoingAttachment,
+  type ResolvedAttachment
+} from '@shared/outgoing-attachments'
 
 interface AttachmentRow {
   id: number
@@ -92,4 +98,53 @@ export async function getInlineImages(
       `data:${att.mimeType};base64,${Buffer.from(att.content).toString('base64')}`
   }
   return result
+}
+
+/**
+ * Turns the composer's attachment list into content for the outbox. Files
+ * arrive as base64 already; forwarded attachments are loaded from the
+ * original message (one parse per message). Throws when an attachment is
+ * gone or the total exceeds the size cap, before anything is queued.
+ */
+export async function resolveOutgoingAttachments(
+  db: Database.Database,
+  list: OutgoingAttachment[]
+): Promise<ResolvedAttachment[]> {
+  const parsedByMessage = new Map<number, Awaited<ReturnType<typeof loadParsedAttachments>>>()
+  const resolved: ResolvedAttachment[] = []
+  for (const item of list) {
+    if (item.kind === 'file') {
+      resolved.push({
+        filename: sanitizeFilename(item.filename),
+        mimeType: item.mimeType || 'application/octet-stream',
+        contentBase64: item.contentBase64
+      })
+      continue
+    }
+    const row = db
+      .prepare(
+        'SELECT id, message_id, part_id, filename, mime_type, content_id FROM attachments WHERE id = ?'
+      )
+      .get(item.attachmentId) as AttachmentRow | undefined
+    if (!row) throw new Error('Attachment not found')
+    let parsed = parsedByMessage.get(row.message_id)
+    if (!parsed) {
+      parsed = await loadParsedAttachments(row.message_id)
+      parsedByMessage.set(row.message_id, parsed)
+    }
+    const match = parsed[Number(row.part_id)] ?? parsed.find((p) => p.filename === row.filename)
+    if (!match) throw new Error('Attachment not found in the original')
+    resolved.push({
+      filename: sanitizeFilename(row.filename),
+      mimeType: row.mime_type ?? match.mimeType ?? 'application/octet-stream',
+      contentBase64: Buffer.from(match.content).toString('base64')
+    })
+  }
+  const total = resolved.reduce((sum, a) => sum + base64ByteLength(a.contentBase64), 0)
+  if (total > MAX_OUTGOING_ATTACHMENT_BYTES) {
+    throw new Error(
+      `Attachments too large (${Math.ceil(total / 1024 / 1024)} MB, at most ${MAX_OUTGOING_ATTACHMENT_BYTES / 1024 / 1024} MB)`
+    )
+  }
+  return resolved
 }

@@ -8,6 +8,11 @@ and versioning follows [SemVer](https://semver.org/).
 
 ### Added
 
+- **Forward** (`f`, the Forward action above the mail, Message menu): opens a new email with "Fwd:" subject, the original quoted below a "Forwarded message" header and its attachments carried over. A forward of an encrypted email is encrypted by default. An unsent new email it displaces can be brought back from the toast.
+- **Attachments when writing**: "Attach file" in the new-email and reply composers, drag and drop onto the composer, and pasting files or screenshots. Attachments show as chips with size and can be removed; up to 20 files and 18 MB per email. They go out with encrypted email too, and undo-send brings them back. When your text mentions an attachment ("attached", "anbei", "im Anhang", …) but none is attached, sending stops once with "Send anyway".
+- **Delete, mark unread, flag in the default layout**: a row of actions above the open email (Archive · Delete · Mark unread · Flag · Forward, each with its key). Delete is `⌫`/`⌦`/`#`, with the same undo window and toast as archive (this also applies to Classic's delete); `u` toggles read/unread and keeps the email unread while it stays open; `s` flags/unflags.
+- **Editable reply subject**: the reply header shows the subject the reply will carry; click it to change it, empty it to go back to "Re: …".
+- **Message menu**: Reply, Reply All, Forward, Archive, Delete, Mark as Unread/Read, Flag/Unflag with their keys. The whole native menu bar now follows the app language (English or German) instead of always German.
 - **Text size setting**: Settings → Appearance → Text size (Default, Large, Larger), also ⌘+ / ⌘− from anywhere and ⌘0 to reset. It scales the text, not the columns.
 
 - **Key change notice**: when a contact's OpenPGP key was replaced by a new one in the last 30 days (via Autocrypt, WKD or a keyserver), the composer says so next to the encryption status and suggests confirming it with them another way. Keys you add by hand are not flagged.

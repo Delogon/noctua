@@ -1,4 +1,5 @@
 import { invoke } from '@renderer/lib/ipc'
+import type { ComposerAttachment } from '@renderer/lib/outgoing-attachments'
 
 /**
  * Cached composer draft (New message). Stored as JSON in the
@@ -13,6 +14,32 @@ export interface ComposeDraft {
   body: string
   html: string
   replyToMessageId?: number
+  /** Forward: attachments of the original (references only, no content). */
+  forwardAttachments?: ComposerAttachment[]
+}
+
+function parseForwardAttachments(list: unknown): ComposerAttachment[] | undefined {
+  if (!Array.isArray(list)) return undefined
+  const result: ComposerAttachment[] = []
+  for (const item of list as Array<Record<string, unknown>>) {
+    const source = item?.source as Record<string, unknown> | undefined
+    if (
+      typeof item?.key !== 'string' ||
+      typeof item.filename !== 'string' ||
+      source?.kind !== 'forward' ||
+      typeof source.attachmentId !== 'number'
+    ) {
+      continue
+    }
+    result.push({
+      key: item.key,
+      filename: item.filename,
+      mimeType: typeof item.mimeType === 'string' ? item.mimeType : null,
+      size: typeof item.size === 'number' ? item.size : null,
+      source: { kind: 'forward', attachmentId: source.attachmentId }
+    })
+  }
+  return result.length > 0 ? result : undefined
 }
 
 const KEY = 'compose.draft'
@@ -56,7 +83,8 @@ export async function loadComposeDraft(): Promise<ComposeDraft | null> {
       subject: typeof raw.subject === 'string' ? raw.subject : '',
       body: typeof raw.body === 'string' ? raw.body : '',
       html: typeof raw.html === 'string' ? raw.html : '',
-      replyToMessageId: typeof raw.replyToMessageId === 'number' ? raw.replyToMessageId : undefined
+      replyToMessageId: typeof raw.replyToMessageId === 'number' ? raw.replyToMessageId : undefined,
+      forwardAttachments: parseForwardAttachments(raw.forwardAttachments)
     }
   } catch {
     return null

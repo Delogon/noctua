@@ -2880,7 +2880,53 @@ const table = {
   ruleAiNeedsModel: {
     en: 'Needs a decision model (Settings → AI) — skipped until then.',
     de: 'Braucht ein Entscheidungsmodell (Einstellungen → KI) – wird bis dahin übersprungen.'
-  }
+  },
+
+  // Mail basics (audit A1–A5): forward, attachments, delete, read state, flag
+  mailActionsAria: { en: 'Email actions', de: 'E-Mail-Aktionen' },
+  mailActArchive: { en: 'Archive', de: 'Ablegen' },
+  mailActDelete: { en: 'Delete', de: 'Löschen' },
+  mailActMarkRead: { en: 'Mark read', de: 'Als gelesen' },
+  mailActMarkUnread: { en: 'Mark unread', de: 'Als ungelesen' },
+  mailActFlag: { en: 'Flag', de: 'Markieren' },
+  mailActUnflag: { en: 'Unflag', de: 'Markierung weg' },
+  mailActForward: { en: 'Forward', de: 'Weiterleiten' },
+  toastMarkedRead: { en: 'Marked as read.', de: 'Als gelesen markiert.' },
+  toastMarkedUnread: { en: 'Marked as unread.', de: 'Als ungelesen markiert.' },
+  toastFlagged: { en: 'Flagged.', de: 'Markiert.' },
+  toastUnflagged: { en: 'Flag removed.', de: 'Markierung entfernt.' },
+  replySubjectLabel: { en: 'Subject', de: 'Betreff' },
+  replySubjectEdit: { en: 'Click to change the subject', de: 'Klicken, um den Betreff zu ändern' },
+  composeAttach: { en: 'Attach file', de: 'Datei anhängen' },
+  composeAttachmentsAria: { en: 'Attachments', de: 'Anhänge' },
+  composeRemoveAttachment: { en: 'Remove {name}', de: '{name} entfernen' },
+  composeDropFiles: { en: 'Drop files to attach', de: 'Dateien zum Anhängen loslassen' },
+  composeTooManyFiles: {
+    en: 'At most 20 attachments per email.',
+    de: 'Höchstens 20 Anhänge pro E-Mail.'
+  },
+  composeTooLarge: {
+    en: 'Attachments may total at most 18 MB.',
+    de: 'Anhänge dürfen zusammen höchstens 18 MB groß sein.'
+  },
+  composeAttachFailed: {
+    en: 'The file could not be read.',
+    de: 'Die Datei konnte nicht gelesen werden.'
+  },
+  composeForgotAttachment: {
+    en: 'Your text mentions an attachment, but nothing is attached.',
+    de: 'Dein Text erwähnt einen Anhang, aber es ist nichts angehängt.'
+  },
+  composeSendAnyway: { en: 'Send anyway', de: 'Trotzdem senden' },
+  composeDraftSetAside: {
+    en: 'Your unsent email was set aside for the forward.',
+    de: 'Deine ungesendete E-Mail wurde für die Weiterleitung beiseitegelegt.'
+  },
+  composeDraftBringBack: { en: 'Bring back', de: 'Zurückholen' },
+  helpForward: { en: 'Forward', de: 'Weiterleiten' },
+  helpDelete: { en: 'Delete (with undo)', de: 'Löschen (mit Rückgängig)' },
+  helpToggleRead: { en: 'Mark unread / read', de: 'Als ungelesen / gelesen markieren' },
+  helpFlag: { en: 'Flag / unflag', de: 'Markieren / Markierung entfernen' }
 } as const
 
 export type StringKey = keyof typeof table

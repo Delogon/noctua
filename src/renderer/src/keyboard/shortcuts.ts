@@ -17,6 +17,10 @@ export type MailKeyAction =
   | 'override'
   | 'dictate'
   | 'undo'
+  | 'forward'
+  | 'delete'
+  | 'toggleRead'
+  | 'toggleFlag'
 
 export interface MailKeyBinding {
   action: MailKeyAction
@@ -24,6 +28,8 @@ export interface MailKeyBinding {
   inboxOnly: boolean
   /** Only while the inbox view is shown. `undo` works from every view. */
   inboxView: boolean
+  /** Destructive: fires once per press, never on key repeat. */
+  once?: true
 }
 
 /** Single-key mail shortcuts in the inbox. Keys are `KeyboardEvent.key` values. */
@@ -37,7 +43,14 @@ export const MAIL_KEYS: Readonly<Record<string, MailKeyBinding>> = {
   x: { action: 'taskDismiss', inboxOnly: true, inboxView: true },
   l: { action: 'override', inboxOnly: true, inboxView: true },
   v: { action: 'dictate', inboxOnly: true, inboxView: true },
-  z: { action: 'undo', inboxOnly: false, inboxView: false }
+  z: { action: 'undo', inboxOnly: false, inboxView: false },
+  // Mail basics (audit A1/A4/A5): in every mailbox of the mail view
+  f: { action: 'forward', inboxOnly: false, inboxView: true },
+  Backspace: { action: 'delete', inboxOnly: false, inboxView: true, once: true },
+  Delete: { action: 'delete', inboxOnly: false, inboxView: true, once: true },
+  '#': { action: 'delete', inboxOnly: false, inboxView: true, once: true },
+  u: { action: 'toggleRead', inboxOnly: false, inboxView: true },
+  s: { action: 'toggleFlag', inboxOnly: false, inboxView: true }
 }
 
 /** The key(s) bound to a mail action, in table order. */
@@ -94,11 +107,15 @@ export const SHORTCUTS: readonly ShortcutHelp[] = [
   { group: 'write', keys: ['mod+d', ...mail('dictate')], label: 'helpDictate' },
   { group: 'write', keys: ['mod+j'], label: 'helpIdeaToMail' },
   { group: 'write', keys: mail('redraft'), label: 'helpRedraft' },
+  { group: 'write', keys: mail('forward'), label: 'helpForward' },
   { group: 'write', keys: ['mod+enter'], label: 'helpSend' },
   { group: 'write', keys: ['enter'], label: 'helpEnter' },
   { group: 'write', keys: ['escape'], label: 'helpLeaveEditor' },
   // Organize
   { group: 'organize', keys: mail('file'), label: 'helpFile' },
+  { group: 'organize', keys: mail('delete'), label: 'helpDelete' },
+  { group: 'organize', keys: mail('toggleRead'), label: 'helpToggleRead' },
+  { group: 'organize', keys: mail('toggleFlag'), label: 'helpFlag' },
   { group: 'organize', keys: mail('undo'), label: 'helpUndo' },
   { group: 'organize', keys: ['mod+z'], label: 'helpUndoSend' },
   { group: 'organize', keys: [...mail('taskAccept'), ...mail('taskDismiss')], label: 'helpTask' },
@@ -127,6 +144,7 @@ const KEY_GLYPHS: Record<string, string> = {
   space: 'Space',
   escape: 'Esc',
   backspace: '⌫',
+  delete: '⌦',
   arrowleft: '←',
   arrowright: '→',
   arrowup: '↑',

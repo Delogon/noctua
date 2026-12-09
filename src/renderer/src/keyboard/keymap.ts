@@ -214,6 +214,11 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
     if (mailKey) {
       if (mailKey.inboxView && view !== 'inbox') return
       if (mailKey.inboxOnly && paper.mbox !== 'inbox') return
+      if (mailKey.once) {
+        // Destructive (delete): never repeat while held, no browser back on ⌫
+        e.preventDefault()
+        if (e.repeat) return
+      }
       dispatch('mail', mailKey.action)
       return
     }

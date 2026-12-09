@@ -5968,3 +5968,154 @@ body.pane-resizing iframe {
   color: var(--ac);
   font: 400 var(--fs-xs)/1.5 var(--mono);
 }
+
+/* Outgoing attachments (audit A2): chips above the encryption band, a
+   quiet "Attach file" action left in the footer, a dashed drop hint while
+   files are dragged over the composer. */
+.mail-composer__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mail-composer__attachment {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--hairline);
+  padding: 3px 4px 3px 6px;
+  background: var(--sheet);
+}
+
+.mail-composer__attachment-badge {
+  font: 500 var(--fs-xs) var(--mono);
+  color: var(--muted);
+}
+
+.mail-composer__attachment-name {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 var(--fs-sm) var(--serif);
+  color: var(--ink);
+}
+
+.mail-composer__attachment-size {
+  font: 400 var(--fs-xs) var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mail-composer__attachment-remove {
+  border: none;
+  background: none;
+  padding: 0 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mail-composer__attachment-remove:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.mail-composer__dropzone {
+  margin-top: 8px;
+  border: 1.5px dashed var(--ac);
+  padding: 14px;
+  text-align: center;
+  font: 500 var(--fs-xs) var(--mono);
+  color: var(--ac);
+}
+
+.mail-composer .composer-action--quiet.composer-action--attach {
+  margin-left: 0;
+}
+
+/* Mail actions above the open mail (audit A4/A5): archive, delete,
+   unread, flag, forward, each with its key. */
+.mail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 8px;
+}
+
+.mail-actions__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font: 500 var(--fs-xs) var(--mono);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mail-actions__btn:hover,
+.mail-actions__btn[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.mail-actions__btn[data-tone='flag'][aria-pressed='true'] {
+  color: var(--ac);
+}
+
+.mail-actions__btn:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.mail-actions__btn kbd {
+  font: 500 var(--fs-xs) var(--mono);
+  border: 1px solid var(--hairline);
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+/* Reply subject (audit A3): shown in the reply header, editable on click. */
+.reply-subject {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 5px;
+}
+
+.reply-subject__value {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font: 400 var(--fs-sm) var(--serif);
+  color: var(--secondary);
+  cursor: text;
+}
+
+.reply-subject__value[data-edited='true'] {
+  color: var(--ink);
+}
+
+.reply-subject__input {
+  min-width: 0;
+  flex: 1;
+  border: none;
+  border-bottom: 1px solid var(--ac);
+  outline: none;
+  background: transparent;
+  padding: 0;
+  font: 400 var(--fs-sm) var(--serif);
+  color: var(--ink);
+}

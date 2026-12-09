@@ -8,6 +8,11 @@ import { removeDraft } from '@renderer/features/paper/draft-autosave'
 import { t } from '@renderer/lib/i18n'
 import { usePaper } from './paper'
 import { toast } from './toast'
+import {
+  NEW_MESSAGE_SLOT,
+  restoredAttachment,
+  useComposerAttachments
+} from '@renderer/lib/outgoing-attachments'
 
 interface PendingSend {
   outboxId: number
@@ -162,8 +167,12 @@ export const useSendState = create<SendState>((set, get) => ({
           threadKey: staged.threadKey,
           text: result.draft.textBody,
           html: result.draft.htmlBody ?? '',
-          manual: true
+          manual: true,
+          subject: result.draft.subject
         })
+        useComposerAttachments
+          .getState()
+          .set(staged.threadKey, (result.draft.attachments ?? []).map(restoredAttachment))
       }
       paper.setMbox('inbox')
       paper.setView('inbox')
@@ -172,6 +181,9 @@ export const useSendState = create<SendState>((set, get) => ({
       // New mail (ComposeSheet): draft back into the composer — unless the
       // composer is currently occupied by another mail
       if (usePaper.getState().view !== 'compose') {
+        useComposerAttachments
+          .getState()
+          .set(NEW_MESSAGE_SLOT, (result.draft.attachments ?? []).map(restoredAttachment))
         await saveComposeDraft({
           accountId: result.accountId,
           to: result.draft.to,

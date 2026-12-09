@@ -298,6 +298,12 @@ function App(): React.JSX.Element {
         useOwl.getState().requestFocus()
       } else if (action === 'addAccount') ui.setAddAccountOpen(true)
       else if (action === 'compose') paper.setView('compose')
+      else {
+        // Message menu: act on the open mail, like the single-key shortcuts
+        if (paper.view !== 'inbox') return
+        const detail = action === 'archive' ? 'file' : action
+        window.dispatchEvent(new CustomEvent('paper:mail', { detail }))
+      }
     })
     const offThread = onPush('app:openThread', ({ threadKey }) => {
       usePaper.getState().setView('inbox')

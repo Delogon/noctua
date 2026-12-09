@@ -50,6 +50,15 @@ import {
 } from '@renderer/lib/reply-recipients'
 import { parseAddresses } from '@renderer/features/composer/address-check'
 import { RecipientInput } from '@renderer/features/composer/RecipientInput'
+import { forwardBody, forwardSubject, mentionsAttachment } from '@renderer/lib/forward'
+import {
+  fitAttachments,
+  forwardedAttachment,
+  readFiles,
+  toOutgoing,
+  useComposerAttachments,
+  useSlotAttachments
+} from '@renderer/lib/outgoing-attachments'
 
 /** MailFrame with cid inline images (lazy) and real image unblocking. */
 function InlineMailFrame({
@@ -589,6 +598,66 @@ function MessageBox({
   )
 }
 
+/**
+ * Reply subject (audit A3): shows the subject the reply will carry and
+ * becomes a field on click. Emptying it returns to the default.
+ */
+function ReplySubject({
+  defaultSubject,
+  value,
+  onChange
+}: {
+  defaultSubject: string
+  value: string | null
+  onChange: (subject: string | null) => void
+}): React.JSX.Element {
+  const t = useT()
+  const [editing, setEditing] = useState(false)
+  const current = value ?? defaultSubject
+  const edited = value !== null && value.trim() !== defaultSubject.trim()
+  return (
+    <div className="reply-subject">
+      <span
+        className="mlabel flex-none"
+        style={{ fontSize: 'var(--fs-xs)', color: 'var(--muted)' }}
+      >
+        {t('replySubjectLabel')}
+      </span>
+      {editing ? (
+        <input
+          className="reply-subject__input"
+          value={current}
+          autoFocus
+          aria-label={t('replySubjectLabel')}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={() => {
+            setEditing(false)
+            if (!current.trim()) onChange(null)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              ;(event.target as HTMLInputElement).blur()
+            }
+          }}
+          spellCheck={false}
+        />
+      ) : (
+        <button
+          type="button"
+          className="reply-subject__value"
+          data-edited={edited}
+          onClick={() => setEditing(true)}
+          title={t('replySubjectEdit')}
+        >
+          {current}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function EmailSheet(): React.JSX.Element {
   // Perf measurement only: counts this sheet render for the synthetic foreground
   // harness (lib/render-probe.ts). A single boolean read, no-op for real users.
@@ -715,14 +784,44 @@ export function EmailSheet(): React.JSX.Element {
     comp.mode === 'listening' && comp.threadKey === threadKey
   )
   const savedDrafts = useDrafts()
+  // Reply attachments (audit A2) live per thread in a session store
+  const replyAttachments = useSlotAttachments(threadKey)
+  const addReplyFiles = useCallback(
+    (files: File[]): void => {
+      if (!threadKey) return
+      const store = useComposerAttachments.getState()
+      const { accepted, rejected } = fitAttachments(store.bySlot[threadKey] ?? [], files)
+      if (rejected) toastNow(t(rejected === 'tooMany' ? 'composeTooManyFiles' : 'composeTooLarge'))
+      if (accepted.length === 0) return
+      void readFiles(accepted)
+        .then((list) => {
+          useComposerAttachments.getState().add(threadKey, list)
+          // An attachment alone opens the reply for this thread
+          const c = usePaper.getState().comp
+          if (c.threadKey !== threadKey) {
+            resetComp()
+            setComp({ threadKey })
+          }
+        })
+        .catch(() => toastNow(t('composeAttachFailed')))
+    },
+    [threadKey, toastNow, t, resetComp, setComp]
+  )
 
   // Explicitly opened threads (click or j/k) count as read: marker and
   // bold row disappear. The automatically shown top thread stays
   // unread — otherwise every app start would „read" the newest mail. Only
   // touch really unread messages, otherwise unnecessary
   // setFlags ops would go to the IMAP server.
+  // "Mark unread" on the open thread: don't read it again right away;
+  // the suppression ends when another thread is opened.
+  const keepUnreadRef = useRef<string | null>(null)
   useEffect(() => {
     if (!selThreadKey || selThreadKey !== threadKey) return
+    if (keepUnreadRef.current !== null && keepUnreadRef.current !== threadKey) {
+      keepUnreadRef.current = null
+    }
+    if (keepUnreadRef.current === threadKey) return
     const unreadIds = (messages.data ?? []).filter((m) => !m.seen).map((m) => m.id)
     if (unreadIds.length === 0) return
     void invoke('messages:action', { messageIds: unreadIds, action: 'markRead' }).then(() => {
@@ -1053,96 +1152,109 @@ export function EmailSheet(): React.JSX.Element {
     requestAnimationFrame(() => composerRef.current?.focus())
   }, [threadKey, messages.data, ownEmails, toastNow, t, manualReply, resetComp, setComp])
 
-  const sendDraft = useCallback((): void => {
-    const c = usePaper.getState().comp
-    if (
-      usePaper.getState().mbox !== 'inbox' ||
-      !c.threadKey ||
-      c.threadKey !== threadKey ||
-      !c.text.trim() ||
-      c.mode === 'listening' ||
-      c.mode === 'transcribing' ||
-      c.mode === 'drafting' ||
-      c.mode === 'sending' ||
-      !messages.data ||
-      !account
-    ) {
-      return
-    }
-    const reply = buildReplyRecipients(messages.data, ownEmails, c.replyAll ? 'all' : 'sender')
-    if (!reply) return
-    // Merge the extra recipients in, keeping each address in one field only
-    // (to beats cc beats bcc) and never duplicating an address.
-    const { to, cc, bcc } = mergeRecipientFields({
-      to: [
-        ...dropRecipients(reply.to, droppedRecipients),
-        ...extraTo,
-        ...parseAddresses(extraToText.current)
-      ],
-      cc: [
-        ...dropRecipients(reply.cc, droppedRecipients),
-        ...extraCc,
-        ...parseAddresses(extraCcText.current)
-      ],
-      bcc: [...extraBcc, ...parseAddresses(extraBccText.current)]
-    })
-    // Everything removed and nothing added: better not send than send to
-    // nobody — the send button is disabled in that case anyway.
-    if (to.length + cc.length + bcc.length === 0) return
-    const htmlBody = composerHtmlForSend(c.html, c.text)
-    setComp({ mode: 'sending', error: null, errorKind: null })
-    void invoke('compose:send', {
-      accountId: account.id,
-      to,
-      cc,
-      bcc,
-      subject: reply.subject,
-      textBody: c.text,
-      htmlBody,
-      replyToMessageId: reply.replyToMessageId,
-      ...(replyEncrypt !== undefined ? { encrypt: replyEncrypt } : {})
-    })
-      .then(({ outboxId, sendAt }) => {
-        // Don't archive immediately: the thread is only hidden and archived
-        // once the send has really gone out — undo brings it back
-        // together with the draft (staging lives in the send store).
-        beginSend({
-          outboxId,
-          sendAt,
-          accountId: account.id,
-          fromAddr: account.email,
-          subject: reply.subject,
-          to,
-          archive: c.threadKey
-            ? { threadKey: c.threadKey, messageIds: messages.data!.map((m) => m.id) }
-            : undefined
-        })
-        usePaper.getState().resetComp()
-        resetExtras()
+  const sendDraft = useCallback(
+    (force = false): void => {
+      const c = usePaper.getState().comp
+      if (
+        usePaper.getState().mbox !== 'inbox' ||
+        !c.threadKey ||
+        c.threadKey !== threadKey ||
+        !c.text.trim() ||
+        c.mode === 'listening' ||
+        c.mode === 'transcribing' ||
+        c.mode === 'drafting' ||
+        c.mode === 'sending' ||
+        !messages.data ||
+        !account
+      ) {
+        return
+      }
+      const reply = buildReplyRecipients(messages.data, ownEmails, c.replyAll ? 'all' : 'sender')
+      if (!reply) return
+      // Merge the extra recipients in, keeping each address in one field only
+      // (to beats cc beats bcc) and never duplicating an address.
+      const { to, cc, bcc } = mergeRecipientFields({
+        to: [
+          ...dropRecipients(reply.to, droppedRecipients),
+          ...extraTo,
+          ...parseAddresses(extraToText.current)
+        ],
+        cc: [
+          ...dropRecipients(reply.cc, droppedRecipients),
+          ...extraCc,
+          ...parseAddresses(extraCcText.current)
+        ],
+        bcc: [...extraBcc, ...parseAddresses(extraBccText.current)]
       })
-      .catch((err) => {
-        const current = usePaper.getState().comp
-        if (current.threadKey !== c.threadKey) return
-        setComp({
-          mode: 'ready',
-          error: err instanceof Error ? err.message : String(err),
-          errorKind: 'send'
-        })
+      // Everything removed and nothing added: better not send than send to
+      // nobody — the send button is disabled in that case anyway.
+      if (to.length + cc.length + bcc.length === 0) return
+      const attachmentsNow = useComposerAttachments.getState().bySlot[c.threadKey] ?? []
+      // Forgotten-attachment check (audit A2): the text promises a file, none is attached
+      if (!force && attachmentsNow.length === 0 && mentionsAttachment(c.text)) {
+        setComp({ error: t('composeForgotAttachment'), errorKind: 'attachment' })
+        return
+      }
+      const subject = c.subject?.trim() ? c.subject.trim() : reply.subject
+      const htmlBody = composerHtmlForSend(c.html, c.text)
+      setComp({ mode: 'sending', error: null, errorKind: null })
+      void invoke('compose:send', {
+        accountId: account.id,
+        to,
+        cc,
+        bcc,
+        subject,
+        textBody: c.text,
+        htmlBody,
+        replyToMessageId: reply.replyToMessageId,
+        ...(replyEncrypt !== undefined ? { encrypt: replyEncrypt } : {}),
+        ...(attachmentsNow.length > 0 ? { attachments: toOutgoing(attachmentsNow) } : {})
       })
-  }, [
-    messages.data,
-    account,
-    ownEmails,
-    beginSend,
-    setComp,
-    threadKey,
-    extraTo,
-    extraCc,
-    extraBcc,
-    droppedRecipients,
-    resetExtras,
-    replyEncrypt
-  ])
+        .then(({ outboxId, sendAt }) => {
+          // Don't archive immediately: the thread is only hidden and archived
+          // once the send has really gone out — undo brings it back
+          // together with the draft (staging lives in the send store).
+          beginSend({
+            outboxId,
+            sendAt,
+            accountId: account.id,
+            fromAddr: account.email,
+            subject,
+            to,
+            archive: c.threadKey
+              ? { threadKey: c.threadKey, messageIds: messages.data!.map((m) => m.id) }
+              : undefined
+          })
+          usePaper.getState().resetComp()
+          useComposerAttachments.getState().clear(c.threadKey!)
+          resetExtras()
+        })
+        .catch((err) => {
+          const current = usePaper.getState().comp
+          if (current.threadKey !== c.threadKey) return
+          setComp({
+            mode: 'ready',
+            error: err instanceof Error ? err.message : String(err),
+            errorKind: 'send'
+          })
+        })
+    },
+    [
+      messages.data,
+      account,
+      ownEmails,
+      beginSend,
+      setComp,
+      threadKey,
+      extraTo,
+      extraCc,
+      extraBcc,
+      droppedRecipients,
+      resetExtras,
+      replyEncrypt,
+      t
+    ]
+  )
 
   const updateDocument = useCallback(
     (document: ComposerDocument): void => {
@@ -1222,7 +1334,10 @@ export function EmailSheet(): React.JSX.Element {
     generationRequestRef.current += 1
     setHasRetryableRecording(false)
     resetComp()
-    if (threadKey) removeDraft(threadKey)
+    if (threadKey) {
+      removeDraft(threadKey)
+      useComposerAttachments.getState().clear(threadKey)
+    }
     requestAnimationFrame(() => composerRef.current?.focus())
   }, [resetComp, threadKey])
 
@@ -1238,6 +1353,7 @@ export function EmailSheet(): React.JSX.Element {
     if (c.errorKind === 'transcription') retryTranscription()
     else if (c.errorKind === 'generation') elaborate()
     else if (c.errorKind === 'send') sendDraft()
+    else if (c.errorKind === 'attachment') sendDraft(true)
   }, [elaborate, retryTranscription, sendDraft, threadKey])
 
   const decideTask = useCallback(
@@ -1273,28 +1389,82 @@ export function EmailSheet(): React.JSX.Element {
     } else toastNow(t('toastNothingUndo'))
   }, [toastNow, t])
 
-  // Archive with an undo window: first hide visually, after 5s really
-  // archive (archive deletes the rows locally — after that there's no way back).
+  // Archive and delete share the undo window: hide first, act after 5 s
+  // (both remove the rows locally — after that there's no way back).
+  // Archive only exists for the inbox; delete works in every mailbox.
+  const stageRemoval = useCallback(
+    (action: 'archive' | 'delete'): void => {
+      if (!threadKey || !messages.data) return
+      if (action === 'archive' && usePaper.getState().mbox !== 'inbox') return
+      const rows = (threads.data ?? []).filter(
+        (r) => !usePaper.getState().hiddenThreads.has(r.threadKey)
+      )
+      const i = rows.findIndex((r) => r.threadKey === threadKey)
+      const next = rows[i + 1] ?? rows[i - 1] ?? null
+      usePaper.getState().stageArchive(
+        threadKey,
+        messages.data.map((m) => m.id),
+        action
+      )
+      setSelThreadKey(next && next.threadKey !== threadKey ? next.threadKey : null)
+      if (usePaper.getState().comp.threadKey === threadKey) resetComp()
+      // The action toast lives exactly as long as the undo window of stageArchive
+      archiveToastRef.current = toast.action(
+        t(action === 'delete' ? 'toastDeleted' : 'toastFiled'),
+        { label: t('toastUndo'), kbd: 'Z', run: undoArchive },
+        ARCHIVE_UNDO_WINDOW_MS
+      )
+    },
+    [threadKey, messages.data, threads.data, setSelThreadKey, resetComp, undoArchive, t]
+  )
+
   const archive = useCallback((): void => {
-    if (!threadKey || !messages.data || usePaper.getState().mbox !== 'inbox') return
-    const rows = (threads.data ?? []).filter(
-      (r) => !usePaper.getState().hiddenThreads.has(r.threadKey)
-    )
-    const i = rows.findIndex((r) => r.threadKey === threadKey)
-    const next = rows[i + 1] ?? rows[i - 1] ?? null
-    usePaper.getState().stageArchive(
-      threadKey,
-      messages.data.map((m) => m.id)
-    )
-    setSelThreadKey(next && next.threadKey !== threadKey ? next.threadKey : null)
-    if (usePaper.getState().comp.threadKey === threadKey) resetComp()
-    // The action toast lives exactly as long as the undo window of stageArchive
-    archiveToastRef.current = toast.action(
-      t('toastFiled'),
-      { label: t('toastUndo'), kbd: 'Z', run: undoArchive },
-      ARCHIVE_UNDO_WINDOW_MS
-    )
-  }, [threadKey, messages.data, threads.data, setSelThreadKey, resetComp, undoArchive, t])
+    stageRemoval('archive')
+  }, [stageRemoval])
+
+  // Read/unread and flag (audit A5): toggles on the whole thread
+  const toggleRead = useCallback((): void => {
+    if (!threadKey || !messages.data || messages.data.length === 0) return
+    const anyUnread = messages.data.some((m) => !m.seen)
+    keepUnreadRef.current = anyUnread ? null : threadKey
+    void invoke('messages:action', {
+      messageIds: messages.data.map((m) => m.id),
+      action: anyUnread ? 'markRead' : 'markUnread'
+    }).then(() => {
+      toastNow(t(anyUnread ? 'toastMarkedRead' : 'toastMarkedUnread'))
+      void queryClient.invalidateQueries({ queryKey: ['threads'] })
+      void queryClient.invalidateQueries({ queryKey: ['thread', threadKey] })
+      void queryClient.invalidateQueries({ queryKey: ['mboxCounts'] })
+    })
+  }, [threadKey, messages.data, toastNow, t, queryClient])
+
+  const toggleFlag = useCallback((): void => {
+    if (!threadKey || !messages.data || messages.data.length === 0) return
+    const flagged = messages.data.some((m) => m.flagged)
+    void invoke('messages:action', {
+      messageIds: messages.data.map((m) => m.id),
+      action: flagged ? 'unflag' : 'flag'
+    }).then(() => {
+      toastNow(t(flagged ? 'toastUnflagged' : 'toastFlagged'))
+      void queryClient.invalidateQueries({ queryKey: ['threads'] })
+      void queryClient.invalidateQueries({ queryKey: ['thread', threadKey] })
+    })
+  }, [threadKey, messages.data, toastNow, t, queryClient])
+
+  // Forward (audit A1): the newest message goes to the new-message view
+  // with "Fwd:" subject, the quoted original and its attachments.
+  const forward = useCallback((): void => {
+    const original = messages.data?.[messages.data.length - 1]
+    if (!original) return
+    usePaper.getState().setComposeSeed({
+      accountId: original.accountId,
+      subject: forwardSubject(original.subject),
+      body: forwardBody(original, lang),
+      attachments: original.attachments.map(forwardedAttachment),
+      ...((messages.data ?? []).some((m) => m.security?.encrypted) ? { encrypt: true } : {})
+    })
+    usePaper.getState().setView('compose')
+  }, [messages.data, lang])
 
   const notSpam = useCallback((): void => {
     if (!threadKey || !messages.data) return
@@ -1353,7 +1523,10 @@ export function EmailSheet(): React.JSX.Element {
         if (listItem?.aiSummary)
           toast.info(t('toastOwlGist', { gist: listItem.aiSummary }), { owl: true })
         else toastNow(t('toastNoQuestion'))
-      } else if (action === 'delete') removeThread('delete')
+      } else if (action === 'delete') stageRemoval('delete')
+      else if (action === 'toggleRead') toggleRead()
+      else if (action === 'toggleFlag') toggleFlag()
+      else if (action === 'forward') forward()
       else if (action === 'spam') removeThread('spam')
       else if (action === 'notSpam') {
         if (usePaper.getState().mbox === 'spam') notSpam()
@@ -1379,6 +1552,10 @@ export function EmailSheet(): React.JSX.Element {
     startDictation,
     sendDraft,
     archive,
+    stageRemoval,
+    toggleRead,
+    toggleFlag,
+    forward,
     removeThread,
     notSpam,
     manualReply,
@@ -1421,6 +1598,8 @@ export function EmailSheet(): React.JSX.Element {
   }
 
   const newestFirst = [...(messages.data ?? [])].reverse()
+  const threadUnread = (messages.data ?? []).some((m) => !m.seen)
+  const threadFlagged = (messages.data ?? []).some((m) => m.flagged)
   const compHere = comp.threadKey === threadKey
   const composerDocument: ComposerDocument = compHere
     ? { text: comp.text, html: comp.html }
@@ -1449,6 +1628,7 @@ export function EmailSheet(): React.JSX.Element {
   const extraCount = extraTo.length + extraCc.length + extraBcc.length
   const hasRecipient = replyToLive.length + replyCcLive.length + extraCount > 0 || hasPendingExtra
   const canRetryError =
+    comp.errorKind === 'attachment' ||
     comp.errorKind === 'generation' ||
     comp.errorKind === 'send' ||
     (comp.errorKind === 'transcription' && hasRetryableRecording)
@@ -1457,6 +1637,7 @@ export function EmailSheet(): React.JSX.Element {
       ? {
           message: comp.error,
           ...(canRetryError ? { onRetry: retryError } : {}),
+          ...(comp.errorKind === 'attachment' ? { retryLabel: t('composeSendAnyway') } : {}),
           onDismiss: dismissError
         }
       : null
@@ -1465,6 +1646,32 @@ export function EmailSheet(): React.JSX.Element {
     <div className="sheet-card min-w-0 flex-1 overflow-y-auto" style={{ padding: '24px 28px' }}>
       <div style={{ font: '500 var(--fs-xl) var(--serif)' }}>
         {listItem?.subject ?? lastMsg?.subject ?? '—'}
+      </div>
+
+      <div className="mail-actions" role="toolbar" aria-label={t('mailActionsAria')}>
+        {mbox === 'inbox' && (
+          <button type="button" className="mail-actions__btn" onClick={archive}>
+            {t('mailActArchive')} <kbd>E</kbd>
+          </button>
+        )}
+        <button type="button" className="mail-actions__btn" onClick={() => stageRemoval('delete')}>
+          {t('mailActDelete')} <kbd>⌫</kbd>
+        </button>
+        <button type="button" className="mail-actions__btn" onClick={toggleRead}>
+          {threadUnread ? t('mailActMarkRead') : t('mailActMarkUnread')} <kbd>U</kbd>
+        </button>
+        <button
+          type="button"
+          className="mail-actions__btn"
+          data-tone="flag"
+          aria-pressed={threadFlagged}
+          onClick={toggleFlag}
+        >
+          {threadFlagged ? t('mailActUnflag') : t('mailActFlag')} <kbd>S</kbd>
+        </button>
+        <button type="button" className="mail-actions__btn" onClick={forward}>
+          {t('mailActForward')} <kbd>F</kbd>
+        </button>
       </div>
 
       {newestFirst.length > 0 && (
@@ -1706,6 +1913,17 @@ export function EmailSheet(): React.JSX.Element {
                   </span>
                 </div>
               )}
+              <ReplySubject
+                defaultSubject={replyTarget.subject}
+                value={compHere ? comp.subject : null}
+                onChange={(subject) => {
+                  const c = usePaper.getState().comp
+                  if (c.threadKey !== threadKey) {
+                    resetComp()
+                    setComp({ threadKey, subject })
+                  } else setComp({ subject })
+                }}
+              />
               {extrasOpen && (
                 <div style={{ marginTop: 6 }}>
                   {(
@@ -1794,7 +2012,12 @@ export function EmailSheet(): React.JSX.Element {
             onStopDictation={finishListening}
             onCancelTransient={cancelTransient}
             onGenerate={elaborate}
-            onSend={sendDraft}
+            onSend={() => sendDraft()}
+            attachments={replyAttachments}
+            onAddFiles={addReplyFiles}
+            onRemoveAttachment={(key) => {
+              if (threadKey) useComposerAttachments.getState().remove(threadKey, key)
+            }}
             onRestoreOriginal={compHere && comp.resultKind ? restoreOriginal : undefined}
             onDiscard={compHere && comp.text.trim() ? discardDraft : undefined}
             onErrorMessage={toastNow}

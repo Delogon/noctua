@@ -1,7 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { SignatureConfig } from '@shared/signature'
 import { SignatureContent } from '@renderer/components/SignatureContent'
-import { useT } from '@renderer/lib/i18n'
+import { useI18n, useT } from '@renderer/lib/i18n'
+import type { ComposerAttachment } from '@renderer/lib/outgoing-attachments'
+import { attachmentBadge, formatAttachmentSize } from '@renderer/lib/attachments'
 import { sanitizeComposerHtml } from './composer-html'
 import { ComposerSpellcheck } from './ComposerSpellcheck'
 import {
@@ -24,6 +26,8 @@ type ComposerFontSize = '2' | '3' | '4'
 export interface ComposerError {
   message: string
   onRetry?: () => void
+  /** Label of the retry button; default RETRY. */
+  retryLabel?: string
   onDismiss: () => void
 }
 
@@ -64,6 +68,10 @@ interface MailComposerSurfaceProps {
   onErrorMessage: (message: string) => void
   /** ⌘⇧A in the editor: toggle reply scope (Turn 9). Omit = shortcut inactive. */
   onToggleReplyScope?: () => void
+  /** Outgoing attachments; with onAddFiles the composer offers attach, drop and paste. */
+  attachments?: ComposerAttachment[]
+  onAddFiles?: (files: File[]) => void
+  onRemoveAttachment?: (key: string) => void
 }
 
 function normalizeEditorText(editor: HTMLElement): string {
@@ -97,6 +105,11 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
     const [linkOpen, setLinkOpen] = useState(false)
     const [linkUrl, setLinkUrl] = useState('')
     const [fontSize, setFontSize] = useState<ComposerFontSize>('3')
+    const [dragging, setDragging] = useState(false)
+    const fileInputRef = useRef<HTMLInputElement>(null)
+    const lang = useI18n((s) => s.lang)
+    const attachments = props.attachments ?? []
+    const canAttach = Boolean(props.onAddFiles)
     const skeleton = useMemo(
       () => estimateTranscriptSkeleton(props.processingSeconds),
       [props.processingSeconds]
@@ -260,7 +273,25 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
         data-variant={props.variant}
         data-state={props.activity}
         aria-busy={busy}
+        data-dragging={dragging || undefined}
         onKeyDown={handleShortcut}
+        onDragOver={(event) => {
+          if (!canAttach || !event.dataTransfer.types.includes('Files')) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'copy'
+          if (!dragging) setDragging(true)
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={(event) => {
+          if (!canAttach) return
+          const files = Array.from(event.dataTransfer.files)
+          setDragging(false)
+          if (files.length === 0) return
+          event.preventDefault()
+          props.onAddFiles!(files)
+        }}
       >
         <div className="mail-composer__frame">
           {showFormatting && (
@@ -405,6 +436,12 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
               onKeyUp={rememberSelection}
               onPaste={(event) => {
                 event.preventDefault()
+                // Pasted files (screenshots, copied files) become attachments
+                const files = Array.from(event.clipboardData.files)
+                if (files.length > 0 && props.onAddFiles) {
+                  props.onAddFiles(files)
+                  return
+                }
                 document.execCommand('insertText', false, event.clipboardData.getData('text/plain'))
                 emitDocument()
               }}
@@ -500,7 +537,7 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
               <span className="mail-composer__error-actions">
                 {props.error.onRetry && (
                   <button type="button" onClick={props.error.onRetry}>
-                    {t('composerRetry')}
+                    {props.error.retryLabel ?? t('composerRetry')}
                   </button>
                 )}
                 <button type="button" onClick={props.error.onDismiss}>
@@ -528,6 +565,44 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
               ) : (
                 <div className="mail-composer__signature-text">{props.signatureText}</div>
               )}
+            </div>
+          )}
+
+          {attachments.length > 0 && (
+            <ul className="mail-composer__attachments" aria-label={t('composeAttachmentsAria')}>
+              {attachments.map((attachment) => (
+                <li key={attachment.key} className="mail-composer__attachment">
+                  <span className="mail-composer__attachment-badge" aria-hidden="true">
+                    {attachmentBadge(attachment.mimeType, attachment.filename)}
+                  </span>
+                  <span className="mail-composer__attachment-name" title={attachment.filename}>
+                    {attachment.filename}
+                  </span>
+                  {attachment.size !== null && (
+                    <span className="mail-composer__attachment-size">
+                      {formatAttachmentSize(attachment.size, lang)}
+                    </span>
+                  )}
+                  {props.onRemoveAttachment && (
+                    <button
+                      type="button"
+                      className="mail-composer__attachment-remove"
+                      onClick={() => props.onRemoveAttachment!(attachment.key)}
+                      disabled={busy}
+                      aria-label={t('composeRemoveAttachment', { name: attachment.filename })}
+                      title={t('composeRemoveAttachment', { name: attachment.filename })}
+                    >
+                      ×
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {dragging && (
+            <div className="mail-composer__dropzone" aria-hidden="true">
+              {t('composeDropFiles')}
             </div>
           )}
 
@@ -600,8 +675,31 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
                 <kbd>⌘⇧F</kbd>
               </button>
             </div>
-            {(props.sendNote || (props.onDiscard && props.document.text.trim())) && (
+            {(canAttach || props.sendNote || (props.onDiscard && props.document.text.trim())) && (
               <div className="mail-composer__actions-foot">
+                {canAttach && (
+                  <>
+                    <button
+                      type="button"
+                      className="composer-action composer-action--quiet composer-action--attach"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={busy || listening}
+                    >
+                      {t('composeAttach')}
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      hidden
+                      onChange={(event) => {
+                        const files = Array.from(event.target.files ?? [])
+                        event.target.value = ''
+                        if (files.length > 0) props.onAddFiles!(files)
+                      }}
+                    />
+                  </>
+                )}
                 {props.sendNote && (
                   <span className="mail-composer__send-note" role="status">
                     {props.sendNote}

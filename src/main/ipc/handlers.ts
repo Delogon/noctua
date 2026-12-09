@@ -14,7 +14,7 @@ import {
   listThreads,
   mboxCounts
 } from '../db/repos/threads'
-import { getInlineImages, saveAttachment } from '../mail/attachments'
+import { getInlineImages, resolveOutgoingAttachments, saveAttachment } from '../mail/attachments'
 import { listTaskLists, setTasksSyncCalendar, targetCalendar } from '../tasks/caldav-sync'
 import { countOpenTasks, decideSuggestion, listTasks, updateTaskStatus } from '../db/repos/tasks'
 import { preferredAccountForContact, suggestContacts } from '../db/repos/contacts'
@@ -76,6 +76,7 @@ import { detectLocalServers } from '../ai/detect-local'
 import { startDraftNew, startDraftNudge, startDraftReply, stylePreview } from '../ai/drafts'
 import { aiConditionOf, draftRule, ruleJsonSchema, ruleNeedsAi } from '../ai/rules'
 import { outboxWorker } from '../smtp/outbox'
+import { refreshAppMenu } from '../menu'
 import { cancelMsLogin, msForgetAccount, msInteractiveLogin } from '../auth/msal'
 import { encryptionRequired, keyserverHost, managedSettingKeys } from '../org-policy'
 import { appLock } from '../app-lock'
@@ -293,6 +294,8 @@ export const handlers: IpcHandlers = {
     if (managedSettingKeys().includes(key)) throw new Error('Von deiner Organisation festgelegt')
     assertSettingValue(key, value)
     setSetting(key, value)
+    // The native menu speaks the UI language
+    if (key === 'ui.language') refreshAppMenu()
     return { ok: true }
   },
 
@@ -925,7 +928,8 @@ export const handlers: IpcHandlers = {
     textBody,
     htmlBody,
     replyToMessageId,
-    encrypt
+    encrypt,
+    attachments
   }) => {
     // Encryption switched on explicitly: refuse right away (composer shows it)
     // instead of failing in the outbox after the undo window.
@@ -943,6 +947,12 @@ export const handlers: IpcHandlers = {
         )
       }
     }
+    // Resolve before queuing: a missing or oversized attachment fails here,
+    // visibly in the composer, not in the outbox after the undo window.
+    const resolved =
+      attachments && attachments.length > 0
+        ? await resolveOutgoingAttachments(getDb(), attachments)
+        : []
     return outboxWorker.enqueue(accountId, {
       to,
       cc,
@@ -951,7 +961,8 @@ export const handlers: IpcHandlers = {
       textBody,
       htmlBody,
       replyToMessageId,
-      ...(encrypt !== undefined ? { encrypt } : {})
+      ...(encrypt !== undefined ? { encrypt } : {}),
+      ...(resolved.length > 0 ? { attachments: resolved } : {})
     })
   },
 

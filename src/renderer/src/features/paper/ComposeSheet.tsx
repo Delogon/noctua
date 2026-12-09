@@ -31,10 +31,21 @@ import {
   saveComposeDraft,
   type ComposeDraft
 } from '@renderer/lib/composeDraft'
+import { mentionsAttachment } from '@renderer/lib/forward'
+import {
+  NEW_MESSAGE_SLOT,
+  fitAttachments,
+  readFiles,
+  toOutgoing,
+  useComposerAttachments,
+  useSlotAttachments,
+  type ComposerAttachment
+} from '@renderer/lib/outgoing-attachments'
+import { toast } from '@renderer/stores/toast'
 
 type ComposeMode = 'idle' | 'listening' | 'transcribing' | 'drafting'
 type CompositionMode = 'dictation' | 'idea'
-type FailureKind = 'transcription' | 'generation' | 'send'
+type FailureKind = 'transcription' | 'generation' | 'send' | 'attachment'
 
 interface CompositionResult {
   originalBody: string
@@ -102,6 +113,19 @@ export function ComposeSheet(): React.JSX.Element {
   const draftRef = useRef<ComposeDraft | null>(null)
 
   const { bars, takeRecording } = useListeningAudio(mode === 'listening')
+  const attachments = useSlotAttachments(NEW_MESSAGE_SLOT)
+  const addFiles = useCallback(
+    (files: File[]): void => {
+      const store = useComposerAttachments.getState()
+      const { accepted, rejected } = fitAttachments(store.bySlot[NEW_MESSAGE_SLOT] ?? [], files)
+      if (rejected) toastNow(t(rejected === 'tooMany' ? 'composeTooManyFiles' : 'composeTooLarge'))
+      if (accepted.length === 0) return
+      void readFiles(accepted)
+        .then((list) => useComposerAttachments.getState().add(NEW_MESSAGE_SLOT, list))
+        .catch(() => toastNow(t('composeAttachFailed')))
+    },
+    [toastNow, t]
+  )
 
   const replaceBody = useCallback((text: string, html = ''): void => {
     bodyValueRef.current = text
@@ -144,32 +168,80 @@ export function ComposeSheet(): React.JSX.Element {
       subject,
       body,
       html: bodyHtml,
-      replyToMessageId: replyToRef.current ?? undefined
+      replyToMessageId: replyToRef.current ?? undefined,
+      // Forwarded attachments are references and survive a restart; added
+      // files only live in the session store.
+      forwardAttachments: attachments.filter((a) => a.source.kind === 'forward')
     }
   })
 
-  // Restore a saved draft (e.g. after clicking a mail or undo)
+  const applyDraft = useCallback(
+    (draft: ComposeDraft): void => {
+      if (draft.accountId !== null) {
+        // Keep the draft's account — don't let the recipient autopilot override it
+        fromManuallySelectedRef.current = true
+        setFromId(draft.accountId)
+      }
+      setTo(draft.to)
+      setCc(draft.cc)
+      setBcc(draft.bcc)
+      setSubject(draft.subject)
+      replaceBody(draft.body, draft.html)
+      replyToRef.current = draft.replyToMessageId ?? null
+    },
+    [replaceBody]
+  )
+
+  // Restore a saved draft (e.g. after clicking a mail or undo). A forward
+  // seed wins; an unsent draft it displaces can be brought back from the toast.
   useEffect(() => {
+    const seed = usePaper.getState().composeSeed
+    if (seed) usePaper.getState().setComposeSeed(null)
     void loadComposeDraft()
       .then((draft) => {
-        if (!draft) return
-        if (draft.accountId !== null) {
-          // Keep the draft's account — don't let the recipient autopilot override it
-          fromManuallySelectedRef.current = true
-          setFromId(draft.accountId)
+        if (seed) {
+          const displacedAttachments: ComposerAttachment[] =
+            useComposerAttachments.getState().bySlot[NEW_MESSAGE_SLOT] ?? []
+          applyDraft({
+            accountId: seed.accountId,
+            to: [],
+            cc: [],
+            bcc: [],
+            subject: seed.subject,
+            body: seed.body,
+            html: ''
+          })
+          useComposerAttachments.getState().set(NEW_MESSAGE_SLOT, seed.attachments)
+          if (seed.encrypt) setEncrypt(true)
+          if (draft && !isComposeDraftEmpty(draft)) {
+            toast.action(
+              t('composeDraftSetAside'),
+              {
+                label: t('composeDraftBringBack'),
+                run: () => {
+                  applyDraft(draft)
+                  useComposerAttachments.getState().set(NEW_MESSAGE_SLOT, displacedAttachments)
+                }
+              },
+              10_000
+            )
+          }
+          return
         }
-        setTo(draft.to)
-        setCc(draft.cc)
-        setBcc(draft.bcc)
-        setSubject(draft.subject)
-        if (draft.body.trim()) replaceBody(draft.body, draft.html)
-        replyToRef.current = draft.replyToMessageId ?? null
+        if (!draft) return
+        applyDraft(draft)
+        if (draft.forwardAttachments && draft.forwardAttachments.length > 0) {
+          const present = useComposerAttachments.getState().bySlot[NEW_MESSAGE_SLOT] ?? []
+          if (present.length === 0) {
+            useComposerAttachments.getState().set(NEW_MESSAGE_SLOT, draft.forwardAttachments)
+          }
+        }
         toastNow(t('composeDraftRestored'))
       })
       .finally(() => {
         draftLoadedRef.current = true
       })
-  }, [replaceBody, toastNow, t])
+  }, [applyDraft, toastNow, t])
 
   // Save the draft continuously (debounced) — send/discard delete it explicitly
   useEffect(() => {
@@ -180,7 +252,7 @@ export function ComposeSheet(): React.JSX.Element {
       if (draft) void saveComposeDraft(isComposeDraftEmpty(draft) ? null : draft)
     }, 800)
     return () => clearTimeout(timer)
-  }, [to, toText, cc, ccText, bcc, bccText, subject, body, bodyHtml, fromId])
+  }, [to, toText, cc, ccText, bcc, bccText, subject, body, bodyHtml, fromId, attachments])
 
   // On closing the composer (mail click, Esc, view switch) save immediately
   useEffect(
@@ -472,66 +544,76 @@ export function ComposeSheet(): React.JSX.Element {
     requestAnimationFrame(() => surfaceRef.current?.focus())
   }, [compositionResult, replaceBody])
 
-  const send = useCallback((): void => {
-    if (sending || !account) return
-    if (toList.length === 0) {
-      toastNow(t('toastNoRecipient'))
-      return
-    }
-    if (!bodyValueRef.current.trim()) return
+  const send = useCallback(
+    (force = false): void => {
+      if (sending || !account) return
+      if (toList.length === 0) {
+        toastNow(t('toastNoRecipient'))
+        return
+      }
+      if (!bodyValueRef.current.trim()) return
+      const attachmentsNow = useComposerAttachments.getState().bySlot[NEW_MESSAGE_SLOT] ?? []
+      if (!force && attachmentsNow.length === 0 && mentionsAttachment(bodyValueRef.current)) {
+        setFailure({ kind: 'attachment', message: t('composeForgotAttachment'), retryable: true })
+        return
+      }
 
-    setFailure(null)
-    setSending(true)
-    const htmlBody = bodyHtmlRef.current.trim()
-      ? composerHtmlForSend(bodyHtmlRef.current, bodyValueRef.current)
-      : undefined
-    void invoke('compose:send', {
-      accountId: account.id,
-      to: toList,
-      cc: [...cc, ...parseAddresses(ccText)],
-      bcc: [...bcc, ...parseAddresses(bccText)],
+      setFailure(null)
+      setSending(true)
+      const htmlBody = bodyHtmlRef.current.trim()
+        ? composerHtmlForSend(bodyHtmlRef.current, bodyValueRef.current)
+        : undefined
+      void invoke('compose:send', {
+        accountId: account.id,
+        to: toList,
+        cc: [...cc, ...parseAddresses(ccText)],
+        bcc: [...bcc, ...parseAddresses(bccText)],
+        subject,
+        textBody: bodyValueRef.current,
+        htmlBody,
+        replyToMessageId: replyToRef.current ?? undefined,
+        ...(encrypt !== undefined ? { encrypt } : {}),
+        ...(attachmentsNow.length > 0 ? { attachments: toOutgoing(attachmentsNow) } : {})
+      })
+        .then(({ outboxId, sendAt }) => {
+          skipDraftSaveRef.current = true
+          void saveComposeDraft(null)
+          useComposerAttachments.getState().clear(NEW_MESSAGE_SLOT)
+          beginSend({
+            outboxId,
+            sendAt,
+            accountId: account.id,
+            fromAddr: account.email,
+            subject,
+            to: toList
+          })
+          setView('inbox')
+        })
+        .catch((error) => {
+          setFailure({
+            kind: 'send',
+            message: error instanceof Error ? error.message : String(error),
+            retryable: true
+          })
+          setSending(false)
+        })
+    },
+    [
+      account,
+      bcc,
+      bccText,
+      beginSend,
+      cc,
+      ccText,
+      encrypt,
+      sending,
+      setView,
       subject,
-      textBody: bodyValueRef.current,
-      htmlBody,
-      replyToMessageId: replyToRef.current ?? undefined,
-      ...(encrypt !== undefined ? { encrypt } : {})
-    })
-      .then(({ outboxId, sendAt }) => {
-        skipDraftSaveRef.current = true
-        void saveComposeDraft(null)
-        beginSend({
-          outboxId,
-          sendAt,
-          accountId: account.id,
-          fromAddr: account.email,
-          subject,
-          to: toList
-        })
-        setView('inbox')
-      })
-      .catch((error) => {
-        setFailure({
-          kind: 'send',
-          message: error instanceof Error ? error.message : String(error),
-          retryable: true
-        })
-        setSending(false)
-      })
-  }, [
-    account,
-    bcc,
-    bccText,
-    beginSend,
-    cc,
-    ccText,
-    encrypt,
-    sending,
-    setView,
-    subject,
-    t,
-    toList,
-    toastNow
-  ])
+      t,
+      toList,
+      toastNow
+    ]
+  )
 
   const retryFailure = useCallback((): void => {
     if (failure?.kind === 'transcription' && lastRecordingRef.current) {
@@ -541,12 +623,15 @@ export function ComposeSheet(): React.JSX.Element {
       draftFromIdea()
     } else if (failure?.kind === 'send') {
       send()
+    } else if (failure?.kind === 'attachment') {
+      send(true)
     }
   }, [draftFromIdea, failure?.kind, send, transcribeRecording])
 
   const discard = useCallback((): void => {
     skipDraftSaveRef.current = true
     void saveComposeDraft(null)
+    useComposerAttachments.getState().clear(NEW_MESSAGE_SLOT)
     setView('inbox')
   }, [setView])
 
@@ -561,6 +646,7 @@ export function ComposeSheet(): React.JSX.Element {
     ? {
         message: failure.message,
         onRetry: failure.retryable ? retryFailure : undefined,
+        ...(failure.kind === 'attachment' ? { retryLabel: t('composeSendAnyway') } : {}),
         onDismiss: () => setFailure(null)
       }
     : null
@@ -774,7 +860,12 @@ export function ComposeSheet(): React.JSX.Element {
         onStopDictation={finishListening}
         onCancelTransient={cancelTransient}
         onGenerate={draftFromIdea}
-        onSend={send}
+        onSend={() => send()}
+        attachments={attachments}
+        onAddFiles={addFiles}
+        onRemoveAttachment={(key) =>
+          useComposerAttachments.getState().remove(NEW_MESSAGE_SLOT, key)
+        }
         onRestoreOriginal={compositionResult ? restoreOriginal : undefined}
         onDiscard={discard}
         onErrorMessage={toastNow}

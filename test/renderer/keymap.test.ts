@@ -338,3 +338,69 @@ describe('Keymap — Kategorie-Override (Taste l, Design 3d)', () => {
     expect(useUiStore.getState().overrideMenuOpen).toBe(false)
   })
 })
+
+describe('Keymap — mail basics (forward, delete, unread, flag)', () => {
+  let handler: Handler
+  const dispatched: Array<{ type: string; detail: unknown }> = []
+
+  beforeEach(async () => {
+    dispatched.length = 0
+    vi.stubGlobal('window', {
+      noctua: { invoke: vi.fn().mockResolvedValue({}), on: vi.fn() },
+      addEventListener: vi.fn((_type: string, fn: Handler) => {
+        handler = fn
+      }),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn((event: CustomEvent) => {
+        dispatched.push({ type: event.type, detail: event.detail })
+        return true
+      })
+    })
+    const { installPaperKeymap } = await import('@renderer/keyboard/keymap')
+    installPaperKeymap(() => [])
+    usePaper.setState({
+      view: 'inbox',
+      mbox: 'inbox',
+      paletteOpen: false,
+      helpOpen: false,
+      onboarding: false
+    })
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['f', 'forward'],
+    ['Backspace', 'delete'],
+    ['Delete', 'delete'],
+    ['#', 'delete'],
+    ['u', 'toggleRead'],
+    ['s', 'toggleFlag']
+  ])('%s → %s', (key, action) => {
+    handler(fakeKey({ key }))
+    expect(dispatched).toContainEqual({ type: 'paper:mail', detail: action })
+  })
+
+  it('also works in Sent and Spam', () => {
+    usePaper.setState({ mbox: 'sent' })
+    handler(fakeKey({ key: 'f' }))
+    expect(dispatched).toContainEqual({ type: 'paper:mail', detail: 'forward' })
+  })
+
+  it('never fires while typing or in other views', () => {
+    handler(
+      fakeKey({ key: 'Backspace', target: { tagName: 'INPUT', closest: () => null } as never })
+    )
+    usePaper.setState({ view: 'tasks' })
+    handler(fakeKey({ key: 'u' }))
+    usePaper.setState({ view: 'inbox' })
+    handler(fakeKey({ key: 'Backspace', repeat: true }))
+    expect(dispatched.filter((d) => d.type === 'paper:mail')).toHaveLength(0)
+  })
+
+  it('shift-S stays summarize', () => {
+    handler(fakeKey({ key: 'S', shiftKey: true }))
+    expect(dispatched).toContainEqual({ type: 'paper:mail', detail: 'summarize' })
+    expect(dispatched.filter((d) => d.detail === 'toggleFlag')).toHaveLength(0)
+  })
+})

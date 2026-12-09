@@ -5,6 +5,7 @@ import { getSetting } from '../db'
 import { sendMail, type OutgoingMail } from './sender'
 import { syncEngine } from '../sync/engine'
 import { recordSentContacts } from '../db/repos/contacts'
+import type { ResolvedAttachment } from '@shared/outgoing-attachments'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
@@ -20,6 +21,8 @@ export interface OutboxPayload {
   icalEvent?: { method: string; content: string }
   /** OpenPGP: undefined = automatic, true/false = composer toggle */
   encrypt?: boolean
+  /** User attachments, resolved to content when queued (survives restarts). */
+  attachments?: ResolvedAttachment[]
 }
 
 /** Maximum send attempts (incl. the first) on transient errors. */
