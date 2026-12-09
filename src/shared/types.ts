@@ -151,9 +151,9 @@ export const attachmentInfoSchema = z.object({
   size: z.number().nullable()
 })
 
-/** OpenPGP state of a message (Noctua's own check, see main/pgp/process.ts). */
+/** OpenPGP / S/MIME state of a message (Noctua's own check, see main/pgp/process.ts). */
 export const messageSecuritySchema = z.object({
-  format: z.enum(['pgp-mime', 'inline']),
+  format: z.enum(['pgp-mime', 'inline', 'smime']),
   encrypted: z.boolean(),
   decryption: z.enum(['none', 'ok', 'failed']),
   signature: z.enum(['none', 'valid', 'invalid', 'unknown_key', 'mismatch']),

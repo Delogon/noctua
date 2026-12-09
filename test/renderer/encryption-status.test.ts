@@ -34,4 +34,18 @@ describe('encryptionStatus', () => {
     expect(shortFingerprint('0123456789ABCDEF0123456789ABCDEF01234567')).toBe('89AB CDEF 0123 4567')
     expect(shortFingerprint(null)).toBe('')
   })
+  it('S/MIME speaks of certificates and never asks for a PGP key', () => {
+    const smime: MessageSecurityInfo = { ...base, format: 'smime', encrypted: false }
+    expect(encryptionStatus({ ...smime, signature: 'valid' })).toMatchObject({
+      tone: 'ok',
+      title: 'pgpSigned',
+      note: 'smimeCertNote'
+    })
+    expect(encryptionStatus({ ...smime, signature: 'unknown_key' })?.title).toBe('smimeUntrusted')
+    expect(encryptionStatus({ ...smime, signature: 'invalid' })?.tone).toBe('alert')
+    expect(encryptionStatus({ ...smime, signature: 'none' })).toBeNull()
+    expect(encryptionStatus({ ...smime, encrypted: true, decryption: 'failed' })?.title).toBe(
+      'smimeEncrypted'
+    )
+  })
 })

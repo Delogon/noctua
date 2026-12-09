@@ -2448,6 +2448,23 @@ const table = {
     de: 'der Absender ist erst bestätigt, wenn sein Schlüssel bekannt ist'
   },
   pgpKeyNote: { en: 'key {fpr}', de: 'Schlüssel {fpr}' },
+  smimeCertNote: { en: 'S/MIME certificate {fpr}', de: 'S/MIME-Zertifikat {fpr}' },
+  smimeUntrusted: {
+    en: 'Signed with an S/MIME certificate from an issuer Noctua does not know',
+    de: 'Signiert mit einem S/MIME-Zertifikat eines Ausstellers, den Noctua nicht kennt'
+  },
+  smimeUntrustedNote: {
+    en: 'the signature is intact, but the sender is not confirmed',
+    de: 'die Signatur ist unverändert, aber der Absender ist nicht bestätigt'
+  },
+  smimeEncrypted: {
+    en: 'This email is encrypted with S/MIME',
+    de: 'Diese E-Mail ist mit S/MIME verschlüsselt'
+  },
+  smimeEncryptedNote: {
+    en: 'Noctua cannot open S/MIME-encrypted email yet',
+    de: 'Noctua kann S/MIME-verschlüsselte E-Mails noch nicht öffnen'
+  },
   pgpInvalid: {
     en: 'Invalid signature: this email was changed after signing, or the signature is broken',
     de: 'Ungültige Signatur: Diese E-Mail wurde nach dem Signieren verändert oder die Signatur ist beschädigt'

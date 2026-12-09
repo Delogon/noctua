@@ -8,6 +8,7 @@ and versioning follows [SemVer](https://semver.org/).
 
 ### Added
 
+- **S/MIME signatures are checked** (reading): signed S/MIME email (detached `multipart/signed` and opaque `signed-data`) shows "Signed by …" when the certificate chains to a known root and names the sender, a calm notice for certificates from an unknown issuer, and a clear warning when the email was changed or the certificate belongs to someone else. No network lookups. S/MIME-encrypted email is marked as such; opening it needs certificate import, which comes next.
 - **Single-key shortcuts can be turned off** (Settings → Appearance → Keyboard, on by default): with the setting off, r, a, e, j/k, ? and the other keys without ⌘ are plain typing everywhere; ⌘ shortcuts, Esc, Enter and the arrow keys keep working (WCAG 2.1.4).
 - **⌘⇧C / ⌘⇧B add CC and BCC** in a new email. The "+ CC" / "+ BCC" buttons left the tab order, so Tab goes from To straight to Subject.
 - **Send now**: the undo-send countdown has a "Send now" button next to "Undo", so an email can go out without waiting for the rest of the window.

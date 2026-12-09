@@ -15,6 +15,7 @@ import {
   toCrlf,
   type HeaderField
 } from './mime'
+import { verifySmime, type SmimeSignatureResult } from '../smime/verify'
 
 /**
  * Reading side of OpenPGP (Phase 1): decrypts PGP/MIME and inline PGP,
@@ -31,7 +32,7 @@ import {
 export type SignatureStatus = 'none' | 'valid' | 'invalid' | 'unknown_key' | 'mismatch'
 
 export interface MessageSecurity {
-  format: 'pgp-mime' | 'inline'
+  format: 'pgp-mime' | 'inline' | 'smime'
   encrypted: boolean
   decryption: 'none' | 'ok' | 'failed'
   signature: SignatureStatus
@@ -85,6 +86,30 @@ export async function parseSecureMail(
   if (type.type === 'multipart/encrypted' && isPgp(type.params.protocol)) {
     return decryptPgpMime(source, outer, type.params.boundary, keys, fromAddr)
   }
+  // S/MIME (RFC 8551): signatures are checked; encrypted S/MIME needs an
+  // imported certificate and is shown as such until then.
+  if (type.type === 'multipart/signed' && isSmimeSignature(type.params.protocol)) {
+    const parsed = await parseMail(source)
+    const sig = await verifySmimeMultipart(outer.body, type.params.boundary, fromAddr)
+    return { parsed, security: securityOf('smime', false, 'none', sig) }
+  }
+  if (isSmimeMime(type.type)) {
+    const smimeType = type.params['smime-type']?.toLowerCase()
+    if (smimeType === 'signed-data') {
+      const der = decodeTransferEncoding(
+        outer.body,
+        headerValue(outerFields, 'content-transfer-encoding')
+      )
+      const { result, content } = await verifySmime(der, null, fromAddr)
+      // The signed content is the real message; the outer headers stay
+      const inner = content ? buildDecryptedMessage(outer.headers, content).source : source
+      const parsed = await parseMail(inner)
+      return { parsed, security: securityOf('smime', false, 'none', smimeSignature(result)) }
+    }
+    if (smimeType === 'enveloped-data' || smimeType === 'authenveloped-data' || !smimeType) {
+      return smimeEncryptedResult(source)
+    }
+  }
   if (type.type === 'multipart/signed' && isPgpSignature(type.params.protocol)) {
     const parsed = await parseMail(source)
     const sig = await verifyMultipartSigned(outer.body, type.params.boundary, keys, fromAddr)
@@ -97,6 +122,53 @@ export async function parseSecureMail(
 
 function isPgp(protocol: string | undefined): boolean {
   return protocol?.toLowerCase() === 'application/pgp-encrypted'
+}
+
+function isSmimeSignature(protocol: string | undefined): boolean {
+  const p = protocol?.toLowerCase()
+  return p === 'application/pkcs7-signature' || p === 'application/x-pkcs7-signature'
+}
+
+function isSmimeMime(type: string): boolean {
+  return type === 'application/pkcs7-mime' || type === 'application/x-pkcs7-mime'
+}
+
+/** S/MIME verdict in the shared vocabulary: an unknown CA reads like an unknown key. */
+function smimeSignature(result: SmimeSignatureResult): SignatureResult {
+  const status: SignatureStatus = result.status === 'untrusted' ? 'unknown_key' : result.status
+  return {
+    status,
+    fingerprint: result.fingerprint,
+    address: result.addresses[0] ?? null
+  }
+}
+
+/** RFC 8551 multipart/signed: detached CMS signature over the exact first part. */
+async function verifySmimeMultipart(
+  body: Buffer,
+  boundary: string | undefined,
+  fromAddr: string | null
+): Promise<SignatureResult> {
+  const parts = boundary ? splitMultipart(body, boundary) : []
+  if (parts.length < 2) return { status: 'invalid', fingerprint: null, address: null }
+  const sigEntity = splitEntity(parts[1])
+  const der = decodeTransferEncoding(
+    sigEntity.body,
+    headerValue(parseHeaders(sigEntity.headers), 'content-transfer-encoding')
+  )
+  const { result } = await verifySmime(der, toCrlf(parts[0]), fromAddr)
+  const sig = smimeSignature(result)
+  // With a mismatch, name the address the certificate is for
+  return result.status === 'mismatch' ? { ...sig, address: result.addresses[0] ?? null } : sig
+}
+
+/** Encrypted S/MIME: not readable yet (no certificate import); body locked, state honest. */
+async function smimeEncryptedResult(source: Buffer): Promise<SecureParseResult> {
+  const parsed = await parseMail(source)
+  return {
+    parsed: lockedBody(parsed),
+    security: securityOf('smime', true, 'failed', NO_SIGNATURE)
+  }
 }
 
 function isPgpSignature(protocol: string | undefined): boolean {
@@ -404,7 +476,17 @@ export function storeMessageSecurity(
 /** Raw source → the source the attachment code should parse (decrypted when possible). */
 export async function openSecureSource(db: Database.Database, source: Buffer): Promise<Buffer> {
   const outer = splitEntity(source)
-  const type = parseContentType(headerValue(parseHeaders(outer.headers), 'content-type'))
+  const outerFields = parseHeaders(outer.headers)
+  const type = parseContentType(headerValue(outerFields, 'content-type'))
+  // Opaque S/MIME signed-data: the attachments live inside the signed content
+  if (isSmimeMime(type.type) && type.params['smime-type']?.toLowerCase() === 'signed-data') {
+    const der = decodeTransferEncoding(
+      outer.body,
+      headerValue(outerFields, 'content-transfer-encoding')
+    )
+    const { content } = await verifySmime(der, null, null)
+    return content ? buildDecryptedMessage(outer.headers, content).source : source
+  }
   if (type.type !== 'multipart/encrypted' || !isPgp(type.params.protocol)) return source
   const parts = type.params.boundary ? splitMultipart(outer.body, type.params.boundary) : []
   const payload = parts[1] ? splitEntity(parts[1]) : null

@@ -39,6 +39,7 @@
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "@huggingface/transformers": "^4.3.2",
+    "asn1js": "^4.1.0",
     "better-sqlite3-multiple-ciphers": "^13.2.0",
     "hunspell-asm": "^4.0.2",
     "ical.js": "^2.2.1",
@@ -46,6 +47,7 @@
     "nodemailer": "^10.6.3",
     "openai": "^7.31.0",
     "openpgp": "npm:@protontech/openpgp@6.3.1",
+    "pkijs": "^4.0.1",
     "postal-mime": "^2.7.5",
     "sharp": "^0.35.6",
     "sqlite-vec": "^0.1.9"

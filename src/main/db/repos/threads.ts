@@ -693,7 +693,7 @@ export function getThreadMessages(db: Database.Database, threadKey: string): Mes
         !localOnly && r.sec_encrypted !== 1 && (remoteDefault || senderAllowed(r)),
       security: r.sec_format
         ? {
-            format: r.sec_format as 'pgp-mime' | 'inline',
+            format: r.sec_format as 'pgp-mime' | 'inline' | 'smime',
             encrypted: r.sec_encrypted === 1,
             decryption: r.sec_decryption as 'none' | 'ok' | 'failed',
             signature: r.sec_signature as 'none' | 'valid' | 'invalid' | 'unknown_key' | 'mismatch',
