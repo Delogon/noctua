@@ -36,6 +36,10 @@ and versioning follows [SemVer](https://semver.org/).
 
 ### Changed
 
+- **Writing space: the reply opens above the conversation** (like Outlook or Apple Mail). An open email no longer carries an empty reply box between its messages; Reply (`r`), Reply all (`a`), dictation or a saved draft open the editor right under the subject, and the conversation stays readable below it. Esc leaves the editor, a second Esc (or Close) shuts an empty reply. "Let the owl write it" (⌘J) reads the whole thread but only writes the reply.
+- **One action row in both layouts**: Reply · Reply all · Forward · Archive · Delete · Mark unread · Flag · Junk sit above the email in the default layout; Classic's command bar gained Forward, Read/unread and Flag.
+- **Slimmer composer toolbar**: one primary Send, "Let the owl write it" labelled next to it, and Dictate, Attach and Format as compact buttons in one row (icons only when the editor is narrow, names in the tooltip). The "Not encrypted" band above it is unchanged.
+- **The owl rail can be folded from the rail itself** (the arrow next to "The owl"); the masthead button brings it back.
 - **Settings have their own pages for privacy and encryption**: the long "Accounts" page is split into Accounts, Calendars & contacts, Privacy & security (remote images, link tracking, notifications, spam, app lock) and Encryption (OpenPGP and S/MIME).
 - **The owl rail makes room**: it stays open while reading and writing mail, starts folded in tasks, waiting, calendar, search and settings and remembers per view when you open it. Empty cards ("no drafts", "0 waiting") are no longer shown.
 - **Key hints fit the view**: outside the inbox the footer shows only the keys that work there.

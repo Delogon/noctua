@@ -1723,6 +1723,8 @@ const table = {
   barArchive: { en: 'Archive', de: 'Archivieren' },
   barDelete: { en: 'Delete', de: 'Löschen' },
   barJunk: { en: 'Report junk', de: 'Als Spam melden' },
+  barReadToggle: { en: 'Read/unread', de: 'Gelesen/ungelesen' },
+  barFlagToggle: { en: 'Flag', de: 'Markieren' },
   barNotJunk: { en: 'Not junk', de: 'Kein Spam' },
   toastDeleted: { en: 'Moved to trash.', de: 'In den Papierkorb verschoben.' },
   toastJunked: { en: 'Moved to junk.', de: 'In den Spam-Ordner verschoben.' },
@@ -2044,10 +2046,19 @@ const table = {
   composerSendReply: { en: 'Send reply', de: 'Antwort senden' },
   composerSendMessage: { en: 'Send email', de: 'E-Mail senden' },
   composerSending: { en: 'Sending…', de: 'Wird gesendet…' },
-  composerGenerate: { en: 'Write with the owl', de: 'Mit der Eule formulieren' },
+  composerGenerate: { en: 'Let the owl write it', de: 'Lass die Eule schreiben' },
   composerDictate: { en: 'Dictate', de: 'Diktieren' },
   composerFormat: { en: 'Format', de: 'Format' },
   composerDiscard: { en: 'Discard draft', de: 'Entwurf verwerfen' },
+  composerClose: { en: 'Close', de: 'Schließen' },
+  composerAttachShort: { en: 'Attach', de: 'Anhängen' },
+  composerToolbarAria: { en: 'Send and writing tools', de: 'Senden und Schreibwerkzeuge' },
+  composerGenerateHint: {
+    en: 'Write a few words first, the owl turns them into a reply',
+    de: 'Schreib erst ein paar Stichworte, die Eule macht daraus eine Antwort'
+  },
+  replyThreadBelow: { en: 'Conversation', de: 'Verlauf' },
+  railCollapse: { en: 'Hide the owl', de: 'Eule ausblenden' },
   toastInvalidLink: {
     en: 'Please enter a valid web or email address',
     de: 'Bitte gib eine gültige Web- oder E-Mail-Adresse ein'
@@ -2891,6 +2902,7 @@ const table = {
   mailActFlag: { en: 'Flag', de: 'Markieren' },
   mailActUnflag: { en: 'Unflag', de: 'Markierung weg' },
   mailActForward: { en: 'Forward', de: 'Weiterleiten' },
+  mailActJunk: { en: 'Junk', de: 'Spam' },
   toastMarkedRead: { en: 'Marked as read.', de: 'Als gelesen markiert.' },
   toastMarkedUnread: { en: 'Marked as unread.', de: 'Als ungelesen markiert.' },
   toastFlagged: { en: 'Flagged.', de: 'Markiert.' },

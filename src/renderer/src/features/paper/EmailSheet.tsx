@@ -1612,6 +1612,7 @@ export function EmailSheet(): React.JSX.Element {
         ? 'idle'
         : comp.mode
   const isReplyAll = compHere && comp.replyAll
+  const replyOpen = compHere
   const replyTarget =
     account && messages.data
       ? buildReplyRecipients(messages.data, ownEmails, isReplyAll ? 'all' : 'sender')
@@ -1642,6 +1643,241 @@ export function EmailSheet(): React.JSX.Element {
         }
       : null
 
+  // Writing space (audit B1/B2): the reply opens on request (Reply, r, a,
+  // dictation, a saved draft) above the conversation, which stays readable
+  // below it. The owl writes only into this editor; it reads the thread.
+  const replyComposer =
+    mbox === 'inbox' && replyOpen ? (
+      <section className="reply-card" aria-label={isReplyAll ? t('barReplyAll') : t('barReply')}>
+        {replyTarget && (
+          <div style={{ margin: '0 2px 6px' }}>
+            <div className="flex items-center gap-2.5" style={{ minWidth: 0 }}>
+              <span
+                className="mlabel flex-none"
+                style={{ fontSize: 'var(--fs-xs)', color: 'var(--muted)' }}
+              >
+                {t('replyScopeLabel')}
+              </span>
+              <span className="reply-chips min-w-0 flex-1">
+                {replyToLive.length === 0 ? (
+                  <span className="reply-chips__empty">{t('replyNoRecipient')}</span>
+                ) : (
+                  replyToLive.map((address) => (
+                    <span key={address} className="reply-chip" title={address}>
+                      <span className="reply-chip__addr">{address}</span>
+                      <button
+                        type="button"
+                        className="reply-chip__drop"
+                        onClick={() => setDroppedRecipients((prev) => [...prev, address])}
+                        aria-label={t('replyDropRecipient', { addr: address })}
+                        title={t('replyDropRecipient', { addr: address })}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))
+                )}
+              </span>
+              {droppedRecipients.length > 0 && (
+                <button
+                  type="button"
+                  className="reply-extra-btn flex-none"
+                  onClick={() => setDroppedRecipients([])}
+                  aria-label={t('replyRestoreRecipients')}
+                  title={t('replyRestoreRecipients')}
+                >
+                  ↺
+                </button>
+              )}
+              {replyAllExtras.length > 0 && (
+                <button
+                  type="button"
+                  className="reply-scope-toggle flex-none"
+                  onClick={isReplyAll ? manualReply : replyAllReply}
+                  aria-pressed={isReplyAll}
+                  aria-label={t('replyAllToggleAria', { n: replyAllExtras.length })}
+                  title="⌘⇧A"
+                >
+                  <span className="reply-scope-toggle__label">
+                    {t('replyAllToggle')}{' '}
+                    <span className="reply-scope-toggle__count">
+                      {t('replyAllPlus', { n: replyAllExtras.length })}
+                    </span>
+                  </span>
+                  <span className="reply-scope-toggle__track" aria-hidden="true">
+                    <span className="reply-scope-toggle__knob" />
+                  </span>
+                  <span className="reply-scope-toggle__kbd" aria-hidden="true">
+                    ⌘⇧A
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="reply-extra-btn flex-none"
+                onClick={() => setExtrasOpen((open) => !open)}
+                aria-expanded={extrasOpen}
+                data-open={extrasOpen}
+                data-active={extraTo.length + extraCc.length + extraBcc.length > 0}
+                aria-label={t('replyExtraAria')}
+                title={t('replyExtraAria')}
+              >
+                {extraTo.length + extraCc.length + extraBcc.length > 0
+                  ? t('replyAllPlus', { n: extraTo.length + extraCc.length + extraBcc.length })
+                  : '+'}
+              </button>
+            </div>
+            {isReplyAll && replyCcLive.length > 0 && (
+              <div className="flex items-baseline gap-2.5" style={{ marginTop: 5, minWidth: 0 }}>
+                <span
+                  className="mlabel flex-none"
+                  style={{ fontSize: 'var(--fs-xs)', color: 'var(--ac)' }}
+                >
+                  CC
+                </span>
+                <span className="reply-chips min-w-0 flex-1">
+                  {replyCcLive.map((address) => (
+                    <span key={address} className="reply-chip" title={address}>
+                      <span className="reply-chip__addr">{address}</span>
+                      <button
+                        type="button"
+                        className="reply-chip__drop"
+                        onClick={() => setDroppedRecipients((prev) => [...prev, address])}
+                        aria-label={t('replyDropRecipient', { addr: address })}
+                        title={t('replyDropRecipient', { addr: address })}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </span>
+              </div>
+            )}
+            <ReplySubject
+              defaultSubject={replyTarget.subject}
+              value={compHere ? comp.subject : null}
+              onChange={(subject) => {
+                const c = usePaper.getState().comp
+                if (c.threadKey !== threadKey) {
+                  resetComp()
+                  setComp({ threadKey, subject })
+                } else setComp({ subject })
+              }}
+            />
+            {extrasOpen && (
+              <div style={{ marginTop: 6 }}>
+                {(
+                  [
+                    {
+                      label: t('replyExtraTo'),
+                      chips: extraTo,
+                      set: setExtraTo,
+                      ref: extraToText
+                    },
+                    { label: t('composeCc'), chips: extraCc, set: setExtraCc, ref: extraCcText },
+                    {
+                      label: t('composeBcc'),
+                      chips: extraBcc,
+                      set: setExtraBcc,
+                      ref: extraBccText
+                    }
+                  ] as const
+                ).map((field, index) => (
+                  <div
+                    key={field.label}
+                    className="flex items-start gap-2.5"
+                    style={{ padding: '4px 0', minWidth: 0 }}
+                  >
+                    <span
+                      className="mlabel flex-none"
+                      style={{
+                        fontSize: 'var(--fs-xs)',
+                        color: 'var(--muted)',
+                        width: 34,
+                        marginTop: 7
+                      }}
+                    >
+                      {field.label}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <RecipientInput
+                        label=""
+                        chips={field.chips as string[]}
+                        onChipsChange={field.set}
+                        onTextChange={(text) => {
+                          field.ref.current = text
+                          // Text not yet turned into a chip counts
+                          // toward send enablement — otherwise the
+                          // disabled button swallows the first click when
+                          // the sender was removed and the new address
+                          // was only just typed. setState with the same
+                          // value doesn't re-render, so this stays cheap
+                          // per keystroke.
+                          setHasPendingExtra(
+                            Boolean(
+                              extraToText.current.trim() ||
+                              extraCcText.current.trim() ||
+                              extraBccText.current.trim()
+                            )
+                          )
+                        }}
+                        autoFocus={index === 0}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <MailComposerSurface
+          ref={composerRef}
+          variant="reply"
+          document={composerDocument}
+          activity={composerActivity}
+          recordingSeconds={compHere ? comp.secs : 0}
+          processingSeconds={compHere ? comp.processingSeconds : 0}
+          audioBars={bars}
+          placeholder={t('composerReplyPlaceholder')}
+          voiceTag={voiceTag}
+          signatureConfig={signature.config}
+          signatureText={signature.text}
+          resultKind={compHere ? comp.resultKind : null}
+          error={composerError}
+          canSend={Boolean(compHere && comp.text.trim() && account && replyTarget && hasRecipient)}
+          onDocumentChange={updateDocument}
+          onStartDictation={startDictation}
+          onStopDictation={finishListening}
+          onCancelTransient={cancelTransient}
+          onGenerate={elaborate}
+          onSend={() => sendDraft()}
+          attachments={replyAttachments}
+          onAddFiles={addReplyFiles}
+          onRemoveAttachment={(key) => {
+            if (threadKey) useComposerAttachments.getState().remove(threadKey, key)
+          }}
+          onRestoreOriginal={compHere && comp.resultKind ? restoreOriginal : undefined}
+          onDiscard={discardDraft}
+          onClose={discardDraft}
+          onErrorMessage={toastNow}
+          sendRecipientCount={
+            isReplyAll && replyTarget ? replyToLive.length + replyCcLive.length : null
+          }
+          onToggleReplyScope={
+            replyAllExtras.length > 0 ? (isReplyAll ? manualReply : replyAllReply) : undefined
+          }
+          securityControl={
+            <EncryptionToggle
+              accountId={account?.id ?? null}
+              recipients={[...replyToLive, ...replyCcLive, ...extraTo, ...extraCc, ...extraBcc]}
+              encrypt={replyEncrypt}
+              onChange={setEncryptChoice}
+            />
+          }
+        />
+      </section>
+    ) : null
+
   return (
     <div className="sheet-card min-w-0 flex-1 overflow-y-auto" style={{ padding: '24px 28px' }}>
       <div style={{ font: '500 var(--fs-xl) var(--serif)' }}>
@@ -1649,6 +1885,30 @@ export function EmailSheet(): React.JSX.Element {
       </div>
 
       <div className="mail-actions" role="toolbar" aria-label={t('mailActionsAria')}>
+        {mbox === 'inbox' && (
+          <>
+            <button
+              type="button"
+              className="mail-actions__btn mail-actions__btn--reply"
+              aria-pressed={replyOpen && !isReplyAll}
+              onClick={manualReply}
+            >
+              {t('barReply')} <kbd>R</kbd>
+            </button>
+            <button
+              type="button"
+              className="mail-actions__btn mail-actions__btn--reply"
+              aria-pressed={replyOpen && isReplyAll}
+              onClick={replyAllReply}
+            >
+              {t('barReplyAll')} <kbd>A</kbd>
+            </button>
+          </>
+        )}
+        <button type="button" className="mail-actions__btn" onClick={forward}>
+          {t('mailActForward')} <kbd>F</kbd>
+        </button>
+        <span className="mail-actions__gap" aria-hidden="true" />
         {mbox === 'inbox' && (
           <button type="button" className="mail-actions__btn" onClick={archive}>
             {t('mailActArchive')} <kbd>E</kbd>
@@ -1669,10 +1929,23 @@ export function EmailSheet(): React.JSX.Element {
         >
           {threadFlagged ? t('mailActUnflag') : t('mailActFlag')} <kbd>S</kbd>
         </button>
-        <button type="button" className="mail-actions__btn" onClick={forward}>
-          {t('mailActForward')} <kbd>F</kbd>
-        </button>
+        {mbox === 'inbox' && (
+          <button
+            type="button"
+            className="mail-actions__btn"
+            onClick={() => removeThread('spam')}
+            title={t('barJunk')}
+          >
+            {t('mailActJunk')}
+          </button>
+        )}
       </div>
+
+      {replyComposer}
+
+      {replyOpen && newestFirst.length > 0 && (
+        <div className="reply-thread-label mlabel">{t('replyThreadBelow')}</div>
+      )}
 
       {newestFirst.length > 0 && (
         <div style={{ marginTop: 12 }}>
@@ -1804,238 +2077,6 @@ export function EmailSheet(): React.JSX.Element {
               {t('notSpamBtn')}
             </button>
           )}
-        </div>
-      )}
-
-      {mbox === 'inbox' && (
-        <div style={{ marginTop: 16 }}>
-          {replyTarget && (
-            <div style={{ margin: '0 2px 6px' }}>
-              <div className="flex items-center gap-2.5" style={{ minWidth: 0 }}>
-                <span
-                  className="mlabel flex-none"
-                  style={{ fontSize: 'var(--fs-xs)', color: 'var(--muted)' }}
-                >
-                  {t('replyScopeLabel')}
-                </span>
-                <span className="reply-chips min-w-0 flex-1">
-                  {replyToLive.length === 0 ? (
-                    <span className="reply-chips__empty">{t('replyNoRecipient')}</span>
-                  ) : (
-                    replyToLive.map((address) => (
-                      <span key={address} className="reply-chip" title={address}>
-                        <span className="reply-chip__addr">{address}</span>
-                        <button
-                          type="button"
-                          className="reply-chip__drop"
-                          onClick={() => setDroppedRecipients((prev) => [...prev, address])}
-                          aria-label={t('replyDropRecipient', { addr: address })}
-                          title={t('replyDropRecipient', { addr: address })}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))
-                  )}
-                </span>
-                {droppedRecipients.length > 0 && (
-                  <button
-                    type="button"
-                    className="reply-extra-btn flex-none"
-                    onClick={() => setDroppedRecipients([])}
-                    aria-label={t('replyRestoreRecipients')}
-                    title={t('replyRestoreRecipients')}
-                  >
-                    ↺
-                  </button>
-                )}
-                {replyAllExtras.length > 0 && (
-                  <button
-                    type="button"
-                    className="reply-scope-toggle flex-none"
-                    onClick={isReplyAll ? manualReply : replyAllReply}
-                    aria-pressed={isReplyAll}
-                    aria-label={t('replyAllToggleAria', { n: replyAllExtras.length })}
-                    title="⌘⇧A"
-                  >
-                    <span className="reply-scope-toggle__label">
-                      {t('replyAllToggle')}{' '}
-                      <span className="reply-scope-toggle__count">
-                        {t('replyAllPlus', { n: replyAllExtras.length })}
-                      </span>
-                    </span>
-                    <span className="reply-scope-toggle__track" aria-hidden="true">
-                      <span className="reply-scope-toggle__knob" />
-                    </span>
-                    <span className="reply-scope-toggle__kbd" aria-hidden="true">
-                      ⌘⇧A
-                    </span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="reply-extra-btn flex-none"
-                  onClick={() => setExtrasOpen((open) => !open)}
-                  aria-expanded={extrasOpen}
-                  data-open={extrasOpen}
-                  data-active={extraTo.length + extraCc.length + extraBcc.length > 0}
-                  aria-label={t('replyExtraAria')}
-                  title={t('replyExtraAria')}
-                >
-                  {extraTo.length + extraCc.length + extraBcc.length > 0
-                    ? t('replyAllPlus', { n: extraTo.length + extraCc.length + extraBcc.length })
-                    : '+'}
-                </button>
-              </div>
-              {isReplyAll && replyCcLive.length > 0 && (
-                <div className="flex items-baseline gap-2.5" style={{ marginTop: 5, minWidth: 0 }}>
-                  <span
-                    className="mlabel flex-none"
-                    style={{ fontSize: 'var(--fs-xs)', color: 'var(--ac)' }}
-                  >
-                    CC
-                  </span>
-                  <span className="reply-chips min-w-0 flex-1">
-                    {replyCcLive.map((address) => (
-                      <span key={address} className="reply-chip" title={address}>
-                        <span className="reply-chip__addr">{address}</span>
-                        <button
-                          type="button"
-                          className="reply-chip__drop"
-                          onClick={() => setDroppedRecipients((prev) => [...prev, address])}
-                          aria-label={t('replyDropRecipient', { addr: address })}
-                          title={t('replyDropRecipient', { addr: address })}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                  </span>
-                </div>
-              )}
-              <ReplySubject
-                defaultSubject={replyTarget.subject}
-                value={compHere ? comp.subject : null}
-                onChange={(subject) => {
-                  const c = usePaper.getState().comp
-                  if (c.threadKey !== threadKey) {
-                    resetComp()
-                    setComp({ threadKey, subject })
-                  } else setComp({ subject })
-                }}
-              />
-              {extrasOpen && (
-                <div style={{ marginTop: 6 }}>
-                  {(
-                    [
-                      {
-                        label: t('replyExtraTo'),
-                        chips: extraTo,
-                        set: setExtraTo,
-                        ref: extraToText
-                      },
-                      { label: t('composeCc'), chips: extraCc, set: setExtraCc, ref: extraCcText },
-                      {
-                        label: t('composeBcc'),
-                        chips: extraBcc,
-                        set: setExtraBcc,
-                        ref: extraBccText
-                      }
-                    ] as const
-                  ).map((field, index) => (
-                    <div
-                      key={field.label}
-                      className="flex items-start gap-2.5"
-                      style={{ padding: '4px 0', minWidth: 0 }}
-                    >
-                      <span
-                        className="mlabel flex-none"
-                        style={{
-                          fontSize: 'var(--fs-xs)',
-                          color: 'var(--muted)',
-                          width: 34,
-                          marginTop: 7
-                        }}
-                      >
-                        {field.label}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <RecipientInput
-                          label=""
-                          chips={field.chips as string[]}
-                          onChipsChange={field.set}
-                          onTextChange={(text) => {
-                            field.ref.current = text
-                            // Text not yet turned into a chip counts
-                            // toward send enablement — otherwise the
-                            // disabled button swallows the first click when
-                            // the sender was removed and the new address
-                            // was only just typed. setState with the same
-                            // value doesn't re-render, so this stays cheap
-                            // per keystroke.
-                            setHasPendingExtra(
-                              Boolean(
-                                extraToText.current.trim() ||
-                                extraCcText.current.trim() ||
-                                extraBccText.current.trim()
-                              )
-                            )
-                          }}
-                          autoFocus={index === 0}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-          <MailComposerSurface
-            ref={composerRef}
-            variant="reply"
-            document={composerDocument}
-            activity={composerActivity}
-            recordingSeconds={compHere ? comp.secs : 0}
-            processingSeconds={compHere ? comp.processingSeconds : 0}
-            audioBars={bars}
-            placeholder={t('composerReplyPlaceholder')}
-            voiceTag={voiceTag}
-            signatureConfig={signature.config}
-            signatureText={signature.text}
-            resultKind={compHere ? comp.resultKind : null}
-            error={composerError}
-            canSend={Boolean(
-              compHere && comp.text.trim() && account && replyTarget && hasRecipient
-            )}
-            onDocumentChange={updateDocument}
-            onStartDictation={startDictation}
-            onStopDictation={finishListening}
-            onCancelTransient={cancelTransient}
-            onGenerate={elaborate}
-            onSend={() => sendDraft()}
-            attachments={replyAttachments}
-            onAddFiles={addReplyFiles}
-            onRemoveAttachment={(key) => {
-              if (threadKey) useComposerAttachments.getState().remove(threadKey, key)
-            }}
-            onRestoreOriginal={compHere && comp.resultKind ? restoreOriginal : undefined}
-            onDiscard={compHere && comp.text.trim() ? discardDraft : undefined}
-            onErrorMessage={toastNow}
-            sendRecipientCount={
-              isReplyAll && replyTarget ? replyToLive.length + replyCcLive.length : null
-            }
-            onToggleReplyScope={
-              replyAllExtras.length > 0 ? (isReplyAll ? manualReply : replyAllReply) : undefined
-            }
-            securityControl={
-              <EncryptionToggle
-                accountId={account?.id ?? null}
-                recipients={[...replyToLive, ...replyCcLive, ...extraTo, ...extraCc, ...extraBcc]}
-                encrypt={replyEncrypt}
-                onChange={setEncryptChoice}
-              />
-            }
-          />
         </div>
       )}
 

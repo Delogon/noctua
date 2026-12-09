@@ -174,10 +174,23 @@ const CMD_ICONS = {
   archive: 'M2 3h12v3H2z M3 6v7h10V6 M6.5 8.5h3',
   delete: 'M3 4.5h10 M6.5 4.5V3h3v1.5 M4.5 4.5l.7 9h5.6l.7-9',
   junk: 'M8 2 14 13H2z M8 6.5v3 M8 11.2v.1',
-  notJunk: 'M2.5 8.5 6 12l7.5-8'
+  notJunk: 'M2.5 8.5 6 12l7.5-8',
+  forward: 'M9.5 4l4 4-4 4 M13.5 8h-7a4 4 0 0 0-4 4v1',
+  unread: 'M2 4h12v8H2z M2 4l6 5 6-5',
+  flag: 'M3.5 14V2.5 M3.5 3h8l-2 3 2 3h-8'
 } as const
 
-type CmdAction = 'reply' | 'replyAll' | 'dictate' | 'file' | 'delete' | 'spam' | 'notSpam'
+type CmdAction =
+  | 'reply'
+  | 'replyAll'
+  | 'forward'
+  | 'dictate'
+  | 'file'
+  | 'delete'
+  | 'spam'
+  | 'notSpam'
+  | 'toggleRead'
+  | 'toggleFlag'
 
 /**
  * Command bar above the opened email (Classic only) — Outlook's
@@ -192,27 +205,40 @@ export function ClassicCommandBar(): React.JSX.Element {
   const run = (action: CmdAction): void => {
     window.dispatchEvent(new CustomEvent('paper:mail', { detail: action }))
   }
-  const items: Array<{
+  type CmdItem = {
     action: CmdAction
     icon: keyof typeof CMD_ICONS
     label: StringKey
     kbd?: string
-  }> =
+  }
+  // Same actions as the Letterpress row above the mail (audit E5)
+  const readFlagItems: CmdItem[] = [
+    { action: 'toggleRead', icon: 'unread', label: 'barReadToggle', kbd: 'u' },
+    { action: 'toggleFlag', icon: 'flag', label: 'barFlagToggle', kbd: 's' }
+  ]
+  const items: CmdItem[] =
     mbox === 'inbox'
       ? [
           { action: 'reply', icon: 'reply', label: 'barReply', kbd: 'r' },
           { action: 'replyAll', icon: 'replyAll', label: 'barReplyAll', kbd: 'a' },
+          { action: 'forward', icon: 'forward', label: 'mailActForward', kbd: 'f' },
           { action: 'dictate', icon: 'dictate', label: 'barDictate', kbd: '⌘D' },
           { action: 'file', icon: 'archive', label: 'barArchive', kbd: 'e' },
-          { action: 'delete', icon: 'delete', label: 'barDelete' },
-          { action: 'spam', icon: 'junk', label: 'barJunk' }
+          { action: 'delete', icon: 'delete', label: 'barDelete', kbd: '⌫' },
+          { action: 'spam', icon: 'junk', label: 'barJunk' },
+          ...readFlagItems
         ]
       : mbox === 'spam'
         ? [
             { action: 'notSpam', icon: 'notJunk', label: 'barNotJunk' },
-            { action: 'delete', icon: 'delete', label: 'barDelete' }
+            { action: 'delete', icon: 'delete', label: 'barDelete', kbd: '⌫' },
+            ...readFlagItems
           ]
-        : [{ action: 'delete', icon: 'delete', label: 'barDelete' }]
+        : [
+            { action: 'forward', icon: 'forward', label: 'mailActForward', kbd: 'f' },
+            { action: 'delete', icon: 'delete', label: 'barDelete', kbd: '⌫' },
+            ...readFlagItems
+          ]
   return (
     <div className="classic-cmdbar" role="toolbar" aria-label={t('barAria')}>
       {items.map((item) => (
