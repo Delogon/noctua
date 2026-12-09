@@ -46,6 +46,8 @@ const WRITABLE_EXACT = new Set([
   'pgp.keyLookup',
   // Post-quantum (RFC 9980) ML-KEM subkey on keys Noctua creates; '0' = classic only
   'pgp.postQuantum',
+  // S/MIME: sign outgoing mail when the account has a certificate; '0' = off
+  'smime.sign',
   'ai.zdrOnly',
   'ai.triageModel',
   'ai.draftModel',
@@ -89,7 +91,8 @@ const ALLOWED_VALUES: Record<string, string[]> = {
   'pgp.autocrypt': BOOL,
   'pgp.encryptDefault': BOOL,
   'pgp.keyLookup': ['wkd+keyserver', 'wkd', 'off'],
-  'pgp.postQuantum': BOOL
+  'pgp.postQuantum': BOOL,
+  'smime.sign': BOOL
 }
 
 /** Additionally read-only: style profiles computed by main, profile assignment, Local only. */

@@ -2386,6 +2386,11 @@ const table = {
     en: 'Keys get an extra ML-KEM-768 + X25519 part. Contacts whose app supports it encrypt quantum-safe; everyone else keeps using X25519. Signatures stay Ed25519.',
     de: 'Schlüssel bekommen einen zusätzlichen ML-KEM-768 + X25519-Teil. Kontakte, deren App das kann, verschlüsseln quantensicher; alle anderen nutzen weiter X25519. Signaturen bleiben Ed25519.'
   },
+  smimeSignHead: { en: 'Sign with S/MIME', de: 'Mit S/MIME signieren' },
+  smimeSignNote: {
+    en: 'With an S/MIME certificate for the account, unencrypted email is signed. Outlook, Thunderbird and Apple’s email app show it as verified and can then encrypt replies to you.',
+    de: 'Mit einem S/MIME-Zertifikat für das Konto werden unverschlüsselte E-Mails signiert. Outlook, Thunderbird und Apples E-Mail-App zeigen sie als geprüft und können dir danach verschlüsselt antworten.'
+  },
   pgpPqBadge: { en: 'quantum-safe', de: 'quantensicher' },
   pgpPqAdd: { en: 'Add quantum-safe encryption', de: 'Quantensichere Verschlüsselung ergänzen' },
   pgpPqAddNote: {

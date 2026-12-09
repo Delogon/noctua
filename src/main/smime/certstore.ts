@@ -254,3 +254,31 @@ export function unlockedOwnCerts(
   }
   return out
 }
+
+/** The account's current certificate with its key, for signing (main only). */
+export function signingCertFor(
+  db: Database.Database,
+  accountId: number,
+  now = Date.now()
+): { certificate: Buffer; chain: Buffer[]; pkcs8: Buffer } | null {
+  const row = db
+    .prepare(
+      `SELECT fingerprint, cert_der, chain_der_json, sealed_key FROM smime_own_certs
+        WHERE account_id = ? AND not_after > ? ORDER BY not_after DESC LIMIT 1`
+    )
+    .get(accountId, now) as
+    | { fingerprint: string; cert_der: Buffer; chain_der_json: string; sealed_key: Buffer }
+    | undefined
+  if (!row) return null
+  const key = getSecret(sealKeyName(row.fingerprint))
+  if (!key) return null
+  try {
+    return {
+      certificate: row.cert_der,
+      chain: (JSON.parse(row.chain_der_json) as string[]).map((b) => Buffer.from(b, 'base64')),
+      pkcs8: unseal(row.sealed_key, Buffer.from(key, 'base64'))
+    }
+  } catch {
+    return null
+  }
+}

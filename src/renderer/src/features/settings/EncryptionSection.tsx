@@ -434,7 +434,12 @@ function SmimeCertificates({
 }
 
 type ChoiceKey =
-  'pgp.aiPolicy' | 'pgp.encryptDefault' | 'pgp.autocrypt' | 'pgp.keyLookup' | 'pgp.postQuantum'
+  | 'pgp.aiPolicy'
+  | 'pgp.encryptDefault'
+  | 'pgp.autocrypt'
+  | 'pgp.keyLookup'
+  | 'pgp.postQuantum'
+  | 'smime.sign'
 
 /** One setting as a row of radio links; the first option is the default. */
 function ChoiceRow({
@@ -531,6 +536,12 @@ function SendingSettings(): React.JSX.Element {
         options={LOOKUP_OPTIONS}
         head="pgpLookupHead"
         note="pgpLookupNote"
+      />
+      <ChoiceRow
+        settingKey="smime.sign"
+        options={AUTOCRYPT_OPTIONS}
+        head="smimeSignHead"
+        note="smimeSignNote"
       />
       <ChoiceRow settingKey="pgp.aiPolicy" options={AI_OPTIONS} head="pgpAiHead" note="pgpAiNote" />
     </>
