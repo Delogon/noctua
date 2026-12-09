@@ -1,4 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  SHORTCUTS,
+  SHORTCUT_GROUPS,
+  formatChord,
+  visibleChords
+} from '@renderer/keyboard/shortcuts'
 import { usePaper } from '@renderer/stores/paper'
 import { useOwl } from '@renderer/stores/owl'
 import { useI18n, useT } from '@renderer/lib/i18n'
@@ -462,62 +468,71 @@ function PaperPaletteOpen(): React.JSX.Element {
 
 export function HelpOverlay(): React.JSX.Element | null {
   const t = useT()
-  const { helpOpen, setHelpOpen } = usePaper()
+  const { helpOpen, setHelpOpen, singleKeys } = usePaper()
   if (!helpOpen) return null
 
-  const rows: Array<[string, string]> = [
-    ['j / k', t('helpMove')],
-    ['⌘D', t('helpDictate')],
-    ['e', t('helpFile')],
-    ['↵', t('helpEnter')],
-    ['⌘↵', t('helpSend')],
-    ['r', t('helpReply')],
-    ['a', t('helpReplyAll')],
-    ['⌘⇧A', t('helpReplyScopeToggle')],
-    ['⇧r', t('helpRedraft')],
-    ['⌘J', t('helpIdeaToMail')],
-    ['t / x', t('helpTask')],
-    ['l', t('helpOverride')],
-    ['⇧s', t('helpSummarize')],
-    ['z', t('helpUndo')],
-    ['0 / 1…9', t('helpFilter')],
-    ['/', t('helpSearch')],
-    ['⌘k', t('helpPalette')],
-    ['⌘1/2/3/4', t('helpViews')],
-    ['d / w / m · t', t('helpCalView')],
-    ['j / k · ← / →', t('helpCalMove')],
-    ['n · ↵ · ⌫', t('helpCalEvent')],
-    ['⌘,', t('helpSettings')]
-  ]
+  // Generated from the keymap table (UX audit E2), grouped by task.
+  const groups = SHORTCUT_GROUPS.map((group) => ({
+    ...group,
+    rows: SHORTCUTS.filter((entry) => entry.group === group.id)
+      .map((entry) => ({
+        keys: visibleChords(entry, singleKeys).map(formatChord).join(' / '),
+        desc: t(entry.label)
+      }))
+      .filter((row) => row.keys)
+  })).filter((group) => group.rows.length > 0)
 
   return (
     <div className="scrim" onClick={() => setHelpOpen(false)}>
       <div
         className="overlay-card"
-        style={{ width: 660, margin: '56px auto 0', padding: '22px 26px' }}
+        style={{
+          width: 660,
+          maxHeight: 'calc(100vh - 96px)',
+          overflowY: 'auto',
+          margin: '56px auto 0',
+          padding: '22px 26px'
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-baseline gap-2.5">
           <span style={{ font: '500 19px var(--serif)' }}>{t('helpTitle')}</span>
           <span style={{ font: '400 9px var(--mono)', color: 'var(--faint)' }}>{t('helpSub')}</span>
         </div>
+        {!singleKeys && (
+          <div
+            role="note"
+            style={{ font: '400 12px var(--serif)', color: 'var(--secondary)', marginTop: 10 }}
+          >
+            {t('helpSingleKeysOff')}
+          </div>
+        )}
         <div className="grid grid-cols-2" style={{ gap: '4px 34px', marginTop: 16 }}>
-          {rows.map(([k, desc]) => (
-            <div
-              key={k}
-              className="flex items-baseline gap-2.5 border-b border-hairline2"
-              style={{ padding: '5px 0' }}
-            >
-              <span className="kbd flex-none">{k}</span>
-              <span style={{ font: '400 13px var(--serif)', color: 'var(--secondary)' }}>
-                {desc}
-              </span>
-            </div>
+          {groups.map((group) => (
+            <section key={group.id} aria-label={t(group.label)} style={{ marginBottom: 10 }}>
+              <div className="mlabel" style={{ color: 'var(--muted)', padding: '4px 0' }}>
+                {t(group.label)}
+              </div>
+              {group.rows.map((row) => (
+                <div
+                  key={row.desc}
+                  className="flex items-baseline gap-2.5 border-b border-hairline2"
+                  style={{ padding: '5px 0' }}
+                >
+                  <span className="kbd flex-none">{row.keys}</span>
+                  <span style={{ font: '400 13px var(--serif)', color: 'var(--secondary)' }}>
+                    {row.desc}
+                  </span>
+                </div>
+              ))}
+            </section>
           ))}
-          {/* 5a legend: what the rank ticks in the list mean */}
+        </div>
+        {/* 5a legend: what the rank ticks in the list mean */}
+        <div className="flex flex-wrap" style={{ gap: '4px 34px', marginTop: 6 }}>
           <div
             className="flex items-center gap-2.5"
-            style={{ padding: '7px 0 2px', font: '400 10px var(--mono)', color: 'var(--muted)' }}
+            style={{ padding: '2px 0', font: '400 10px var(--mono)', color: 'var(--muted)' }}
           >
             <span
               aria-hidden="true"

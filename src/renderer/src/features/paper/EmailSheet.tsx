@@ -1364,6 +1364,9 @@ export function EmailSheet(): React.JSX.Element {
       } else if (action === 'escape') {
         if (c.mode === 'listening' || c.mode === 'transcribing' || c.mode === 'drafting') {
           cancelTransient()
+        } else if (c.threadKey === threadKey && !c.text.trim() && c.mode !== 'sending') {
+          // Second Esc (C2): close an empty reply, e.g. a reply-all set up by `a`
+          resetComp()
         }
       }
     }
@@ -1383,6 +1386,8 @@ export function EmailSheet(): React.JSX.Element {
     undoArchive,
     decideTask,
     cancelTransient,
+    threadKey,
+    resetComp,
     listItem,
     setOverrideMenuOpen,
     toastNow,

@@ -1192,6 +1192,9 @@ export function ListPane(): React.JSX.Element {
   // subscription would re-render every visible row on any unrelated change.
   const view = usePaper((s) => s.view)
   const filter = usePaper((s) => s.filter)
+  // Footer hints show only keys that work (setting keyboard.singleKeys, E3)
+  const singleKeys = usePaper((s) => s.singleKeys)
+  const helpKey = singleKeys ? '?' : '⌘/'
   const hiddenThreads = usePaper((s) => s.hiddenThreads)
   const mbox = usePaper((s) => s.mbox)
   const folderId = usePaper((s) => s.folderId)
@@ -1278,28 +1281,33 @@ export function ListPane(): React.JSX.Element {
                 useOwl.getState().requestFocus()
               }}
             >
-              <span style={{ color: 'var(--ink)' }}>n</span> {t('owlKeyNew')}
+              {singleKeys && <span style={{ color: 'var(--ink)' }}>n</span>} {t('owlKeyNew')}
             </button>
             <span>
-              <span style={{ color: 'var(--ink)' }}>?</span> {t('keyKeys')}
+              <span style={{ color: 'var(--ink)' }}>{helpKey}</span> {t('keyKeys')}
             </span>
           </>
         ) : (
           <>
             <span>
-              <span style={{ color: 'var(--ink)' }}>j/k</span> {t('keyMove')}
+              <span style={{ color: 'var(--ink)' }}>{singleKeys ? 'j/k' : '↑/↓'}</span>{' '}
+              {t('keyMove')}
             </span>
-            <span>
-              <span style={{ color: 'var(--ink)' }}>e</span> {t('keyFile')}
-            </span>
+            {singleKeys && (
+              <span>
+                <span style={{ color: 'var(--ink)' }}>e</span> {t('keyFile')}
+              </span>
+            )}
             <span>
               <span style={{ color: 'var(--ink)' }}>⌘D</span> {t('keyDictate')}
             </span>
+            {singleKeys && (
+              <span>
+                <span style={{ color: 'var(--ink)' }}>i</span> {t('keyNeedsYou')}
+              </span>
+            )}
             <span>
-              <span style={{ color: 'var(--ink)' }}>i</span> {t('keyNeedsYou')}
-            </span>
-            <span>
-              <span style={{ color: 'var(--ink)' }}>?</span> {t('keyKeys')}
+              <span style={{ color: 'var(--ink)' }}>{helpKey}</span> {t('keyKeys')}
             </span>
           </>
         )}

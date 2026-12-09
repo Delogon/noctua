@@ -129,6 +129,12 @@ interface PaperState {
   setPaletteOpen: (v: boolean) => void
   helpOpen: boolean
   setHelpOpen: (v: boolean) => void
+  /**
+   * Single-key shortcuts (r, a, e, j/k, ? …) on/off — setting keyboard.singleKeys
+   * (WCAG 2.1.4). Off leaves only shortcuts with ⌘ plus Esc, Enter and arrows.
+   */
+  singleKeys: boolean
+  setSingleKeys: (on: boolean) => void
   onboarding: boolean
   setOnboarding: (v: boolean) => void
   /** Shim onto the central toast queue (Design 1c) — call sites unchanged. */
@@ -232,6 +238,11 @@ export const usePaper = create<PaperState>((set) => ({
   setLayout: (layout) => {
     void invoke('settings:set', { key: 'ui.layout', value: layout })
     set({ layout })
+  },
+  singleKeys: true,
+  setSingleKeys: (singleKeys) => {
+    void invoke('settings:set', { key: 'keyboard.singleKeys', value: singleKeys ? '1' : '0' })
+    set({ singleKeys })
   },
   theme: 'light',
   setTheme: (theme) => {
@@ -393,7 +404,8 @@ export const STARTUP_FRAME_SETTING_KEYS = [
   'ui.theme',
   'ui.showFolderPane',
   'ui.paneWidths',
-  'ui.language'
+  'ui.language',
+  'keyboard.singleKeys'
 ] as const
 
 export type StartupFrameSettings = Partial<Record<string, string | null>>
@@ -415,6 +427,7 @@ export function applyStartupFrameSettings(values: StartupFrameSettings): void {
   if (values['mail.showFolders'] === '1') patch.showFolders = true
   if (values['ui.theme'] === 'dark') patch.theme = 'dark'
   if (values['ui.showFolderPane'] === '0') patch.showFolderPane = false
+  if (values['keyboard.singleKeys'] === '0') patch.singleKeys = false
   const rawWidths = values['ui.paneWidths']
   if (rawWidths) {
     try {

@@ -192,6 +192,57 @@ describe('buildReplyRecipients — Alle (a)', () => {
     expect(result?.to).toEqual([ME])
     expect(result?.cc).toEqual(['carol@firma.test'])
   })
+
+  // C1 (UX audit): "Offsite logistics" — Lena writes to everyone, Jonas
+  // answers only the user, the user then writes to Lena. Reply-all to Jonas
+  // used to drop Lena ("No other recipients").
+  it('keeps the people the user wrote to after the answered message', () => {
+    const lena = 'lena@firma.test'
+    const jonas = 'jonas@firma.test'
+    const thread = [
+      msg({
+        fromAddr: lena,
+        to: [
+          { name: null, address: ME },
+          { name: null, address: jonas }
+        ]
+      }),
+      msg({ fromAddr: jonas, to: [{ name: null, address: ME }] }),
+      msg({ fromAddr: ME, to: [{ name: null, address: lena }] })
+    ]
+    const result = buildReplyRecipients(thread, [ME], 'all')
+    expect(result?.to).toEqual([jonas])
+    expect(result?.cc).toEqual([lena])
+    // Reply (not all) still goes to the sender alone
+    expect(buildReplyRecipients(thread, [ME], 'sender')?.cc).toEqual([])
+  })
+
+  it('collects To and CC of every own message after it, from all own accounts', () => {
+    const thread = [
+      msg({ fromAddr: 'alice@firma.test', to: [{ name: null, address: ME }] }),
+      msg({
+        fromAddr: ME,
+        to: [{ name: null, address: 'carol@firma.test' }],
+        cc: [{ name: null, address: ME2 }]
+      }),
+      msg({
+        fromAddr: ME2.toUpperCase(),
+        to: [{ name: null, address: 'alice@firma.test' }],
+        cc: [{ name: null, address: 'dan@firma.test' }]
+      })
+    ]
+    const result = buildReplyRecipients(thread, [ME, ME2], 'all')
+    expect(result?.to).toEqual(['alice@firma.test'])
+    expect(result?.cc).toEqual(['carol@firma.test', 'dan@firma.test'])
+  })
+
+  it('ignores own messages before the answered one', () => {
+    const thread = [
+      msg({ fromAddr: ME, to: [{ name: null, address: 'old@firma.test' }] }),
+      msg({ fromAddr: 'alice@firma.test', to: [{ name: null, address: ME }] })
+    ]
+    expect(buildReplyRecipients(thread, [ME], 'all')?.cc).toEqual([])
+  })
 })
 
 describe('mergeRecipientFields (M90 — extra reply recipients)', () => {

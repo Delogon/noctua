@@ -8,9 +8,11 @@ import type { MessageDetail } from '@shared/types'
 //  - The reply targets the last foreign message of the thread (fallback:
 //    last message, if the thread only contains own ones).
 //  - TO = Reply-To header of that message; without Reply-To its From.
-//  - ALL: CC = its original To/CC recipients, minus all own
-//    addresses (the user can have several accounts), the TO addresses and
-//    duplicates (case-insensitive, order is preserved).
+//  - ALL: CC = its original To/CC recipients, plus the To/CC of every own
+//    message sent after it (the people the user has written to since, who
+//    are part of the conversation now), minus all own addresses (the user
+//    can have several accounts), the TO addresses and duplicates
+//    (case-insensitive, order is preserved).
 
 export type ReplyScope = 'sender' | 'all'
 
@@ -46,8 +48,13 @@ export function buildReplyRecipients(
   if (messages.length === 0) return null
   const own = new Set(ownEmails.map((e) => e.trim().toLowerCase()).filter(Boolean))
   const last = messages[messages.length - 1]
-  const lastForeign =
-    [...messages].reverse().find((m) => !own.has((m.fromAddr ?? '').toLowerCase())) ?? last
+  const isOwn = (m: ReplyMessage): boolean => own.has((m.fromAddr ?? '').trim().toLowerCase())
+  const lastForeignIndex = messages.findLastIndex((m) => !isOwn(m))
+  const lastForeign = lastForeignIndex >= 0 ? messages[lastForeignIndex] : last
+  // Own messages after the one being answered: whoever the user wrote to
+  // there belongs in a reply-all too (C1 — "Offsite logistics": Jonas wrote
+  // only to the user, the user then wrote to Lena; reply-all must keep Lena).
+  const ownSince = lastForeignIndex >= 0 ? messages.slice(lastForeignIndex + 1) : []
 
   const to = dedupe(
     lastForeign.replyTo.length > 0
@@ -65,7 +72,7 @@ export function buildReplyRecipients(
   const cc =
     scope === 'all'
       ? dedupe(
-          [...lastForeign.to, ...lastForeign.cc].map((r) => r.address),
+          [lastForeign, ...ownSince].flatMap((m) => [...m.to, ...m.cc]).map((r) => r.address),
           new Set([...own, ...toKeys])
         )
       : []

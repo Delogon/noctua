@@ -202,7 +202,17 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
       const shortcut = composerShortcut(event)
       if (!shortcut) return
       if (shortcut === 'cancel') {
-        if (props.activity === 'idle') return
+        if (props.activity === 'idle') {
+          // C2 (UX audit): Esc leaves the reply editor, so single-key
+          // shortcuts reach the list again instead of being typed into the
+          // draft. The event still bubbles to the keymap (a second Esc there
+          // closes an empty reply). New mail and nudges keep their own Esc.
+          if (props.variant === 'reply') {
+            const active = document.activeElement
+            if (active instanceof HTMLElement && event.currentTarget.contains(active)) active.blur()
+          }
+          return
+        }
         event.preventDefault()
         props.onCancelTransient()
       } else if (shortcut === 'send') {

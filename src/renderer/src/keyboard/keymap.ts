@@ -4,6 +4,7 @@ import { useOwl } from '@renderer/stores/owl'
 import { useToast } from '@renderer/stores/toast'
 import { accountFilterForHotkey } from './account-hotkeys'
 import { calendarKeyAction } from '@renderer/features/calendar/keys'
+import { MAIL_KEYS, isCharacterKey } from './shortcuts'
 
 // Letterpress keymap — direct port of the behavior spec (Component.onKey in the
 // handoff prototype): contextual Enter precedence and Esc cascade.
@@ -143,6 +144,16 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
         dispatch('mail', 'escape')
         return
       }
+      // Esc outside the editor with an empty reply open: close it (C2). The
+      // first Esc inside the editor only blurs it (MailComposerSurface).
+      if (
+        paper.view === 'inbox' &&
+        !typing &&
+        paper.comp.threadKey !== null &&
+        !paper.comp.text.trim()
+      ) {
+        dispatch('mail', 'escape')
+      }
       return
     }
 
@@ -155,6 +166,9 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
     if (e.metaKey || e.ctrlKey || e.altKey) return
     const k = e.key
     const view = paper.view
+    // Setting keyboard.singleKeys off (WCAG 2.1.4): character keys are plain
+    // typing, never commands. Esc, Enter and the arrow keys keep working.
+    if (!paper.singleKeys && isCharacterKey(k)) return
 
     // Calendar keys (d/w/m, t, j/k, ←/→, n, ↵, e, ⌫): only in the calendar view and not
     // from within the editor/dialog — there Enter/Backspace belong to the controls.
@@ -190,8 +204,11 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
       window.dispatchEvent(new CustomEvent('paper:move', { detail: dir }))
       return
     }
-    if (k === 'v') {
-      if (view === 'inbox' && paper.mbox === 'inbox') dispatch('mail', 'dictate')
+    const mailKey = MAIL_KEYS[k]
+    if (mailKey) {
+      if (mailKey.inboxView && view !== 'inbox') return
+      if (mailKey.inboxOnly && paper.mbox !== 'inbox') return
+      dispatch('mail', mailKey.action)
       return
     }
     if (k === 'Enter') {
@@ -213,50 +230,12 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
       if (view === 'inbox') paper.toggleInboxFilter('needsYou')
       return
     }
-    if (k === 'e') {
-      if (view === 'inbox' && paper.mbox === 'inbox') dispatch('mail', 'file')
-      return
-    }
-    if (k === 'r') {
-      if (view === 'inbox' && paper.mbox === 'inbox') dispatch('mail', 'reply')
-      return
-    }
-    if (k === 'a') {
-      // M80: Reply all — like r, but with CC to the other recipients
-      if (view === 'inbox' && paper.mbox === 'inbox') dispatch('mail', 'replyAll')
-      return
-    }
-    if (k === 'R') {
-      if (view === 'inbox' && paper.mbox === 'inbox') dispatch('mail', 'redraft')
-      return
-    }
-    if (k === 'S') {
-      if (view === 'inbox') dispatch('mail', 'summarize')
-      return
-    }
-    if (k === 'z') {
-      dispatch('mail', 'undo')
-      return
-    }
-    if (k === 't') {
-      if (view === 'inbox' && paper.mbox === 'inbox') dispatch('mail', 'taskAccept')
-      return
-    }
-    if (k === 'x') {
-      if (view === 'inbox' && paper.mbox === 'inbox') dispatch('mail', 'taskDismiss')
-      return
-    }
     if (k === 'd') {
       if (view === 'waiting') dispatch('waiting', 'drop')
       return
     }
     if (k === 'o') {
       if (view === 'tasks') dispatch('task', 'openSource')
-      return
-    }
-    if (k === 'l') {
-      // Category override (Design 3d): opens the menu on the selected thread
-      if (view === 'inbox' && paper.mbox === 'inbox') dispatch('mail', 'override')
       return
     }
     if (k === '/') {

@@ -575,10 +575,23 @@ export function ComposeSheet(): React.JSX.Element {
     paddingTop: 4
   }
 
+  // E4 (UX audit): ⌘⇧C / ⌘⇧B reveal CC and BCC, so the reveal buttons can stay
+  // out of the tab order and Tab goes from To straight to Subject.
+  const revealShortcut = (event: React.KeyboardEvent): void => {
+    if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return
+    const key = event.key.toLowerCase()
+    if (key === 'c') setShowCc(true)
+    else if (key === 'b') setShowBcc(true)
+    else return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
   return (
     <div
       className="sheet-card flex min-w-0 flex-1 flex-col overflow-y-auto"
       style={{ padding: '24px 28px' }}
+      onKeyDown={revealShortcut}
     >
       <div className="flex items-baseline gap-3">
         <div style={{ font: '500 21px var(--serif)' }}>{t('composeHead')}</div>
@@ -620,7 +633,14 @@ export function ComposeSheet(): React.JSX.Element {
           </div>
           <div className="flex flex-none gap-2" style={{ paddingTop: 3 }}>
             {!showCc && cc.length === 0 && !ccText && (
-              <button type="button" onClick={() => setShowCc(true)} className="composer-reveal-btn">
+              <button
+                type="button"
+                onClick={() => setShowCc(true)}
+                className="composer-reveal-btn"
+                tabIndex={-1}
+                title={t('composeRevealCcHint')}
+                aria-keyshortcuts="Meta+Shift+C"
+              >
                 + CC
               </button>
             )}
@@ -629,6 +649,9 @@ export function ComposeSheet(): React.JSX.Element {
                 type="button"
                 onClick={() => setShowBcc(true)}
                 className="composer-reveal-btn"
+                tabIndex={-1}
+                title={t('composeRevealBccHint')}
+                aria-keyshortcuts="Meta+Shift+B"
               >
                 + BCC
               </button>

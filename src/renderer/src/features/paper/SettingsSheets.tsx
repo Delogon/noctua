@@ -2149,6 +2149,8 @@ export function AppearanceSheet(): React.JSX.Element {
   const setShowFolders = usePaper((s) => s.setShowFolders)
   const theme = usePaper((s) => s.theme)
   const setTheme = usePaper((s) => s.setTheme)
+  const singleKeys = usePaper((s) => s.singleKeys)
+  const setSingleKeys = usePaper((s) => s.setSingleKeys)
   const resetPaneWidths = (): void => {
     const { setPaneWidth } = usePaper.getState()
     for (const id of ['folders', 'list', 'rail'] as const) {
@@ -2228,6 +2230,21 @@ export function AppearanceSheet(): React.JSX.Element {
         </span>
         <span>{t('junkAlwaysNote')}</span>
       </div>
+      <div className="mlabel" style={{ marginTop: 26, color: 'var(--muted)' }}>
+        {t('keyboardHead')}
+      </div>
+      <label className="appearance-check" htmlFor="appearance-single-keys">
+        <input
+          id="appearance-single-keys"
+          type="checkbox"
+          checked={singleKeys}
+          onChange={(e) => setSingleKeys(e.target.checked)}
+        />
+        <span>
+          <strong>{t('singleKeysLabel')}</strong>
+          <small>{t('singleKeysHint')}</small>
+        </span>
+      </label>
     </SheetShell>
   )
 }

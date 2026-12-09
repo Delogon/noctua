@@ -18,6 +18,8 @@ const WRITABLE_EXACT = new Set([
   'ui.showList',
   'ui.showRail',
   'ui.language',
+  // Single-key shortcuts (r, a, e, j/k …); '0' = off, only ⌘ shortcuts stay (WCAG 2.1.4)
+  'keyboard.singleKeys',
   // Appearance: 'letterpress' (default) | 'classic' (Outlook-like)
   'ui.layout',
   // 'light' | 'dark'
@@ -78,6 +80,7 @@ const ALLOWED_VALUES: Record<string, string[]> = {
   'ai.triageProvider': ['apple', 'openrouter'],
   'ai.localThinking': ['off', 'writing'],
   'mail.showFolders': BOOL,
+  'keyboard.singleKeys': BOOL,
   'tasks.autoCreate': BOOL,
   'security.autoJunk': BOOL,
   'mail.remoteImagesVerifiedOnly': BOOL,
