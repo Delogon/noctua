@@ -87,7 +87,7 @@ export function senderInventory(db: Database.Database, limit = 60): string {
   const seen = new Set<string>()
   const labels: string[] = []
   for (const row of rows) {
-    const label = row.label.replace(/["<>]/g, '').trim().slice(0, 48)
+    const label = sanitizeUntrustedLine(row.label, 48).replace(/["<>]/g, '').trim()
     const key = label.toLocaleLowerCase('de-DE')
     if (!label || seen.has(key)) continue
     seen.add(key)
@@ -299,15 +299,19 @@ async function runChat(
 
   const retrievalText = buildRetrievalText(input.question, input.history)
 
-  const keywords = await expandQuery(db, retrievalText, resolved)
+  // Run the raw-query vector lookup in parallel with LLM keyword expansion
+  // instead of blocking embedding generation behind the LLM round-trip.
+  const [keywords, vecKeys] = await Promise.all([
+    expandQuery(db, retrievalText, resolved),
+    vectorThreadKeys(db, retrievalText, 8)
+  ])
   // Typo-tolerant sender channel first: "letzte Mail von jens buetfisch"
   // must surface that sender's threads even when full text misses (M92).
   // "alle Mails von …" widens the channel so the answer can enumerate.
   const wantsAll = /\balle[nm]?\b/i.test(input.question)
   const senderKeys = fuzzySenderThreadKeys(db, queryTerms(retrievalText), wantsAll ? 14 : 6)
   // Hybrid: semantic hits first, full text fills up (deduplicated).
-  const [vecKeys, vecKeywordKeys, ftsKeys] = await Promise.all([
-    vectorThreadKeys(db, retrievalText, 8),
+  const [vecKeywordKeys, ftsKeys] = await Promise.all([
     keywords.length > 0
       ? vectorThreadKeys(db, keywords.join(', '), 6)
       : Promise.resolve([] as string[]),

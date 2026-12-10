@@ -29,6 +29,7 @@ import { outputLanguage } from './output-language'
 import {
   ENCRYPTED_AI_BLOCKED,
   encryptedMailAiAllowed,
+  isEncryptedMessage,
   threadHasEncryptedMessage
 } from '../pgp/ai-policy'
 import { writingRequestOptions } from './local-thinking'
@@ -92,22 +93,26 @@ function styleExamples(
   accountId: number,
   counterpart: string | null
 ): string[] {
+  const allowEncrypted = encryptedMailAiAllowed(['draft']) ? 1 : 0
   const base = `SELECT b.text_plain FROM messages m
     JOIN folders f ON f.id = m.folder_id
     JOIN message_bodies b ON b.message_id = m.id
-    WHERE m.account_id = ? AND f.special_use = '\\Sent' AND b.text_plain IS NOT NULL AND length(b.text_plain) > 40`
+    WHERE m.account_id = ? AND f.special_use = '\\Sent' AND b.text_plain IS NOT NULL AND length(b.text_plain) > 40
+      AND (? = 1 OR NOT EXISTS (SELECT 1 FROM message_security s WHERE s.message_id = m.id AND s.encrypted = 1))`
   const preferred = counterpart
     ? (db
         .prepare(`${base} AND m.to_json LIKE ? ORDER BY m.date DESC LIMIT 3`)
-        .all(accountId, `%${counterpart}%`) as Array<{ text_plain: string }>)
+        .all(accountId, allowEncrypted, `%${counterpart}%`) as Array<{ text_plain: string }>)
     : []
   const rest =
     preferred.length < 3
       ? (db
           .prepare(`${base} ORDER BY m.date DESC LIMIT ?`)
-          .all(accountId, 3 - preferred.length) as Array<{ text_plain: string }>)
+          .all(accountId, allowEncrypted, 3 - preferred.length) as Array<{ text_plain: string }>)
       : []
-  return [...preferred, ...rest].map((r) => r.text_plain.slice(0, 800))
+  return [...preferred, ...rest]
+    .map((r) => sanitizeUntrusted(stripQuoted(r.text_plain), 800).trim())
+    .filter(Boolean)
 }
 
 /**
@@ -126,6 +131,7 @@ function formalityBlock(
     html_raw: string | null
   }>
 ): string {
+  const allowEncrypted = encryptedMailAiAllowed(['draft']) ? 1 : 0
   const ownInThread = threadMessages
     .filter((m) => m.from_addr === accountEmail)
     .map((m) => stripQuoted(bodyText(m as ThreadMessageRow)))
@@ -138,9 +144,12 @@ function formalityBlock(
              JOIN message_bodies b ON b.message_id = m.id
              WHERE m.account_id = ? AND f.special_use = '\\Sent'
                AND m.to_json LIKE ? AND b.text_plain IS NOT NULL
+               AND (? = 1 OR NOT EXISTS (SELECT 1 FROM message_security s WHERE s.message_id = m.id AND s.encrypted = 1))
              ORDER BY m.date DESC LIMIT 5`
           )
-          .all(accountId, `%${contactAddr.toLowerCase()}%`) as Array<{ text_plain: string }>
+          .all(accountId, `%${contactAddr.toLowerCase()}%`, allowEncrypted) as Array<{
+          text_plain: string
+        }>
       ).map((r) => stripQuoted(r.text_plain))
     : []
   const foreign = threadMessages
@@ -318,7 +327,7 @@ ${
 - Be concrete and brief, and do not invent facts that are not in the thread.
 ${BASE_STYLE_RULES}${profileBlock}${contactBlock}${formality}${styleInstructionsBlock(accountId)}${availability ?? ''}${
     examples.length > 0
-      ? `\n\nStyle examples from the user (earlier sent emails):\n\n${examples.map((e, i) => `Example ${i + 1}:\n${e}`).join('\n\n')}`
+      ? `\n\nStyle examples from the user (earlier sent emails):\n\n${examples.map((e, i) => `Example ${i + 1}:\n${wrapUntrusted('MAIL', e)}`).join('\n\n')}`
       : ''
   }`
 
@@ -581,19 +590,30 @@ async function runDraftNudge(
       }
     | undefined
   if (!sent) throw new Error('Gesendete E-Mail nicht gefunden')
+  if (isEncryptedMessage(db, input.messageId) && !encryptedMailAiAllowed(['draft'])) {
+    throw new Error(ENCRYPTED_AI_BLOCKED)
+  }
 
   const account = db
     .prepare('SELECT email, display_name, signature FROM accounts WHERE id = ?')
-    .get(sent.account_id) as {
-    email: string
-    display_name: string | null
-    signature: string | null
-  }
+    .get(sent.account_id) as
+    | {
+        email: string
+        display_name: string | null
+        signature: string | null
+      }
+    | undefined
+  if (!account) throw new Error('Konto zur E-Mail nicht gefunden')
   // Signature behavior exactly as for the reply draft: if a signature is
   // set up, the model writes no closing/signature — sending
   // appends it exactly once (sendMail/appendSignatureText).
   const nudgeSignature = signatureState(sent.account_id, account.signature)
-  const to = (JSON.parse(sent.to_json ?? '[]') as Array<{ name?: string; address: string }>)[0]
+  let to: { name?: string; address: string } | undefined
+  try {
+    to = (JSON.parse(sent.to_json ?? '[]') as Array<{ name?: string; address: string }>)[0]
+  } catch {
+    to = undefined
+  }
   const profile = getStyleProfile(sent.account_id)
   const days = sent.date ? Math.floor((Date.now() - sent.date) / 86_400_000) : 0
 
@@ -608,9 +628,13 @@ async function runDraftNudge(
     : "the user's sign-off, NO signature"
   const systemPrompt = `${currentDateLine()}
 You write a very short, friendly follow-up ("nudge") on behalf of ${account.display_name ?? account.email} <${account.email}>.
+${UNTRUSTED_SYSTEM_NOTE}
 Rules: polite, no pressure, 2–4 sentences, the language of the original email, ${signatureRule}, no subject line, no explanations.
 ${BASE_STYLE_RULES}${profileBlock}${formality}${styleInstructionsBlock(sent.account_id)}`
-  const userPrompt = `Email sent ${days} days ago to ${to?.name ?? to?.address ?? '?'} (subject: ${sent.subject ?? '—'}):\n${(sent.text_plain ?? '').slice(0, 1200)}\n\nThere was no reply. ${
+  const recipientLabel = sanitizeUntrustedLine(to?.name ?? to?.address ?? '?', 120)
+  const subjectLabel = sanitizeUntrustedLine(sent.subject ?? '—', 300) || '—'
+  const cleanedBody = sanitizeUntrusted(stripQuoted(sent.text_plain ?? ''), 1200)
+  const userPrompt = `Email sent ${days} days ago to ${recipientLabel} (subject: ${subjectLabel}):\n${wrapUntrusted('MAIL', cleanedBody || '(no text content)')}\n\nThere was no reply. ${
     input.idea?.trim()
       ? `The user has already edited a nudge draft or dictated bullet points — turn it into the follow-up and keep its meaning:\n${input.idea.trim()}`
       : 'Write the follow-up.'

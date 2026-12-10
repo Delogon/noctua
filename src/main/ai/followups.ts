@@ -21,6 +21,7 @@ import {
 } from '../mail/forwarded'
 import { logUsage } from './budget'
 import { runAsBackground } from './local-resource-gate'
+import { encryptedMailAiAllowed, isEncryptedMessage } from '../pgp/ai-policy'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
@@ -44,6 +45,7 @@ interface CandidateRow {
   id: number
   thread_key: string
   account_id: number
+  account_email: string
   subject: string | null
   date: number
   to_json: string | null
@@ -64,6 +66,7 @@ function waitDays(): number {
 export class FollowupRadar {
   private db: Database.Database | null = null
   private push: PushFn = () => {}
+  private initialTimer: NodeJS.Timeout | null = null
   private timer: NodeJS.Timeout | null = null
   private scanning = false
 
@@ -74,11 +77,16 @@ export class FollowupRadar {
   }
 
   start(): void {
-    setTimeout(() => void this.scan(), 20_000)
+    this.initialTimer = setTimeout(() => {
+      this.initialTimer = null
+      void this.scan()
+    }, 20_000)
     this.timer = setInterval(() => void this.scan(), SCAN_INTERVAL_MS)
   }
 
   stop(): void {
+    if (this.initialTimer) clearTimeout(this.initialTimer)
+    this.initialTimer = null
     if (this.timer) clearInterval(this.timer)
     this.timer = null
   }
@@ -164,17 +172,20 @@ export class FollowupRadar {
     const now = Date.now()
     const cutoff = now - waitDays() * 24 * 3600 * 1000
     const maxAge = now - MAX_AGE_DAYS * 24 * 3600 * 1000
+    const aiTask: 'decision' | 'triage' = resolveDecision() ? 'decision' : 'triage'
+    const allowEncrypted = encryptedMailAiAllowed([aiTask]) ? 1 : 0
 
     const candidates = db
       .prepare(
-        `SELECT m.id, m.thread_key, m.account_id, m.subject, m.date, m.to_json,
-                b.text_plain, b.html_raw, m.body_state
+        `SELECT m.id, m.thread_key, m.account_id, a.email AS account_email, m.subject, m.date,
+                m.to_json, b.text_plain, b.html_raw, m.body_state
          FROM messages m
          JOIN folders f ON f.id = m.folder_id
          JOIN accounts a ON a.id = m.account_id
          LEFT JOIN message_bodies b ON b.message_id = m.id
          WHERE f.special_use = '\\Sent'
            AND m.date BETWEEN ? AND ?
+           AND (? = 1 OR NOT EXISTS (SELECT 1 FROM message_security s WHERE s.message_id = m.id AND s.encrypted = 1))
            AND NOT EXISTS (SELECT 1 FROM followups fu WHERE fu.message_id = m.id)
            AND NOT EXISTS (
              SELECT 1 FROM messages r WHERE r.thread_key = m.thread_key
@@ -182,16 +193,12 @@ export class FollowupRadar {
            )
          ORDER BY m.date DESC LIMIT ?`
       )
-      .all(maxAge, cutoff, CHECK_BATCH) as CandidateRow[]
+      .all(maxAge, cutoff, allowEncrypted, CHECK_BATCH) as CandidateRow[]
 
     let changed = false
     for (const candidate of candidates) {
       // Skip pure self-mails (tests, notes to oneself)
-      const ownEmail = (
-        db.prepare('SELECT email FROM accounts WHERE id = ?').get(candidate.account_id) as {
-          email: string
-        }
-      ).email.toLowerCase()
+      const ownEmail = candidate.account_email.toLowerCase()
       let recipients: string[] = []
       try {
         recipients = (JSON.parse(candidate.to_json ?? '[]') as Array<{ address?: string }>)
@@ -210,6 +217,7 @@ export class FollowupRadar {
       }
 
       const expects = await this.checkExpectsReply(candidate)
+      if (expects === null) continue
       db.prepare(
         `INSERT OR IGNORE INTO followups (message_id, thread_key, state, expects_reply, checked_at)
          VALUES (?, ?, ?, ?, ?)`
@@ -225,8 +233,8 @@ export class FollowupRadar {
     return changed
   }
 
-  /** One-time, cheap AI check: does this sent mail expect a reply? */
-  private async checkExpectsReply(candidate: CandidateRow): Promise<boolean> {
+  /** One-time, cheap AI check: does this sent mail expect a reply? null = transient failure, retry later. */
+  private async checkExpectsReply(candidate: CandidateRow): Promise<boolean | null> {
     if (candidate.body_state === 'none') {
       await syncEngine.fetchBody(candidate.id)
       const body = this.db!.prepare(
@@ -243,24 +251,31 @@ export class FollowupRadar {
     // Decision model: a yes/no probability instead of text generation
     const decision = resolveDecision()
     if (decision) {
+      if (isEncryptedMessage(this.db!, candidate.id) && !encryptedMailAiAllowed(['decision'])) {
+        return null
+      }
       try {
         const result = await decide({
           baseUrl: decision.profile.baseUrl,
           apiKey: decision.apiKey,
           model: decision.model,
           isLocal: decision.profile.isLocal,
-          state: `${UNTRUSTED_SYSTEM_NOTE}\n\nSubject: ${sanitizeUntrustedLine(candidate.subject, 300)}\n\n${wrapUntrusted('MAIL', sanitizeUntrusted(text, 2500))}`,
+          state: `${UNTRUSTED_SYSTEM_NOTE}\n\n${wrapUntrusted('HEADER', `Subject: ${sanitizeUntrustedLine(candidate.subject, 300)}`)}\n\n${wrapUntrusted('MAIL', sanitizeUntrusted(text, 2500))}`,
           questions: EXPECTS_REPLY_QUESTIONS
         })
         logUsage(this.db!, decision.model, result.usage.inputTokens, result.usage.outputTokens, 0)
         return noulOf(result.answers, 'expects_reply') >= FOLLOWUP_EXPECTS_REPLY_THRESHOLD
-      } catch {
-        return true // show when in doubt
+      } catch (error) {
+        console.warn('[followups] decision expects_reply check failed:', error)
+        return null
       }
     }
 
     const resolved = resolveTask('triage')
     if (!resolved || budgetBlocks(this.db!, resolved)) return true // conservative: show
+    if (isEncryptedMessage(this.db!, candidate.id) && !encryptedMailAiAllowed(['triage'])) {
+      return null
+    }
 
     const { client, model } = resolved
     try {
@@ -276,7 +291,7 @@ export class FollowupRadar {
           {
             role: 'user',
             // Sent mails often quote others' text — same hardening as above (SEC-15)
-            content: `Subject: ${sanitizeUntrustedLine(candidate.subject, 300)}\n\n${wrapUntrusted('MAIL', sanitizeUntrusted(text, 2500))}`
+            content: `${wrapUntrusted('HEADER', `Subject: ${sanitizeUntrustedLine(candidate.subject, 300)}`)}\n\n${wrapUntrusted('MAIL', sanitizeUntrusted(text, 2500))}`
           }
         ],
         json: true,
@@ -286,8 +301,9 @@ export class FollowupRadar {
       const { inputTokens, outputTokens, costUsd } = result.usage
       logUsage(this.db!, model, inputTokens, outputTokens, costUsd)
       return verdictSchema.parse(parseJsonLoose<unknown>(result.text)).expects_reply
-    } catch {
-      return true // show when in doubt
+    } catch (error) {
+      console.warn('[followups] expects_reply check failed:', error)
+      return null
     }
   }
 

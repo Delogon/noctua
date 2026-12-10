@@ -397,7 +397,7 @@ export async function runTriage(db: Database.Database, messageId: number): Promi
     })
   }
 
-  if (!resolved) return 'skipped-no-client'
+  if (!resolved || budgetBlocks(db, resolved)) return 'skipped-no-client'
   const { client, model } = resolved
 
   let lastError = ''

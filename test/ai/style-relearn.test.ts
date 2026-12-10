@@ -128,4 +128,32 @@ describe('relearnStyle — uses the configured drafting provider', () => {
       reason: 'local-only'
     })
   })
+
+  it('skips PGP-encrypted sent mails when drafting uses an external provider', async () => {
+    db = createTestDb()
+    const cloud = createProfile({
+      name: 'Cloud',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      apiStyle: 'chat',
+      isLocal: false
+    })
+    setTaskAssignment('draft', cloud.id, 'anthropic/claude-sonnet-4')
+    const accountId = seedAccount(db)
+    const sent = seedFolder(db, accountId, '\\Sent')
+    const encryptedId = upsertEnvelope(
+      db,
+      accountId,
+      sent,
+      makeEnvelope({ uid: 200, messageId: '<secret@example.org>' })
+    )!.messageId
+    db.prepare(
+      'INSERT INTO message_bodies (message_id, text_plain, html_raw) VALUES (?, ?, NULL)'
+    ).run(encryptedId, 'Hallo geheim,\n\ndas darf nicht an eine externe KI gehen.\n\nViele Grüße')
+    db.prepare(
+      'INSERT INTO message_security (message_id, format, encrypted, decryption, signature, checked_at) VALUES (?, ?, 1, ?, ?, ?)'
+    ).run(encryptedId, 'pgp-mime', 'ok', 'none', Date.now())
+
+    await expect(relearnStyle(db, accountId)).resolves.toEqual({ ok: false, reason: 'no-sent' })
+    expect(fakeCreate).not.toHaveBeenCalled()
+  })
 })

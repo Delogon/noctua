@@ -7,7 +7,7 @@ import { isUserAuthoredMail } from '../db/repos/tasks'
 import { isValidIana } from '../calendar/tz'
 import { storeEventSuggestions, type ResolvedEvent } from '../calendar/event-suggestions'
 import { getTriageProvider } from './openrouter'
-import { resolveTask } from './providers/registry'
+import { budgetBlocks, resolveTask } from './providers/registry'
 import { logUsage } from './budget'
 import {
   UNTRUSTED_SYSTEM_NOTE,
@@ -273,8 +273,13 @@ export interface EventsPromptInput {
 export function buildEventsPrompt(input: EventsPromptInput): string {
   const ref = input.dateMs ?? Date.now()
   return [
-    `From: ${sanitizeUntrustedLine(input.fromName, 120)} <${sanitizeUntrustedLine(input.fromAddr ?? 'unknown', 200)}>`,
-    `Subject: ${sanitizeUntrustedLine(input.subject, 300) || '(no subject)'}`,
+    wrapUntrusted(
+      'HEADER',
+      [
+        `From: ${sanitizeUntrustedLine(input.fromName, 120)} <${sanitizeUntrustedLine(input.fromAddr ?? 'unknown', 200)}>`,
+        `Subject: ${sanitizeUntrustedLine(input.subject, 300) || '(no subject)'}`
+      ].join('\n')
+    ),
     `Date of the email: ${localStamp(ref)}`,
     '',
     'REFERENCE CALENDAR (from the email date):',
@@ -356,9 +361,9 @@ export async function runEventExtraction(
     return 'skipped-unsupported'
   }
 
-  // Local only / missing key / no model → like triage: pause, don't burn
+  // Local only / missing key / no model / budget → like triage: pause, don't burn
   const resolved = resolveTask('triage')
-  if (!resolved) return 'skipped-no-client'
+  if (!resolved || budgetBlocks(db, resolved)) return 'skipped-no-client'
   const { client, model } = resolved
 
   const mailMs = row.date ?? row.internal_date ?? Date.now()

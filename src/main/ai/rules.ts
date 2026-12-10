@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
-import { requireTask, resolveDecision } from './providers/registry'
+import { requireTaskWithBudget, resolveDecision } from './providers/registry'
 import {
   decide,
   decideEach,
@@ -131,7 +131,7 @@ export async function draftRule(
   db: Database.Database,
   text: string
 ): Promise<{ name: string; description: string; rule: RuleJson }> {
-  const { client, model } = requireTask('draft')
+  const { client, model } = requireTaskWithBudget(db, 'draft')
   const result = await client.complete({
     model,
     messages: [
@@ -290,8 +290,13 @@ export async function evaluateAiConditions(
   const state = [
     UNTRUSTED_SYSTEM_NOTE,
     '',
-    `From: ${sanitizeUntrustedLine(body.from_name, 120)} <${sanitizeUntrustedLine(body.from_addr ?? 'unknown', 200)}>`,
-    `Subject: ${sanitizeUntrustedLine(body.subject, 300) || '(no subject)'}`,
+    wrapUntrusted(
+      'HEADER',
+      [
+        `From: ${sanitizeUntrustedLine(body.from_name, 120)} <${sanitizeUntrustedLine(body.from_addr ?? 'unknown', 200)}>`,
+        `Subject: ${sanitizeUntrustedLine(body.subject, 300) || '(no subject)'}`
+      ].join('\n')
+    ),
     '',
     wrapUntrusted('MAIL', sanitizeUntrusted(text, 6000) || '(no text content)')
   ].join('\n')
