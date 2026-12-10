@@ -98,6 +98,10 @@ export class StartupBackgroundScheduler {
     // Absolute milestone on the main monotonic clock (compare with
     // startup.main.readyToShow / windowShown, never with renderer values).
     metrics.record('startup.background.armed', this.armedAt)
+    if (this.started) {
+      this.bufferedSignal = false
+      return
+    }
     this.fallbackHandle = this.deps.timers.set(() => {
       this.fallbackHandle = null
       metrics.count('startup.background.fallbackUsed')
@@ -105,6 +109,7 @@ export class StartupBackgroundScheduler {
     }, this.deps.fallbackDelayMs)
     if (this.bufferedSignal) {
       this.bufferedSignal = false
+      metrics.record('startup.main.inboxUsable', this.now())
       this.begin('renderer-inbox-usable')
     }
   }

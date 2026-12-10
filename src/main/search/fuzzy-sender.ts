@@ -199,11 +199,7 @@ function tryIncrementalUpdate(
     const [addr, name] = delta[i]
     const existingIndex = cached.senderIndexByAddr.get(addr)
     if (existingIndex !== undefined) {
-      const existing = cached.senders[existingIndex]
-      existing.weight += 1
-      if (name !== null && (existing.name === null || name > existing.name)) {
-        existing.name = name
-      }
+      cached.senders[existingIndex].weight += 1
     } else {
       const nextIndex = cached.senders.length
       const next: SenderRow = { addr, name, weight: 1 }
@@ -377,6 +373,8 @@ function querySenderMessageIds(
            AND m.draft = 0
            AND lower(replace(coalesce(f.special_use, ''), char(92), ''))
                NOT IN ('junk', 'spam', 'trash', 'drafts')
+           AND lower(trim(f.path))
+               NOT IN ('junk', 'spam', 'trash', 'drafts', 'entwürfe', 'papierkorb')
            AND (? IS NULL OR m.account_id = ?)
          ORDER BY coalesce(m.date, m.internal_date, 0) DESC
          LIMIT ?`
@@ -427,7 +425,13 @@ export function fuzzySenderThreadKeys(
       .prepare(
         `SELECT m.thread_key, max(coalesce(m.date, m.internal_date, 0)) AS newest
          FROM messages m
+         JOIN folders f ON f.id = m.folder_id
          WHERE lower(m.from_addr) IN (${placeholders})
+           AND m.draft = 0
+           AND lower(replace(coalesce(f.special_use, ''), char(92), ''))
+               NOT IN ('junk', 'spam', 'trash', 'drafts')
+           AND lower(trim(f.path))
+               NOT IN ('junk', 'spam', 'trash', 'drafts', 'entwürfe', 'papierkorb')
          GROUP BY m.thread_key
          ORDER BY newest DESC
          LIMIT ?`

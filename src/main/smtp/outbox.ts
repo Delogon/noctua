@@ -113,23 +113,32 @@ class OutboxWorker {
    * 'sent'. Otherwise 'unknown' — the user decides, we never blindly resend.
    */
   recoverInterrupted(): void {
-    const rows = this.db!.prepare(
-      `SELECT id, account_id, message_id, state FROM outbox WHERE state IN ('sending', 'unknown')`
-    ).all() as Array<{ id: number; account_id: number; message_id: string | null; state: string }>
-    for (const row of rows) {
-      if (row.message_id && this.isInSentFolder(row.account_id, row.message_id)) {
-        this.db!.prepare(`UPDATE outbox SET state = 'sent' WHERE id = ?`).run(row.id)
-        this.push('outbox:changed', { outboxId: row.id, state: 'sent' })
-      } else if (row.state === 'sending') {
-        this.db!.prepare(`UPDATE outbox SET state = 'unknown', last_error = ? WHERE id = ?`).run(
-          'Versand unterbrochen — Ausgang ungewiss',
-          row.id
-        )
-        this.push('outbox:changed', { outboxId: row.id, state: 'unknown' })
-      } else {
-        this.push('outbox:changed', { outboxId: row.id, state: 'unknown' })
+    const notifications: Array<{ outboxId: number; state: 'sent' | 'unknown' }> = []
+    this.db!.transaction(() => {
+      const rows = this.db!.prepare(
+        `SELECT id, account_id, message_id, state FROM outbox WHERE state IN ('sending', 'unknown')`
+      ).all() as Array<{
+        id: number
+        account_id: number
+        message_id: string | null
+        state: string
+      }>
+      for (const row of rows) {
+        if (row.message_id && this.isInSentFolder(row.account_id, row.message_id)) {
+          this.db!.prepare(`UPDATE outbox SET state = 'sent' WHERE id = ?`).run(row.id)
+          notifications.push({ outboxId: row.id, state: 'sent' })
+        } else if (row.state === 'sending') {
+          this.db!.prepare(`UPDATE outbox SET state = 'unknown', last_error = ? WHERE id = ?`).run(
+            'Versand unterbrochen — Ausgang ungewiss',
+            row.id
+          )
+          notifications.push({ outboxId: row.id, state: 'unknown' })
+        } else {
+          notifications.push({ outboxId: row.id, state: 'unknown' })
+        }
       }
-    }
+    })()
+    for (const item of notifications) this.push('outbox:changed', item)
   }
 
   private isInSentFolder(accountId: number, messageId: string): boolean {
@@ -169,13 +178,13 @@ class OutboxWorker {
     accountId: number | null
     draft: (OutboxPayload & { bcc: string[] }) | null
   } {
+    // Single atomic transition: prevents racing processDue() from sending while
+    // cancel() reports success and reopens the draft.
     const row = this.db!.prepare(
-      `SELECT account_id, payload_json, state FROM outbox WHERE id = ?`
-    ).get(outboxId) as { account_id: number; payload_json: string; state: string } | undefined
-    if (!row || row.state !== 'pending') return { ok: false, accountId: null, draft: null }
-    this.db!.prepare(`UPDATE outbox SET state = 'canceled' WHERE id = ? AND state = 'pending'`).run(
-      outboxId
-    )
+      `UPDATE outbox SET state = 'canceled' WHERE id = ? AND state = 'pending'
+         RETURNING account_id, payload_json`
+    ).get(outboxId) as { account_id: number; payload_json: string } | undefined
+    if (!row) return { ok: false, accountId: null, draft: null }
     this.push('outbox:changed', { outboxId, state: 'canceled' })
     const draft = JSON.parse(row.payload_json) as Omit<OutboxPayload, 'bcc'> & { bcc?: string[] }
     return { ok: true, accountId: row.account_id, draft: { ...draft, bcc: draft.bcc ?? [] } }
@@ -229,16 +238,16 @@ class OutboxWorker {
       // state but never got to see it so far (QA finding).
       this.push('outbox:changed', { outboxId: row.id, state: 'sending' })
 
-      const payload = JSON.parse(row.payload_json) as Omit<OutboxPayload, 'bcc'> & {
-        bcc?: string[]
-      }
-      const mail: OutgoingMail = {
-        accountId: row.account_id,
-        ...payload,
-        bcc: payload.bcc ?? [],
-        ...(row.message_id ? { messageId: row.message_id } : {})
-      }
       try {
+        const payload = JSON.parse(row.payload_json) as Omit<OutboxPayload, 'bcc'> & {
+          bcc?: string[]
+        }
+        const mail: OutgoingMail = {
+          accountId: row.account_id,
+          ...payload,
+          bcc: payload.bcc ?? [],
+          ...(row.message_id ? { messageId: row.message_id } : {})
+        }
         await sendMail(this.db!, mail)
         this.db!.prepare(`UPDATE outbox SET state = 'sent' WHERE id = ?`).run(row.id)
         try {

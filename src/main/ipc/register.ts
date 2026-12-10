@@ -74,6 +74,7 @@ export function pushToWindow<C extends PushChannel>(
   payload: PushPayload<C>
 ): void {
   if (window.isDestroyed()) return
+  if (appLock.isLocked() && channel !== 'appLock:changed') return
   metrics.count(`push.${channel}`)
   window.webContents.send(channel, payload)
 }

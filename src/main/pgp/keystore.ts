@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import * as openpgp from 'openpgp'
 import { deleteSecret, getSecret, setSecret } from '../auth/secrets'
@@ -374,7 +374,7 @@ export async function exportOwnKeyBackup(
   const keys = await unlockedOwnKeys(db)
   const key = keys.find((k) => fpr(k) === fingerprint)
   if (!key) throw new Error('Schlüssel nicht gefunden')
-  const digits = Array.from(randomBytes(36), (b) => String(b % 10)).join('')
+  const digits = Array.from({ length: 36 }, () => String(randomInt(0, 10))).join('')
   const recoveryCode = digits.match(/.{4}/g)!.join('-')
   const locked = await openpgp.encryptKey({ privateKey: key, passphrase: recoveryCode })
   db.prepare('UPDATE pgp_own_keys SET backed_up_at = ? WHERE fingerprint = ?').run(

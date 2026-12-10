@@ -1,7 +1,13 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
-import { emailFromIdToken, googleAccessToken, googleAuthUrl, pkcePair } from '@main/auth/google'
+import {
+  emailFromIdToken,
+  googleAccessToken,
+  googleAuthUrl,
+  pkcePair,
+  resolveGoogleClient
+} from '@main/auth/google'
 import { setSecret, getSecret } from '@main/auth/secrets'
 import { createTestDb, closeTestDb } from '../helpers/db'
 
@@ -124,5 +130,16 @@ describe('google-auth', () => {
 
     await expect(googleAccessToken('widerrufen@gmail.com')).rejects.toThrow(/widerrufen/)
     expect(getSecret('google:refresh:widerrufen@gmail.com')).toBeNull()
+  })
+
+  it('never pairs a custom setting clientId with org or default clientSecret', () => {
+    const resolved = resolveGoogleClient(
+      { clientId: 'custom-client.apps.googleusercontent.com', clientSecret: null },
+      null
+    )
+    expect(resolved).toEqual({
+      clientId: 'custom-client.apps.googleusercontent.com',
+      clientSecret: ''
+    })
   })
 })

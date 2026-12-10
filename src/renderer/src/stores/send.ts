@@ -263,11 +263,15 @@ export function useOutboxEchoLifecycle(): void {
               void invoke('messages:action', {
                 messageIds: staged.messageIds,
                 action: 'archive'
-              }).then(() => {
-                removeDraft(staged.threadKey)
-                usePaper.getState().setThreadHidden(staged.threadKey, false)
-                void queryClient.invalidateQueries({ queryKey: ['threads'] })
               })
+                .then(() => {
+                  removeDraft(staged.threadKey)
+                  return queryClient.refetchQueries({ queryKey: ['threads'] })
+                })
+                .catch(() => undefined)
+                .finally(() => {
+                  usePaper.getState().setThreadHidden(staged.threadKey, false)
+                })
             }
           } else if (state === 'unknown') {
             // Outcome uncertain: show the thread again, but don't automatically

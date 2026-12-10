@@ -231,7 +231,12 @@ export async function runThreatCheck(
     body: `Content:\n${wrapUntrusted('MAIL', body || '(no text content)')}`,
     bodyShort: `Content (excerpt):\n${wrapUntrusted('MAIL', body.slice(0, 2000) || '(no text content)')}`
   }
-  const params = { baseUrl: cfg.profile.baseUrl, apiKey: cfg.apiKey, model: cfg.model }
+  const params = {
+    baseUrl: cfg.profile.baseUrl,
+    apiKey: cfg.apiKey,
+    model: cfg.model,
+    isLocal: cfg.profile.isLocal
+  }
 
   let result: {
     answers: Awaited<ReturnType<typeof decide>>['answers']

@@ -88,4 +88,14 @@ describe('draft-autosave', () => {
     vi.advanceTimersByTime(1000)
     expect(saveCalls()).toHaveLength(1)
   })
+
+  it('does not fire drafts:save when removeDraft precedes resetComp on discard', () => {
+    usePaper.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
+    removeDraft('t1')
+    usePaper.getState().resetComp()
+    vi.advanceTimersByTime(1000)
+
+    expect(saveCalls()).toHaveLength(0)
+    expect(deleteCalls()).toEqual([['drafts:delete', { threadKey: 't1' }]])
+  })
 })

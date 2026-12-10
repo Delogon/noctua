@@ -92,7 +92,7 @@ export function installAppMenu(push: PushFn, getWindow: () => BrowserWindow | nu
 
   const send = (action: PushPayload<'app:menuAction'>['action']): void => {
     const win = getWindow()
-    if (win) {
+    if (win && !win.isDestroyed()) {
       win.show()
       win.focus()
     }

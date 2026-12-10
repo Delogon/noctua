@@ -259,9 +259,10 @@ export function migratePlaintextToEncrypted(
     chmodSync(dbPath, 0o600)
     fsyncDir(dirname(dbPath))
   } catch (error) {
-    // Source is unchanged and stays authoritative; discard the working copy.
+    // Source is unchanged and stays authoritative; discard working copy and plaintext backup.
     unlinkQuiet(tmp)
     removeSidecars(tmp)
+    unlinkQuiet(backup)
     throw error
   }
 }

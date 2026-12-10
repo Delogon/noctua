@@ -36,6 +36,10 @@ function octets(value: asn1js.OctetString): Buffer {
   return Buffer.concat((value.valueBlock.value as asn1js.OctetString[]).map((part) => octets(part)))
 }
 
+/** Upper bound on untrusted PKCS#12 KDF iterations to prevent main-thread CPU DoS. */
+export const MAX_LEGACY_P12_ITERATIONS = 2_000_000
+const OID_SHA1 = '1.3.14.3.2.26'
+
 /** RFC 7292 B.2 with SHA-1 (u = 20, v = 64). id 1 = key, 2 = IV, 3 = MAC key. */
 export function pkcs12Kdf(
   password: string,
@@ -44,6 +48,9 @@ export function pkcs12Kdf(
   iterations: number,
   length: number
 ): Buffer {
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_LEGACY_P12_ITERATIONS) {
+    throw new Error(`PKCS#12: ungültige Iterationszahl (${iterations})`)
+  }
   const u = 20
   const v = 64
   // BMPString, big endian, with two zero bytes at the end
@@ -243,12 +250,15 @@ export function readLegacyP12(
   // The MAC tells a wrong password apart from a broken file
   if (pfx.macData) {
     const mac = pfx.macData
-    const salt = octets(mac.macSalt)
-    const key = pkcs12Kdf(password, salt, 3, mac.iterations ?? 1, 20)
-    const expected = octets(mac.mac.digest)
-    const actual = createHmac('sha1', key).update(authBytes).digest()
-    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-      throw new LegacyP12PasswordError('mac')
+    const digestOid = mac.mac.digestAlgorithm.algorithmId
+    if (digestOid === OID_SHA1) {
+      const salt = octets(mac.macSalt)
+      const key = pkcs12Kdf(password, salt, 3, mac.iterations ?? 1, 20)
+      const expected = octets(mac.mac.digest)
+      const actual = createHmac('sha1', key).update(authBytes).digest()
+      if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+        throw new LegacyP12PasswordError('mac')
+      }
     }
   }
   const certs: Buffer[] = []

@@ -59,6 +59,7 @@ export function WaitingSheet(): React.JSX.Element {
   const signature = useAccountSignature(account)
   const composerRef = useRef<MailComposerHandle>(null)
   const transcriptionOpRef = useRef(0)
+  const generationRequestRef = useRef(0)
   const [hasRetryableRecording, setHasRetryableRecording] = useState(false)
   const lastRecordingRef = useRef<{ blob: Blob; messageId: number; seconds: number } | null>(null)
   const { bars, takeRecording } = useListeningAudio(
@@ -97,6 +98,7 @@ export function WaitingSheet(): React.JSX.Element {
 
   // ── Drafting (auto-draft and ⌘J with the editor text as basis) ──
   const generate = useCallback((messageId: number, idea?: string): void => {
+    const requestId = ++generationRequestRef.current
     const st = useNudge.getState()
     const keepOriginal = idea !== undefined && st.messageId === messageId
     st.setNudge({
@@ -117,10 +119,12 @@ export function WaitingSheet(): React.JSX.Element {
       idea?.trim() ? { messageId, idea: idea.trim() } : { messageId }
     )
       .then(({ draftId }) => {
+        if (generationRequestRef.current !== requestId) return
         const cur = useNudge.getState()
         if (cur.messageId === messageId && cur.mode === 'drafting') cur.setNudge({ draftId })
       })
       .catch((err) => {
+        if (generationRequestRef.current !== requestId) return
         const cur = useNudge.getState()
         if (cur.messageId !== messageId) return
         cur.setNudge({
@@ -140,6 +144,7 @@ export function WaitingSheet(): React.JSX.Element {
     if (!sel) return
     const st = useNudge.getState()
     if (st.messageId === sel.messageId) return
+    generationRequestRef.current += 1
     flushSave()
     st.resetNudge(sel.messageId)
     if (nudgedToday(sel.nudgedAt)) return
@@ -474,6 +479,7 @@ export function WaitingSheet(): React.JSX.Element {
     const st = useNudge.getState()
     if (st.messageId !== sel.messageId || st.mode === 'sending') return
     transcriptionOpRef.current += 1
+    generationRequestRef.current += 1
     if (st.mode === 'listening') void takeRecording()
     if (st.mode === 'drafting') {
       st.setNudge({

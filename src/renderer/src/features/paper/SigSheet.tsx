@@ -116,7 +116,21 @@ export function SigSheet(): React.JSX.Element {
   const profile = useStyleProfile(account?.id ?? null)
   const [cfg, setCfg] = useState<SigConfig | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingSaves = useRef(
+    new Map<number, { timer: ReturnType<typeof setTimeout>; flush: () => void }>()
+  )
+
+  // Flush any pending per-account plaintext signature syncs on unmount
+  useEffect(() => {
+    const map = pendingSaves.current
+    return () => {
+      for (const entry of map.values()) {
+        clearTimeout(entry.timer)
+        entry.flush()
+      }
+      map.clear()
+    }
+  }, [])
 
   // Discard the old configuration when the address changes (render adjustment)
   const [cfgAccountId, setCfgAccountId] = useState(account?.id)
@@ -128,7 +142,9 @@ export function SigSheet(): React.JSX.Element {
   // Load the configuration of the selected address
   useEffect(() => {
     if (!account) return
+    let cancelled = false
     void invoke('settings:get', { key: `sig.${account.id}` }).then((r) => {
+      if (cancelled) return
       if (r.value) {
         try {
           setCfg(JSON.parse(r.value) as SigConfig)
@@ -144,6 +160,9 @@ export function SigSheet(): React.JSX.Element {
       }
       setCfg(base)
     })
+    return () => {
+      cancelled = true
+    }
     // Deliberately bound only to the account ID: a new account object after every
     // refetch must not reload the configuration.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,19 +172,26 @@ export function SigSheet(): React.JSX.Element {
   const persist = (next: SigConfig): void => {
     if (accountId === undefined) return
     setCfg(next)
-    if (saveTimer.current) clearTimeout(saveTimer.current)
     const serialized = JSON.stringify(next)
     queryClient.setQueryData(['signature', accountId], { value: serialized })
     // Save the full configuration immediately: the composer may be opened or a
     // mail sent right afterwards. Only the derived plaintext signature and the
-    // accounts query are updated in a batch.
+    // accounts query are updated in a batch, keyed per account so switching
+    // accounts never drops another account's pending sync.
     void invoke('settings:set', { key: `sig.${accountId}`, value: serialized })
-    saveTimer.current = setTimeout(() => {
+    const existing = pendingSaves.current.get(accountId)
+    if (existing) clearTimeout(existing.timer)
+    const targetAccountId = accountId
+    const signatureText = renderSignatureText(next) || null
+    const flush = (): void => {
+      pendingSaves.current.delete(targetAccountId)
       void invoke('accounts:update', {
-        accountId: accountId,
-        signature: renderSignatureText(next) || null
+        accountId: targetAccountId,
+        signature: signatureText
       }).then(() => void queryClient.invalidateQueries({ queryKey: ['accounts'] }))
-    }, 400)
+    }
+    const timer = setTimeout(flush, 400)
+    pendingSaves.current.set(targetAccountId, { timer, flush })
   }
 
   if (!account || !cfg) {

@@ -234,7 +234,7 @@ function messageIdHeader(db: Database.Database, t: TaskRow): string | null {
 }
 
 /** Create a task from a server VTODO; with a back link to the mail if it is known locally. */
-function insertTaskFromTodo(db: Database.Database, f: TodoFields, now: number): number {
+function insertTaskFromTodo(db: Database.Database, f: TodoFields, now: number): number | null {
   let source: { id: number; accountId: number } | null = null
   if (f.messageId) {
     const rows = db
@@ -266,7 +266,8 @@ function insertTaskFromTodo(db: Database.Database, f: TodoFields, now: number): 
       )
   let res = source ? insert('mail', source.id, source.accountId) : null
   if (!res || res.changes === 0) res = insert('manual', null, null)
-  return Number(res.lastInsertRowid)
+  // SQLite preserves the previous connection-wide last_insert_rowid() when INSERT OR IGNORE skips a row.
+  return res.changes > 0 ? Number(res.lastInsertRowid) : null
 }
 
 /**
@@ -402,7 +403,7 @@ export function reconcileTasks(
         continue
       }
       const id = insertTaskFromTodo(db, server, now)
-      if (id > 0) {
+      if (id !== null && id > 0) {
         setMapping.run(id, cal.id, obj.uid, fieldsHash(server), obj.etag, now)
         tasksChanged = true
       }

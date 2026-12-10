@@ -169,4 +169,17 @@ describe('owl-store', () => {
       mailbox: 'inbox'
     })
   })
+
+  it('ignores stale setChatId and failAsk resolutions after newQuestion()', () => {
+    useOwl.getState().beginAsk('erste Frage')
+    const staleSeq = useOwl.getState().askSeq
+    useOwl.getState().newQuestion()
+
+    useOwl.getState().setChatId('old-chat', staleSeq)
+    expect(useOwl.getState().chatId).toBeNull()
+
+    useOwl.getState().failAsk('stale error', staleSeq)
+    expect(useOwl.getState().askError).toBeNull()
+    expect(useOwl.getState().query).toBe('')
+  })
 })

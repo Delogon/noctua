@@ -1333,11 +1333,11 @@ export function EmailSheet(): React.JSX.Element {
     transcriptionOpRef.current += 1
     generationRequestRef.current += 1
     setHasRetryableRecording(false)
-    resetComp()
     if (threadKey) {
       removeDraft(threadKey)
       useComposerAttachments.getState().clear(threadKey)
     }
+    resetComp()
     requestAnimationFrame(() => composerRef.current?.focus())
   }, [resetComp, threadKey])
 
@@ -1499,7 +1499,10 @@ export function EmailSheet(): React.JSX.Element {
         void queryClient.invalidateQueries({ queryKey: ['mboxCounts'] })
       })
       setSelThreadKey(next && next.threadKey !== threadKey ? next.threadKey : null)
-      if (usePaper.getState().comp.threadKey === threadKey) resetComp()
+      if (usePaper.getState().comp.threadKey === threadKey) {
+        removeDraft(threadKey)
+        resetComp()
+      }
     },
     [threadKey, messages.data, threads.data, setSelThreadKey, resetComp, toastNow, t, queryClient]
   )

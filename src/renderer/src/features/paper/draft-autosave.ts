@@ -16,14 +16,19 @@ const DEBOUNCE_MS = 700
 let timer: ReturnType<typeof setTimeout> | null = null
 let pending: { threadKey: string; text: string; html: string } | null = null
 let notifyChanged: (() => void) | null = null
+let suppressedThreadKey: string | null = null
 
-function flush(): void {
+function clearPending(): void {
   if (timer) {
     clearTimeout(timer)
     timer = null
   }
-  const p = pending
   pending = null
+}
+
+function flush(): void {
+  const p = pending
+  clearPending()
   if (!p) return
   void invoke('drafts:save', p).then(() => notifyChanged?.())
 }
@@ -37,15 +42,11 @@ function schedule(threadKey: string, text: string, html: string): void {
 /**
  * Removes a thread's saved draft and discards any still pending save so it
  * does not revive it (send, discard, delete from the owl rail).
+ * Calling removeDraft before resetComp suppresses the synchronous save-on-reset.
  */
 export function removeDraft(threadKey: string): void {
-  if (pending?.threadKey === threadKey) {
-    pending = null
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
-    }
-  }
+  if (pending?.threadKey === threadKey) clearPending()
+  if (usePaper.getState().comp.threadKey === threadKey) suppressedThreadKey = threadKey
   void invoke('drafts:delete', { threadKey }).then(() => notifyChanged?.())
 }
 
@@ -55,21 +56,27 @@ export function removeDraft(threadKey: string): void {
  */
 export function initDraftAutosave(onChanged: () => void): () => void {
   notifyChanged = onChanged
-  return usePaper.subscribe((state, prev) => {
+  const unsubscribe = usePaper.subscribe((state, prev) => {
     const c = state.comp
     const p = prev.comp
     if (c === p) return
 
     // Thread switch or reset: save the previous thread's latest state right
-    // away — except when sending, where the send path deletes the draft.
-    if (p.threadKey && p.threadKey !== c.threadKey && p.mode !== 'sending') {
-      if (p.text.trim()) schedule(p.threadKey, p.text, p.html)
-      flush()
+    // away — except when sending or explicitly discarding via removeDraft.
+    if (p.threadKey && p.threadKey !== c.threadKey) {
+      if (suppressedThreadKey === p.threadKey) {
+        suppressedThreadKey = null
+        if (pending?.threadKey === p.threadKey) clearPending()
+      } else if (p.mode !== 'sending') {
+        if (p.text.trim()) schedule(p.threadKey, p.text, p.html)
+        flush()
+      }
     }
 
     if (!c.threadKey || c.mode === 'sending') return
     if (c.threadKey === p.threadKey && c.text === p.text && c.html === p.html) return
 
+    if (suppressedThreadKey === c.threadKey) suppressedThreadKey = null
     if (c.text.trim()) {
       schedule(c.threadKey, c.text, c.html)
     } else if (c.threadKey === p.threadKey && p.text.trim()) {
@@ -77,4 +84,10 @@ export function initDraftAutosave(onChanged: () => void): () => void {
       removeDraft(c.threadKey)
     }
   })
+  return () => {
+    unsubscribe()
+    clearPending()
+    suppressedThreadKey = null
+    notifyChanged = null
+  }
 }

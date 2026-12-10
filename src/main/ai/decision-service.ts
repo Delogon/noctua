@@ -87,6 +87,7 @@ export async function runDecisionTest(
       baseUrl: profile.baseUrl,
       apiKey: getSecret(profileSecretKey(profile)),
       model,
+      isLocal: profile.isLocal,
       state: TEST_STATE,
       questions: TEST_QUESTIONS,
       timeoutMs: 90_000

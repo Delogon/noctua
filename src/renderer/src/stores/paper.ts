@@ -237,12 +237,26 @@ let pendingArchive: {
   timer: ReturnType<typeof setTimeout>
 } | null = null
 
+let afterArchiveCommit: (() => Promise<unknown>) | null = null
+
+/** Registers the query-refetch hook run before unhiding a committed archive/delete. */
+export function setAfterArchiveCommit(fn: (() => Promise<unknown>) | null): void {
+  afterArchiveCommit = fn
+}
+
 function commitArchive(): void {
   if (!pendingArchive) return
-  const { messageIds, action } = pendingArchive
+  const { threadKey, messageIds, action } = pendingArchive
   clearTimeout(pendingArchive.timer)
   pendingArchive = null
   void invoke('messages:action', { messageIds, action })
+    .then(() => afterArchiveCommit?.())
+    .catch(() => undefined)
+    .finally(() => {
+      if (pendingArchive?.threadKey !== threadKey) {
+        usePaper.getState().setThreadHidden(threadKey, false)
+      }
+    })
 }
 
 export const usePaper = create<PaperState>((set, get) => ({

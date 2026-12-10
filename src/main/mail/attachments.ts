@@ -6,7 +6,7 @@ import PostalMime from 'postal-mime'
 import { syncEngine } from '../sync/engine'
 import { sanitizeFilename } from './filename'
 import { openSecureSource } from '../pgp/process'
-import { getDb } from '../db'
+import { normalizeAttachmentBytes, POSTAL_MIME_OPTIONS } from './parser'
 import {
   MAX_OUTGOING_ATTACHMENT_BYTES,
   base64ByteLength,
@@ -28,7 +28,10 @@ interface AttachmentRow {
  * Deliberately simple (whole mail instead of IMAP part fetch) — sufficient for typical
  * sizes; BODYSTRUCTURE part fetching is the documented optimization point.
  */
-async function loadParsedAttachments(messageId: number): Promise<
+async function loadParsedAttachments(
+  db: Database.Database,
+  messageId: number
+): Promise<
   Array<{
     index: number
     filename: string | null
@@ -40,17 +43,16 @@ async function loadParsedAttachments(messageId: number): Promise<
   const raw = await syncEngine.fetchRawSource(messageId)
   if (!raw) throw new Error('Nachricht nicht abrufbar (Konto offline?)')
   // OpenPGP: attachments of an encrypted mail live inside the ciphertext
-  const source = await openSecureSource(getDb(), raw)
-  const email = await PostalMime.parse(source, { maxNestingDepth: 64 })
+  const source = await openSecureSource(db, raw)
+  const email = await PostalMime.parse(source, POSTAL_MIME_OPTIONS)
   return (email.attachments ?? []).map((att, index) => ({
     index,
     filename: att.filename ?? null,
     contentId: att.contentId?.replace(/[<>]/g, '') ?? null,
     mimeType: att.mimeType ?? null,
-    content:
-      att.content instanceof ArrayBuffer
-        ? new Uint8Array(att.content)
-        : new TextEncoder().encode(String(att.content ?? ''))
+    content: normalizeAttachmentBytes(
+      att.content as ArrayBuffer | ArrayBufferView | string | undefined
+    )
   }))
 }
 
@@ -71,7 +73,7 @@ export async function saveAttachment(
   })
   if (canceled || !filePath) return null
 
-  const parsed = await loadParsedAttachments(row.message_id)
+  const parsed = await loadParsedAttachments(db, row.message_id)
   const match = parsed[Number(row.part_id)] ?? parsed.find((p) => p.filename === row.filename)
   if (!match) throw new Error('Anhang im Original nicht gefunden')
   await writeFile(filePath, match.content)
@@ -89,7 +91,7 @@ export async function getInlineImages(
     .prepare('SELECT 1 FROM attachments WHERE message_id = ? AND content_id IS NOT NULL LIMIT 1')
     .get(messageId)
   if (!hasCid) return {}
-  const parsed = await loadParsedAttachments(messageId)
+  const parsed = await loadParsedAttachments(db, messageId)
   const result: Record<string, string> = {}
   for (const att of parsed) {
     if (!att.contentId || !att.mimeType?.startsWith('image/')) continue
@@ -129,7 +131,7 @@ export async function resolveOutgoingAttachments(
     if (!row) throw new Error('Attachment not found')
     let parsed = parsedByMessage.get(row.message_id)
     if (!parsed) {
-      parsed = await loadParsedAttachments(row.message_id)
+      parsed = await loadParsedAttachments(db, row.message_id)
       parsedByMessage.set(row.message_id, parsed)
     }
     const match = parsed[Number(row.part_id)] ?? parsed.find((p) => p.filename === row.filename)

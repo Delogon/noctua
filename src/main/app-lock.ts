@@ -1,7 +1,7 @@
 import { powerMonitor, systemPreferences } from 'electron'
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import type { PushChannel, PushPayload } from '@shared/ipc-contract'
-import { getSetting, setSetting } from './db'
+import { getDb, getSetting, setSetting } from './db'
 import { deleteSecret, getSecret, setSecret } from './auth/secrets'
 
 /**
@@ -37,21 +37,42 @@ type UnlockResult = {
   retryAfter?: number
 }
 
-function scrypt(password: string, salt: Buffer, logN: number, length: number): Buffer {
-  return scryptSync(password.normalize('NFC'), salt, length, { N: 2 ** logN, maxmem: 64 << 20 })
+function scryptAsync(
+  password: string,
+  salt: Buffer,
+  logN: number,
+  length: number
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scryptCallback(
+      password.normalize('NFC'),
+      salt,
+      length,
+      { N: 2 ** logN, maxmem: 64 << 20 },
+      (error, derivedKey) => {
+        if (error) reject(error)
+        else resolve(derivedKey)
+      }
+    )
+  })
 }
 
-function hashPassword(password: string): string {
+async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16)
-  const hash = scrypt(password, salt, SCRYPT_LOG_N, 32)
+  const hash = await scryptAsync(password, salt, SCRYPT_LOG_N, 32)
   return ['scrypt', SCRYPT_LOG_N, salt.toString('base64'), hash.toString('base64')].join(':')
 }
 
-function passwordMatches(password: string, stored: string): boolean {
+async function passwordMatches(password: string, stored: string): Promise<boolean> {
   const [scheme, logN, salt, hash] = stored.split(':')
   if (scheme !== 'scrypt' || !salt || !hash) return false
   const expected = Buffer.from(hash, 'base64')
-  const actual = scrypt(password, Buffer.from(salt, 'base64'), Number(logN), expected.length)
+  const actual = await scryptAsync(
+    password,
+    Buffer.from(salt, 'base64'),
+    Number(logN),
+    expected.length
+  )
   return timingSafeEqual(actual, expected)
 }
 
@@ -117,15 +138,33 @@ class AppLock {
   private unlocking: Promise<UnlockResult> | null = null
   private failures = 0
   private lastFailure = 0
+  private readonly onPowerLock = (): void => this.lock()
+  private listenersAttached = false
 
   init(push: PushFn): void {
+    this.dispose()
     this.push = push
     // Locked from the first frame on: the window never shows mail first
     this.locked = appLockEnabled()
-    powerMonitor.on('lock-screen', () => this.lock())
-    powerMonitor.on('suspend', () => this.lock())
+    powerMonitor.on('lock-screen', this.onPowerLock)
+    powerMonitor.on('suspend', this.onPowerLock)
+    this.listenersAttached = true
     this.timer = setInterval(() => this.checkIdle(), IDLE_POLL_MS)
     this.timer.unref?.()
+  }
+
+  dispose(): void {
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+    if (this.listenersAttached) {
+      if (typeof powerMonitor.off === 'function') {
+        powerMonitor.off('lock-screen', this.onPowerLock)
+        powerMonitor.off('suspend', this.onPowerLock)
+      }
+      this.listenersAttached = false
+    }
   }
 
   isLocked(): boolean {
@@ -163,9 +202,10 @@ class AppLock {
 
   async unlock(reason: string, password?: string): Promise<UnlockResult> {
     if (!this.locked) return { ok: true }
-    if (password !== undefined) return this.unlockWithPassword(password)
-    // One prompt at a time (double click, key repeat)
-    this.unlocking ??= this.prompt(reason).finally(() => {
+    // One unlock attempt at a time (Touch ID prompt or async scrypt verification)
+    this.unlocking ??= (
+      password !== undefined ? this.unlockWithPassword(password) : this.prompt(reason)
+    ).finally(() => {
       this.unlocking = null
     })
     return this.unlocking
@@ -181,11 +221,11 @@ class AppLock {
     return this.opened()
   }
 
-  private unlockWithPassword(password: string): UnlockResult {
+  private async unlockWithPassword(password: string): Promise<UnlockResult> {
     const wait = this.lastFailure + passwordDelayMs(this.failures) - Date.now()
     if (wait > 0) return { ok: false, error: 'wait', retryAfter: Math.ceil(wait / 1000) }
     const stored = getSecret(PASSWORD_SECRET)
-    if (!stored || !passwordMatches(password, stored)) {
+    if (!stored || !(await passwordMatches(password, stored))) {
       this.failures++
       this.lastFailure = Date.now()
       const next = passwordDelayMs(this.failures)
@@ -209,27 +249,32 @@ class AppLock {
    * Settings. Switching the lock on needs an unlock password (given now or
    * set before); switching it off forgets the password.
    */
-  configure(opts: { enabled?: boolean; minutes?: number; password?: string }): {
+  async configure(opts: { enabled?: boolean; minutes?: number; password?: string }): Promise<{
     ok: boolean
     error?: string
-  } {
+  }> {
     if (opts.password !== undefined && opts.password.length < APP_LOCK_PASSWORD_MIN) {
       return { ok: false, error: 'password' }
     }
     if (opts.enabled === true && opts.password === undefined && !hasUnlockPassword()) {
       return { ok: false, error: 'password' }
     }
-    if (opts.minutes !== undefined) {
-      if (!(APP_LOCK_MINUTE_CHOICES as readonly number[]).includes(opts.minutes)) {
-        return { ok: false, error: 'minutes' }
-      }
-      setSetting(APP_LOCK_MINUTES_KEY, String(opts.minutes))
+    if (
+      opts.minutes !== undefined &&
+      !(APP_LOCK_MINUTE_CHOICES as readonly number[]).includes(opts.minutes)
+    ) {
+      return { ok: false, error: 'minutes' }
     }
-    if (opts.password !== undefined && opts.enabled !== false) {
-      setSecret(PASSWORD_SECRET, hashPassword(opts.password))
-    }
-    if (opts.enabled !== undefined) setSetting(APP_LOCK_KEY, opts.enabled ? '1' : '0')
-    if (opts.enabled === false) deleteSecret(PASSWORD_SECRET)
+    const passwordHash =
+      opts.password !== undefined && opts.enabled !== false
+        ? await hashPassword(opts.password)
+        : null
+    getDb().transaction(() => {
+      if (passwordHash !== null) setSecret(PASSWORD_SECRET, passwordHash)
+      if (opts.minutes !== undefined) setSetting(APP_LOCK_MINUTES_KEY, String(opts.minutes))
+      if (opts.enabled !== undefined) setSetting(APP_LOCK_KEY, opts.enabled ? '1' : '0')
+      if (opts.enabled === false) deleteSecret(PASSWORD_SECRET)
+    })()
     return { ok: true }
   }
 
@@ -251,8 +296,7 @@ class AppLock {
 
   /** Tests only */
   resetForTests(): void {
-    if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.dispose()
     this.locked = false
     this.backgroundSince = null
     this.unlocking = null

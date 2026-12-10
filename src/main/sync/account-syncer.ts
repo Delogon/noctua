@@ -247,13 +247,28 @@ export class AccountSyncer {
   async stop(): Promise<void> {
     this.stopped = true
     this.wakeReconnect?.()
-    if (this.idleDebounce) clearTimeout(this.idleDebounce)
-    if (this.pollTimer) clearInterval(this.pollTimer)
-    if (this.watchdogTimer) clearInterval(this.watchdogTimer)
-    await Promise.allSettled([this.cmd?.logout(), this.idleConn?.logout()])
+    await this.teardownConnection()
+    this.events.onState('off', null)
+  }
+
+  private async teardownConnection(): Promise<void> {
+    if (this.idleDebounce) {
+      clearTimeout(this.idleDebounce)
+      this.idleDebounce = null
+    }
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer)
+      this.pollTimer = null
+    }
+    if (this.watchdogTimer) {
+      clearInterval(this.watchdogTimer)
+      this.watchdogTimer = null
+    }
+    const cmd = this.cmd
+    const idleConn = this.idleConn
     this.cmd = null
     this.idleConn = null
-    this.events.onState('off', null)
+    await Promise.allSettled([cmd?.logout(), idleConn?.logout()])
   }
 
   /**
@@ -305,9 +320,7 @@ export class AccountSyncer {
           this.events.onState('error', message)
         }
       }
-      await Promise.allSettled([this.cmd?.logout(), this.idleConn?.logout()])
-      this.cmd = null
-      this.idleConn = null
+      await this.teardownConnection()
       if (this.stopped) break
 
       if (this.needsReauth) {
@@ -1089,8 +1102,8 @@ export class AccountSyncer {
         )
         .get(messageId) as
         { folder_id: number; path: string; uidvalidity: number | null } | undefined
-      if (!row) return null
-      const lock = await this.cmd!.getMailboxLock(row.path)
+      if (!row || !this.cmd) return null
+      const lock = await this.cmd.getMailboxLock(row.path)
       try {
         if (this.uidValidityChanged(row.folder_id, row.uidvalidity)) return null
         return await this.fetchBodyInSelectedMailbox(messageId)

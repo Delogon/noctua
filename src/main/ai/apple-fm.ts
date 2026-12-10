@@ -114,6 +114,8 @@ function ensureServeProcess(binary: string): ChildProcessWithoutNullStreams {
   if (proc && proc.exitCode === null) return proc
 
   const child = spawn(binary, ['serve'], { stdio: ['pipe', 'pipe', 'pipe'] })
+  // Drain stderr so macOS framework logging never fills the 64 KiB pipe and deadlocks the child.
+  child.stderr?.resume()
   stdoutRest = ''
   child.stdout.setEncoding('utf8')
   child.stdout.on('data', (chunk: string) => {
@@ -175,6 +177,14 @@ function requestOnce(
         const id = nextId++
         const timer = setTimeout(() => {
           waiters.delete(id)
+          if (proc === child) {
+            proc = null
+            try {
+              child.kill('SIGKILL')
+            } catch {
+              // ignore already-exited child
+            }
+          }
           reject(new Error('Zeitüberschreitung (60 s) — On-Device-Modell antwortet nicht'))
         }, 60_000)
         waiters.set(id, { resolve, reject, timer })
