@@ -18,9 +18,14 @@ export function createTestDb(): Database.Database {
   return db
 }
 
-export function closeTestDb(db: Database.Database): void {
+/**
+ * Closes a DB from createTestDb(). Safe to call from an afterEach even when
+ * the test that just ran did not create one (or it is already closed), so a
+ * describe block's cleanup does not depend on which of its tests ran first.
+ */
+export function closeTestDb(db: Database.Database | undefined | null): void {
   __setTestDb(null)
-  db.close()
+  if (db?.open) db.close()
 }
 
 let accountSeq = 0

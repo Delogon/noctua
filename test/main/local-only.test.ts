@@ -33,11 +33,12 @@ vi.mock('@main/ai/providers/openai-factory', () => ({
 let db: Database.Database
 beforeEach(() => {
   db = createTestDb()
+  // Not the developer's real model cache; undone after each test (unstubEnvs)
+  vi.stubEnv('NOCTUA_MODEL_CACHE_DIR', undefined)
 })
 afterEach(() => {
   closeTestDb(db)
   vi.restoreAllMocks()
-  delete process.env.NOCTUA_MODEL_CACHE_DIR
 })
 
 describe('Local only: Schalter', () => {
@@ -85,7 +86,7 @@ describe('Local only: Update-Check nur auf Anforderung', () => {
 describe('Local only: Suchmodell (Embeddings)', () => {
   function emptyCacheDir(): string {
     const dir = mkdtempSync(join(tmpdir(), 'noctua-models-'))
-    process.env.NOCTUA_MODEL_CACHE_DIR = dir
+    vi.stubEnv('NOCTUA_MODEL_CACHE_DIR', dir)
     return dir
   }
 

@@ -4,7 +4,11 @@ import { TEXT_SCALE, applyStartupFrameSettings, usePaper } from '@renderer/store
 /** Text size setting: ⌘+/⌘−/⌘0 step through the sizes, persisted as ui.textSize. */
 
 const invokeMock = vi.fn().mockResolvedValue({ ok: true })
-vi.stubGlobal('window', { noctua: { invoke: invokeMock, on: vi.fn() } })
+// Stubbed before every test: the config's unstubGlobals undoes stubs after each one
+const windowStub = { noctua: { invoke: invokeMock, on: vi.fn() } }
+beforeEach(() => {
+  vi.stubGlobal('window', windowStub)
+})
 
 describe('text size', () => {
   beforeEach(() => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { DavClient } from '@main/dav'
 import { syncAccount, type ConflictInfo, type SyncContext } from '@main/calendar/sync'
@@ -56,8 +56,14 @@ describe('VTODO-Abbildung', () => {
   })
 
   it('DUE in UTC folgt der Systemzone', () => {
-    const f = readTodo(vtodo(['UID:c', 'SUMMARY:x', 'DUE:20990131T120000Z']))
-    expect(f.due).toBe('2099-01-31')
+    // Pin the zone (undone after the test via unstubEnvs) instead of relying on
+    // the machine's: 12:00 UTC is still the 31st in Berlin, already the 1st in UTC+14
+    const due = (): string | null =>
+      readTodo(vtodo(['UID:c', 'SUMMARY:x', 'DUE:20990131T120000Z'])).due
+    vi.stubEnv('TZ', 'Europe/Berlin')
+    expect(due()).toBe('2099-01-31')
+    vi.stubEnv('TZ', 'Pacific/Kiritimati')
+    expect(due()).toBe('2099-02-01')
   })
 
   it('erledigt: STATUS, COMPLETED, PERCENT-COMPLETE', () => {

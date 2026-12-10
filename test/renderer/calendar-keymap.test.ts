@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePaper } from '@renderer/stores/paper'
 import { calendarKeyAction } from '@renderer/features/calendar/keys'
 import { useCalendar } from '@renderer/stores/calendar'
-import { dayKey } from '@renderer/features/calendar/dates'
 
 type Handler = (event: KeyboardEvent) => void
 
@@ -180,8 +179,10 @@ describe('Kalender-Store', () => {
   })
 
   it('heute und Tagesansicht', () => {
+    // Fixed clock: no midnight between goToday() and the expectation
+    vi.setSystemTime(new Date(2026, 5, 15, 23, 59, 59, 999))
     useCalendar.getState().goToday()
-    expect(useCalendar.getState().anchor).toBe(dayKey(new Date()))
+    expect(useCalendar.getState().anchor).toBe('2026-06-15')
     useCalendar.getState().showDay('2026-12-24')
     expect(useCalendar.getState()).toMatchObject({ mode: 'day', anchor: '2026-12-24' })
   })

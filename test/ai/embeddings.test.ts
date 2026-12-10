@@ -329,11 +329,12 @@ describe('embedding worker lifetime and pacing', () => {
   }
   beforeEach(() => {
     db = createTestDb()
+    // Defaults unless a test sets them; undone after each test (unstubEnvs)
+    vi.stubEnv('NOCTUA_EMBED_IDLE_UNLOAD_MS', undefined)
+    vi.stubEnv('NOCTUA_EMBED_AC_PAUSE_MS', undefined)
   })
   afterEach(() => {
     vi.useRealTimers()
-    delete process.env.NOCTUA_EMBED_IDLE_UNLOAD_MS
-    delete process.env.NOCTUA_EMBED_AC_PAUSE_MS
     setEmbedBackend(null)
     embeddingIndexer.stop()
     closeTestDb(db)
@@ -350,7 +351,7 @@ describe('embedding worker lifetime and pacing', () => {
   })
 
   it('unloads the backend after the configured idle time and uses the next one afterwards', async () => {
-    process.env.NOCTUA_EMBED_IDLE_UNLOAD_MS = '60000'
+    vi.stubEnv('NOCTUA_EMBED_IDLE_UNLOAD_MS', '60000')
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date', 'performance'] })
     const first = stub()
     setEmbedBackend(first)
@@ -370,7 +371,7 @@ describe('embedding worker lifetime and pacing', () => {
   })
 
   it('never unloads a backend while a request is running', async () => {
-    process.env.NOCTUA_EMBED_IDLE_UNLOAD_MS = '1000'
+    vi.stubEnv('NOCTUA_EMBED_IDLE_UNLOAD_MS', '1000')
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date', 'performance'] })
     let finish!: () => void
     const backend = stub()
@@ -387,7 +388,7 @@ describe('embedding worker lifetime and pacing', () => {
   })
 
   it('paces background batches on AC only when configured, and not the foreground query', async () => {
-    process.env.NOCTUA_EMBED_AC_PAUSE_MS = '50'
+    vi.stubEnv('NOCTUA_EMBED_AC_PAUSE_MS', '50')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
     const accountId = seedAccount(db)
     const inbox = seedFolder(db, accountId, '\\Inbox')

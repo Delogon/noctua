@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { performance } from 'node:perf_hooks'
 import { suggestIsLocal } from '@shared/local-host'
 import { metrics } from '../diagnostics/metrics'
+
+// Timing uses the global performance (the same object as node:perf_hooks'),
+// not an imported binding, so tests can drive the gate with fake timers.
 
 /**
  * Scheduling of requests to LOCAL AI resources (Ollama / OpenAI-compatible

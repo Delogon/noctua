@@ -10,6 +10,14 @@ import { toast, useToast } from '@renderer/stores/toast'
 
 type Handler = (event: KeyboardEvent) => void
 
+// Every test starts from the stores' initial state, whichever test ran before
+// it (an open override menu or a queued toast would otherwise leak across).
+beforeEach(() => {
+  usePaper.setState(usePaper.getInitialState(), true)
+  useUiStore.setState(useUiStore.getInitialState(), true)
+  useToast.setState(useToast.getInitialState(), true)
+})
+
 function fakeKey(over: Partial<KeyboardEvent>): KeyboardEvent {
   return {
     key: '',

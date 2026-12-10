@@ -20,8 +20,12 @@ import {
  */
 
 const invokeMock = vi.fn().mockResolvedValue({ ok: true })
-vi.stubGlobal('window', {
+// Stubbed before every test: the config's unstubGlobals undoes stubs after each one
+const windowStub = {
   noctua: { invoke: invokeMock, on: vi.fn() }
+}
+beforeEach(() => {
+  vi.stubGlobal('window', windowStub)
 })
 
 const DEFAULT_STATE = (): Record<string, unknown> => ({

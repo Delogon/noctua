@@ -8,7 +8,8 @@ import {
 
 // Simulated settings store behind the preload bridge
 const settings = new Map<string, string>()
-vi.stubGlobal('window', {
+// Stubbed before every test: the config's unstubGlobals undoes stubs after each one
+const windowStub = {
   noctua: {
     invoke: vi.fn((channel: string, input: { key: string; value?: string }) => {
       if (channel === 'settings:get') {
@@ -21,6 +22,9 @@ vi.stubGlobal('window', {
       return Promise.reject(new Error(`unerwarteter Kanal: ${channel}`))
     })
   }
+}
+beforeEach(() => {
+  vi.stubGlobal('window', windowStub)
 })
 
 function mkDraft(over: Partial<ComposeDraft> = {}): ComposeDraft {

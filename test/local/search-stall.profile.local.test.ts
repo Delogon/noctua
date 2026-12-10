@@ -373,12 +373,6 @@ interface QueryReport {
   lastTimeline: Timeline
 }
 
-describe.skip('placeholder keeps describe imported when disabled', () => {
-  it('noop', () => {
-    expect(true).toBe(true)
-  })
-})
-
 localDescribe(`Search stall profile (${TOTAL} messages, ${LABEL})`, () => {
   let mailbox: LargeMailbox | null = null
 
