@@ -152,13 +152,32 @@ function extractCalendarParts(
   return out
 }
 
+/** Shared PostalMime limits (defense against deeply nested parts and huge header blocks). */
+export const POSTAL_MIME_OPTIONS = {
+  maxNestingDepth: 64,
+  maxHeadersSize: 512 * 1024
+} as const
+
+/**
+ * Converts a PostalMime attachment content payload into raw bytes.
+ * postal-mime returns Uint8Array (not ArrayBuffer) for binary parts — checking
+ * only `instanceof ArrayBuffer` would coerce Uint8Array via String() into ASCII decimals.
+ */
+export function normalizeAttachmentBytes(
+  content: ArrayBuffer | ArrayBufferView | string | undefined
+): Uint8Array {
+  if (content instanceof Uint8Array) return content
+  if (ArrayBuffer.isView(content)) {
+    return new Uint8Array(content.buffer, content.byteOffset, content.byteLength)
+  }
+  if (content instanceof ArrayBuffer) return new Uint8Array(content)
+  return new TextEncoder().encode(typeof content === 'string' ? content : '')
+}
+
 /** Parses a raw RFC822 mail. Never throws — broken mails yield a minimal result. */
 export async function parseMail(source: Buffer | Uint8Array): Promise<ParsedMail> {
   try {
-    const email = await PostalMime.parse(source, {
-      maxNestingDepth: 64,
-      maxHeadersSize: 512 * 1024
-    })
+    const email = await PostalMime.parse(source, POSTAL_MIME_OPTIONS)
     const references = parseReferences(email.headers?.find((h) => h.key === 'references')?.value)
     const text = email.text?.trim() || null
     const html = email.html || null

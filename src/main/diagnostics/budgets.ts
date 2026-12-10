@@ -609,6 +609,11 @@ export class BudgetTracker {
 /** Singleton: the budget store of this launch (mirrors the `metrics` singleton). */
 export const budgets = new BudgetTracker()
 
+/** True if the metric feeds an always-on performance budget pool. */
+export function isBudgetMetric(name: string): boolean {
+  return name !== BUDGET_LAUNCH_METRIC && budgetPoolFor(name) !== null
+}
+
 /**
  * Cheap always-on tap used by the metrics store. Ignores everything that is not
  * a budget metric, so it can run before the `enabled` check.

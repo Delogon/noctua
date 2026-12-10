@@ -15,7 +15,9 @@ function norm(value: string): string | null {
   return v.includes('@') ? v : null
 }
 
-export function calendarAccountAddresses(row: CalAccountRow): string[] {
+export function calendarAccountAddresses(
+  row: Pick<CalAccountRow, 'username' | 'user_addresses'>
+): string[] {
   const out: string[] = []
   const u = norm(row.username)
   if (u) out.push(u)

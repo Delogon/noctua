@@ -47,7 +47,7 @@ export function resolveGoogleClient(
   if (settingId) {
     return {
       clientId: settingId,
-      clientSecret: settingSecret || orgGoogle?.clientSecret || THUNDERBIRD_GOOGLE_CLIENT_SECRET
+      clientSecret: settingSecret || ''
     }
   }
   if (orgGoogle) {

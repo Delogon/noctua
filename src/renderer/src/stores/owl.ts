@@ -26,6 +26,8 @@ interface OwlState {
   messages: OwlDraftMessage[]
   /** Is an answer currently running? */
   asking: boolean
+  /** Monotonic request token preventing stale in-flight ai:chat calls from stomping new sessions. */
+  askSeq: number
   chatId: string | null
   /** Inline error below the input field — never as a toast. */
   askError: string | null
@@ -44,11 +46,11 @@ interface OwlState {
     question: string,
     hits?: SemanticSearchHit[]
   ) => { history: Array<{ role: 'user' | 'assistant'; content: string }> } | null
-  setChatId: (chatId: string) => void
+  setChatId: (chatId: string, seq?: number) => void
   /** Apply a streaming chunk; foreign chatIds are ignored. */
   applyChunk: (payload: PushPayload<'ai:chatChunk'>) => void
   /** Abort/error: question back into the input field, nothing is saved. */
-  failAsk: (message: string) => void
+  failAsk: (message: string, seq?: number) => void
   /** After owl:save: adopt the id of the persisted conversation. */
   setSaved: (id: number) => void
   /** Load a persisted conversation into the sheet. */
@@ -103,6 +105,7 @@ export const useOwl = create<OwlState>((set, get) => ({
   selConversationId: null,
   messages: [],
   asking: false,
+  askSeq: 0,
   chatId: null,
   askError: null,
   contextHits: [],
@@ -123,6 +126,7 @@ export const useOwl = create<OwlState>((set, get) => ({
       ],
       query: '',
       asking: true,
+      askSeq: state.askSeq + 1,
       chatId: null,
       askError: null,
       contextHits: hits
@@ -130,7 +134,12 @@ export const useOwl = create<OwlState>((set, get) => ({
     return { history }
   },
 
-  setChatId: (chatId) => set({ chatId }),
+  setChatId: (chatId, seq) => {
+    const state = get()
+    if (seq !== undefined && seq !== state.askSeq) return
+    if (!state.asking) return
+    set({ chatId })
+  },
 
   applyChunk: (payload) => {
     const state = get()
@@ -151,10 +160,11 @@ export const useOwl = create<OwlState>((set, get) => ({
     set({ messages, ...(payload.done ? { asking: false, chatId: null } : {}) })
   },
 
-  failAsk: (message) => {
+  failAsk: (message, seq) => {
     // Aborted questions vanish without a trace: question back into the field,
     // history as before asking — such a thing is never saved.
     const state = get()
+    if (seq !== undefined && seq !== state.askSeq) return
     const messages = [...state.messages]
     const pendingIndex = messages.findLastIndex((m) => m.role === 'assistant' && m.pending)
     let question = ''
@@ -178,24 +188,26 @@ export const useOwl = create<OwlState>((set, get) => ({
   setSaved: (id) => set({ selConversationId: id }),
 
   openConversation: ({ id, messages }) =>
-    set({
+    set((state) => ({
       selConversationId: id,
       messages,
       query: '',
       asking: false,
+      askSeq: state.askSeq + 1,
       chatId: null,
       askError: null,
       contextHits: []
-    }),
+    })),
 
   newQuestion: () =>
-    set({
+    set((state) => ({
       selConversationId: null,
       messages: [],
       query: '',
       asking: false,
+      askSeq: state.askSeq + 1,
       chatId: null,
       askError: null,
       contextHits: []
-    })
+    }))
 }))

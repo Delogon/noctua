@@ -293,4 +293,24 @@ describe('startup background staging', () => {
     timers.runNext() // ai
     expect(scheduler.hasRun('ai')).toBe(true)
   })
+
+  it('does not schedule a phantom fallback when ensure() runs before arm()', () => {
+    const scheduler = makeScheduler()
+    scheduler.ensure('network')
+    scheduler.arm()
+    timers.runAll()
+    expect(timers.fallback()).toBeUndefined()
+    expect(counter('startup.background.fallbackUsed')).toBe(0)
+    expect(scheduler.state().trigger).toBe('user-action')
+  })
+
+  it('records startup.main.inboxUsable when markInboxUsable() arrived before arm()', () => {
+    const scheduler = makeScheduler()
+    clock = 350
+    expect(scheduler.markInboxUsable()).toBe(true)
+    clock = 400
+    scheduler.arm()
+    timers.runAll()
+    expect(timingCount('startup.main.inboxUsable')).toBe(1)
+  })
 })

@@ -54,6 +54,22 @@ export function Onboarding(): React.JSX.Element {
   const [paused, setPaused] = useState(false)
   const [committing, setCommitting] = useState(false)
   const keyInputRef = useRef<HTMLInputElement | null>(null)
+  const mountedRef = useRef(true)
+  const trainIntervalsRef = useRef(new Set<ReturnType<typeof setInterval>>())
+  const trainTimeoutsRef = useRef(new Set<ReturnType<typeof setTimeout>>())
+
+  useEffect(() => {
+    mountedRef.current = true
+    const intervals = trainIntervalsRef.current
+    const timeouts = trainTimeoutsRef.current
+    return () => {
+      mountedRef.current = false
+      for (const iv of intervals) clearInterval(iv)
+      intervals.clear()
+      for (const tm of timeouts) clearTimeout(tm)
+      timeouts.clear()
+    }
+  }, [])
 
   const connected = accounts.data ?? []
   // Company Edition with hideOpenRouterOnboarding: the organization's profiles instead
@@ -74,24 +90,33 @@ export function Onboarding(): React.JSX.Element {
 
   /** Trains ONE account: progress interval up to 92 %, then an honest finish. */
   const runRow = (accountId: number): void => {
+    if (!mountedRef.current) return
     setTrain((prev) =>
       prev.map((x) =>
         x.accountId === accountId ? { ...x, running: true, failed: false, pct: 0, traits: '' } : x
       )
     )
     const iv = setInterval(() => {
+      if (!mountedRef.current) return
       setTrain((prev) =>
         prev.map((x) =>
           x.accountId === accountId && x.running && x.pct < 92 ? { ...x, pct: x.pct + 4 } : x
         )
       )
     }, 90)
+    trainIntervalsRef.current.add(iv)
+    const stopIv = (): void => {
+      clearInterval(iv)
+      trainIntervalsRef.current.delete(iv)
+    }
     void invoke('ai:refreshStyle', { accountId })
       .then(async ({ ok }) => {
-        clearInterval(iv)
+        stopIv()
+        if (!mountedRef.current) return
         let traits = ''
         if (ok) {
           const r = await invoke('settings:get', { key: `ai.styleProfile.${accountId}` })
+          if (!mountedRef.current) return
           try {
             const p = JSON.parse(r.value ?? '{}') as {
               style_notes?: string[]
@@ -113,7 +138,8 @@ export function Onboarding(): React.JSX.Element {
         )
       })
       .catch(() => {
-        clearInterval(iv)
+        stopIv()
+        if (!mountedRef.current) return
         // Fail honestly: empty track + FAILED — RETRY instead of a silent 100 % (Design 1b)
         setTrain((prev) =>
           prev.map((x) =>
@@ -137,7 +163,15 @@ export function Onboarding(): React.JSX.Element {
     setPaused(!runs)
     setTrain(rows)
     setStep(4)
-    if (runs) rows.forEach((row, i) => setTimeout(() => runRow(row.accountId), i * 500))
+    if (runs) {
+      rows.forEach((row, i) => {
+        const tm = setTimeout(() => {
+          trainTimeoutsRef.current.delete(tm)
+          runRow(row.accountId)
+        }, i * 500)
+        trainTimeoutsRef.current.add(tm)
+      })
+    }
   }
 
   const rowStates: TrainRowState[] = train.map((r) => rowState(r, paused))
@@ -157,8 +191,9 @@ export function Onboarding(): React.JSX.Element {
 
   // Enter drives the steps (spec) — gating lives in onboarding-steps.ts.
   // Buttons are excluded: there Enter already fires the native click.
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {})
   useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
+    onKeyRef.current = (e: KeyboardEvent): void => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? ''
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'BUTTON') return
       if (e.key !== 'Enter') return
@@ -177,9 +212,12 @@ export function Onboarding(): React.JSX.Element {
         void continueFromAi()
       else if (action.kind === 'finish') finish()
     }
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => onKeyRef.current(e)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [])
 
   // Cloud/OpenRouter without a key: focus the input
   const focusKey = step === 3 && !orgMode && ai.choice === 'cloud' && ai.cloudKind === 'openrouter'
@@ -381,7 +419,9 @@ export function Onboarding(): React.JSX.Element {
               {providers.map((p) => {
                 const done = providerConnected(p.key)
                 const acc = connected.find((a) =>
-                  p.key === 'imap' ? a.provider === 'imap' : a.provider === p.key
+                  p.key === 'imap'
+                    ? a.provider === 'imap' || a.provider === 'proton'
+                    : a.provider === p.key
                 )
                 return (
                   <Fragment key={p.key}>

@@ -173,9 +173,10 @@ describe('Migration Klartext → verschlüsselt', () => {
       })
     ).toThrow('simulierter Absturz')
 
-    // Source still plaintext, complete, readable; no working copy left
+    // Source still plaintext, complete, readable; no working copy or plaintext backup left
     expect(isPlaintextSqlite(dbPath)).toBe(true)
     expect(existsSync(dbPath + '.encrypting')).toBe(false)
+    expect(existsSync(dbPath + '.plain-backup')).toBe(false)
     const plain = new Database(dbPath)
     expect(plain.pragma('integrity_check', { simple: true })).toBe('ok')
     expect(plain.pragma('user_version', { simple: true })).toBe(version)

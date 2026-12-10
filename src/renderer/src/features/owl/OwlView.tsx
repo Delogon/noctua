@@ -178,11 +178,12 @@ export function OwlView(): React.JSX.Element {
     const q = question.trim().slice(0, 2000)
     const begun = useOwl.getState().beginAsk(q, hits)
     if (!begun) return
+    const seq = useOwl.getState().askSeq
     setSelection({ id: null, manual: false })
     invoke('ai:chat', { question: q, history: begun.history })
-      .then(({ chatId }) => useOwl.getState().setChatId(chatId))
+      .then(({ chatId }) => useOwl.getState().setChatId(chatId, seq))
       .catch((error) =>
-        useOwl.getState().failAsk(error instanceof Error ? error.message : String(error))
+        useOwl.getState().failAsk(error instanceof Error ? error.message : String(error), seq)
       )
   }
 

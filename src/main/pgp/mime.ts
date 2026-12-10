@@ -187,35 +187,54 @@ function unfoldedLines(headers: Buffer): string[] {
   return lines
 }
 
+function hasCodePointAboveLatin1(segment: string): boolean {
+  for (let i = 0; i < segment.length; i++) {
+    if (segment.charCodeAt(i) > 0xff) return true
+  }
+  return false
+}
+
+function decodeRawUtf8Segment(segment: string): string {
+  if (!/[\u0080-\u00ff]/.test(segment) || hasCodePointAboveLatin1(segment)) return segment
+  const asUtf8 = Buffer.from(segment, 'latin1').toString('utf8')
+  return asUtf8.includes('\uFFFD') ? segment : asUtf8
+}
+
 /** RFC 2047 encoded words (=?utf-8?B?…?= / Q) → text; enough for a subject. */
 export function decodeMimeWords(value: string): string {
-  const decoded = value
-    // Whitespace between two adjacent encoded words is not part of the text
-    .replace(/(=\?[^?]+\?[bqBQ]\?[^?]*\?=)\s+(?==\?)/g, '$1')
-    .replace(
-      /=\?([^?]+)\?([bqBQ])\?([^?]*)\?=/g,
-      (_m, charset: string, enc: string, text: string) => {
-        const bytes =
-          enc.toLowerCase() === 'b'
-            ? Buffer.from(text, 'base64')
-            : Buffer.from(
-                text
-                  .replace(/_/g, ' ')
-                  .replace(/=([0-9a-f]{2})/gi, (_x, hex: string) =>
-                    String.fromCharCode(parseInt(hex, 16))
-                  ),
-                'latin1'
-              )
-        try {
-          return new TextDecoder(charset.toLowerCase()).decode(bytes)
-        } catch {
-          return bytes.toString('latin1')
-        }
-      }
-    )
-  // Raw 8-bit UTF-8 in a header was read as latin1 above
-  const asUtf8 = Buffer.from(decoded, 'latin1').toString('utf8')
-  return /[\u0080-ÿ]/.test(decoded) && !asUtf8.includes('�') ? asUtf8 : decoded
+  // Whitespace between two adjacent encoded words is not part of the text
+  const normalized = value.replace(/(=\?[^?]+\?[bqBQ]\?[^?]*\?=)\s+(?==\?)/g, '$1')
+  const wordRe = /=\?([^?]+)\?([bqBQ])\?([^?]*)\?=/g
+  let out = ''
+  let lastIndex = 0
+  for (const match of normalized.matchAll(wordRe)) {
+    const start = match.index ?? 0
+    if (start > lastIndex) {
+      out += decodeRawUtf8Segment(normalized.slice(lastIndex, start))
+    }
+    const [, charset, enc, text] = match
+    const bytes =
+      enc.toLowerCase() === 'b'
+        ? Buffer.from(text, 'base64')
+        : Buffer.from(
+            text
+              .replace(/_/g, ' ')
+              .replace(/=([0-9a-f]{2})/gi, (_x, hex: string) =>
+                String.fromCharCode(parseInt(hex, 16))
+              ),
+            'latin1'
+          )
+    try {
+      out += new TextDecoder(charset.toLowerCase()).decode(bytes)
+    } catch {
+      out += bytes.toString('latin1')
+    }
+    lastIndex = start + match[0].length
+  }
+  if (lastIndex < normalized.length) {
+    out += decodeRawUtf8Segment(normalized.slice(lastIndex))
+  }
+  return out
 }
 
 /** Content-Transfer-Encoding decoding for the armored payload part. */

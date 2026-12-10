@@ -113,10 +113,9 @@ export function OwlRail(): React.JSX.Element {
   }
 
   const deleteRailDraft = (d: RailDraft): void => {
-    // First clear the buffer (triggers the save), then delete — the
-    // IPC order ensures the delete wins last.
-    if (usePaper.getState().comp.threadKey === d.threadKey) usePaper.getState().resetComp()
+    // Delete first so draft-autosave suppresses its synchronous save-on-reset.
     removeDraft(d.threadKey)
+    if (usePaper.getState().comp.threadKey === d.threadKey) usePaper.getState().resetComp()
     toastNow(t('toastDraftDeleted'))
   }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { htmlToText, makeSnippet, parseMail } from '@main/mail/parser'
+import { htmlToText, makeSnippet, normalizeAttachmentBytes, parseMail } from '@main/mail/parser'
 
 describe('htmlToText', () => {
   it('entfernt Tags und behält den Textinhalt', () => {
@@ -98,5 +98,20 @@ describe('parseMail', () => {
     const parsed = await parseMail(Buffer.from([0xff, 0xfe, 0x00, 0x01]))
     expect(parsed).toBeDefined()
     expect(parsed.to).toEqual([])
+  })
+})
+
+describe('normalizeAttachmentBytes', () => {
+  it('preserves Uint8Array binary bytes without string coercion', () => {
+    const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+    expect(Array.from(normalizeAttachmentBytes(png))).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
+  })
+
+  it('handles ArrayBuffer, DataView, string, and undefined inputs', () => {
+    const ab = new Uint8Array([1, 2, 3, 4]).buffer
+    expect(Array.from(normalizeAttachmentBytes(ab))).toEqual([1, 2, 3, 4])
+    expect(Array.from(normalizeAttachmentBytes(new DataView(ab, 1, 2)))).toEqual([2, 3])
+    expect(new TextDecoder().decode(normalizeAttachmentBytes('hello'))).toBe('hello')
+    expect(normalizeAttachmentBytes(undefined).byteLength).toBe(0)
   })
 })

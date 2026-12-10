@@ -297,7 +297,12 @@ export async function evaluateAiConditions(
   ].join('\n')
 
   try {
-    const params = { baseUrl: cfg.profile.baseUrl, apiKey: cfg.apiKey, model: cfg.model }
+    const params = {
+      baseUrl: cfg.profile.baseUrl,
+      apiKey: cfg.apiKey,
+      model: cfg.model,
+      isLocal: cfg.profile.isLocal
+    }
     // Per-question mode: one call per rule, so each condition is judged alone
     const result =
       decisionMode() === 'single'

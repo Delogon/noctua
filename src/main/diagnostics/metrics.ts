@@ -6,7 +6,7 @@ import {
   type Histogram,
   type TimingSummary
 } from '@shared/histogram'
-import { budgetTap } from './budgets'
+import { budgetTap, isBudgetMetric } from './budgets'
 
 export { BUCKETS_MS, percentile, type TimingSummary } from '@shared/histogram'
 
@@ -128,7 +128,7 @@ export class Metrics {
 
   /** Measure synchronously; errors are passed on and still measured. */
   time<T>(name: string, fn: () => T, meta?: Meta): T {
-    if (!this.enabled) return fn()
+    if (!this.enabled && !isBudgetMetric(name)) return fn()
     const start = performance.now()
     try {
       return fn()
@@ -138,7 +138,7 @@ export class Metrics {
   }
 
   async timeAsync<T>(name: string, fn: () => Promise<T>, meta?: Meta): Promise<T> {
-    if (!this.enabled) return fn()
+    if (!this.enabled && !isBudgetMetric(name)) return fn()
     const start = performance.now()
     try {
       return await fn()

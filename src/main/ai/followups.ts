@@ -248,6 +248,7 @@ export class FollowupRadar {
           baseUrl: decision.profile.baseUrl,
           apiKey: decision.apiKey,
           model: decision.model,
+          isLocal: decision.profile.isLocal,
           state: `${UNTRUSTED_SYSTEM_NOTE}\n\nSubject: ${sanitizeUntrustedLine(candidate.subject, 300)}\n\n${wrapUntrusted('MAIL', sanitizeUntrusted(text, 2500))}`,
           questions: EXPECTS_REPLY_QUESTIONS
         })

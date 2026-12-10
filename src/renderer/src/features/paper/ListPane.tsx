@@ -1218,7 +1218,8 @@ export function ListPane(): React.JSX.Element {
       const st = usePaper.getState()
       const clamp = (i: number, len: number): number => Math.max(0, Math.min(len - 1, i))
       if (st.view === 'inbox') {
-        const rows = (threadsQuery.data ?? []).filter((r) => !hiddenThreads.has(r.threadKey))
+        const visible = (threadsQuery.data ?? []).filter((r) => !hiddenThreads.has(r.threadKey))
+        const rows = st.mbox === 'inbox' ? applyFilters(visible, st.inboxFilters) : visible
         if (rows.length === 0) return
         const cur = rows.findIndex((r) => r.threadKey === st.selThreadKey)
         const next = rows[clamp((cur === -1 ? 0 : cur) + dir, rows.length)]

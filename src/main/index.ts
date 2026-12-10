@@ -88,6 +88,8 @@ const mainModuleLoadedAt = performance.now()
 let startupWindowMeasured = false
 
 let mainWindow: BrowserWindow | null = null
+let cancelAfterMessagesChanged: (() => void) | null = null
+let syncStoppedForQuit = false
 
 function createWindow(startupCreateStartAt?: number): BrowserWindow {
   const trackStartupWindow = !startupWindowMeasured && startupCreateStartAt !== undefined
@@ -123,6 +125,9 @@ function createWindow(startupCreateStartAt?: number): BrowserWindow {
   })
 
   mainWindow = win
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null
+  })
   win.on('focus', () => appLock.windowFocusChanged(true))
   win.on('blur', () => appLock.windowFocusChanged(false))
   let readyToShowRecorded = false
@@ -345,6 +350,7 @@ app
       },
       { delayMs: 500, maxWaitMs: 2000 }
     )
+    cancelAfterMessagesChanged = () => afterMessagesChanged.cancel()
     syncEngine.init(db, (channel, payload) => {
       push(channel, payload)
       // New/updated messages may have become eligible for triage/indexing.
@@ -552,9 +558,28 @@ app.on('window-all-closed', () => {
   }
 })
 
+app.on('before-quit', (event) => {
+  if (syncStoppedForQuit) return
+  event.preventDefault()
+  syncStoppedForQuit = true
+  disposeStartupBackground()
+  cancelAfterMessagesChanged?.()
+  cancelAfterMessagesChanged = null
+  appLock.dispose()
+  void Promise.race([
+    syncEngine.stopAll(),
+    new Promise<void>((resolve) => setTimeout(resolve, 2_000))
+  ]).finally(() => {
+    app.quit()
+  })
+})
+
 app.on('quit', () => {
   // Nothing may start after this: drop pending stages before stopping engines.
   disposeStartupBackground()
+  cancelAfterMessagesChanged?.()
+  cancelAfterMessagesChanged = null
+  appLock.dispose()
   diagnostics.persist()
   diagnostics.stop()
   aiQueue.stop()
@@ -563,7 +588,7 @@ app.on('quit', () => {
   outboxWorker.stop()
   stopUpdateChecks()
   stopAppleFm()
-  void syncEngine.stopAll()
+  if (!syncStoppedForQuit) void syncEngine.stopAll()
   stopCalendar()
   closeDb()
 })

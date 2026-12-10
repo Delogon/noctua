@@ -142,11 +142,15 @@ export class DiagnosticsService {
     }
   }
 
-  stop(): void {
+  private stopDetailed(): void {
     this.sampler?.stop()
-    budgets.stopLoopSampling()
     if (this.persistTimer) clearInterval(this.persistTimer)
     this.persistTimer = null
+  }
+
+  stop(): void {
+    this.stopDetailed()
+    budgets.stopLoopSampling()
   }
 
   setEnabled(enabled: boolean): void {
@@ -156,7 +160,7 @@ export class DiagnosticsService {
     ).run(DIAGNOSTICS_SETTING, enabled ? '1' : '0')
     metrics.enabled = enabled
     if (enabled) this.start()
-    else this.stop()
+    else this.stopDetailed()
   }
 
   /** Write the session file (every 5 min and on quit). */

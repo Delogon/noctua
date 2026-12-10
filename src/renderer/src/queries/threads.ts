@@ -10,6 +10,7 @@ import { invoke, onPush } from '@renderer/lib/ipc'
 import type { InvokeOutput } from '@shared/ipc-contract'
 import type { AiCategory } from '@shared/types'
 import { createCoalescer } from '@shared/coalesce'
+import { setAfterArchiveCommit } from '@renderer/stores/paper'
 
 /** One push event folded into the shared invalidation batch. */
 export interface ThreadInvalidationItem {
@@ -48,6 +49,7 @@ export function mergeThreadInvalidations(batches: readonly ThreadInvalidationIte
 export function useThreadInvalidation(): void {
   const queryClient = useQueryClient()
   useEffect(() => {
+    setAfterArchiveCommit(() => queryClient.refetchQueries({ queryKey: ['threads'] }))
     const changed = createCoalescer<ThreadInvalidationItem>(
       (batches) => {
         void queryClient.invalidateQueries({ queryKey: ['threads'] })
@@ -72,6 +74,7 @@ export function useThreadInvalidation(): void {
       changed.add({ threadKeys: [], annotated: true })
     )
     return () => {
+      setAfterArchiveCommit(null)
       offChanged()
       offAnnotated()
       changed.cancel()

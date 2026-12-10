@@ -9,7 +9,7 @@ import type {
 import { getSetting } from '../db'
 import type { ParsedCalendarPart } from '../mail/parser'
 import { defaultEditContext, type EditContext } from './edit'
-import { myAddresses, ownAddressOf } from './identity'
+import { calendarAccountAddresses, myAddresses, ownAddressOf } from './identity'
 import { readAttendees, parseCalendar, splitComponents, vtimezonesOf } from './ics'
 import {
   buildReplyIcs,
@@ -123,7 +123,11 @@ export function suggestCalendarId(
     (c) =>
       c.mail_account_id === mailAccountId ||
       (addr !== null &&
-        (c.username.toLowerCase() === addr || c.user_addresses.toLowerCase().includes(addr)))
+        (c.username.toLowerCase() === addr ||
+          calendarAccountAddresses({
+            username: c.username,
+            user_addresses: c.user_addresses
+          }).includes(addr)))
   )
   if (matches.length > 0) return matches[0].id
   const configured = Number(getSetting('calendar.defaultCalendarId') ?? '')

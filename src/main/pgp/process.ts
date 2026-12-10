@@ -520,21 +520,32 @@ export function storeMessageSecurity(
 }
 
 /** Raw source → the source the attachment code should parse (decrypted when possible). */
-export async function openSecureSource(db: Database.Database, source: Buffer): Promise<Buffer> {
+export async function openSecureSource(
+  db: Database.Database,
+  source: Buffer,
+  depth = 0
+): Promise<Buffer> {
   const outer = splitEntity(source)
   const outerFields = parseHeaders(outer.headers)
   const type = parseContentType(headerValue(outerFields, 'content-type'))
-  // Encrypted S/MIME: open with an own certificate, then look inside again
-  if (isSmimeMime(type.type) && type.params['smime-type']?.toLowerCase() === 'enveloped-data') {
+  const smimeType = type.params['smime-type']?.toLowerCase()
+  // Encrypted S/MIME: open with an own certificate, then look inside again (bounded depth)
+  if (
+    isSmimeMime(type.type) &&
+    depth < 2 &&
+    (smimeType === 'enveloped-data' || smimeType === 'authenveloped-data' || !smimeType)
+  ) {
     const der = decodeTransferEncoding(
       outer.body,
       headerValue(outerFields, 'content-transfer-encoding')
     )
     const plain = await decryptSmime(der, unlockedOwnCerts(db))
-    return plain ? openSecureSource(db, buildDecryptedMessage(outer.headers, plain).source) : source
+    return plain
+      ? openSecureSource(db, buildDecryptedMessage(outer.headers, plain).source, depth + 1)
+      : source
   }
   // Opaque S/MIME signed-data: the attachments live inside the signed content
-  if (isSmimeMime(type.type) && type.params['smime-type']?.toLowerCase() === 'signed-data') {
+  if (isSmimeMime(type.type) && smimeType === 'signed-data') {
     const der = decodeTransferEncoding(
       outer.body,
       headerValue(outerFields, 'content-transfer-encoding')

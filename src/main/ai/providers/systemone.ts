@@ -213,6 +213,8 @@ export interface DecideParams {
   timeoutMs?: number
   signal?: AbortSignal
   fetchImpl?: typeof fetch
+  /** Profile's explicit local flag so non-loopback LAN/on-prem servers still share LocalResourceGate. */
+  isLocal?: boolean
 }
 
 export interface DecideResult {
@@ -274,7 +276,7 @@ export async function decide(params: DecideParams): Promise<DecideResult> {
   // Local decision servers (Ollama) are one shared resource: the request waits
   // for a slot instead of piling up in front of user-initiated requests. The
   // request timeout starts once the request may start, not while it waits.
-  const resource = localModelResource(params.baseUrl, false)
+  const resource = localModelResource(params.baseUrl, params.isLocal ?? false)
   const execute = async (): Promise<Response> => {
     const timeout = AbortSignal.timeout(params.timeoutMs ?? DEFAULT_TIMEOUT_MS)
     const signal = params.signal ? AbortSignal.any([params.signal, timeout]) : timeout

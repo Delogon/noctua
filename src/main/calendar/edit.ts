@@ -360,6 +360,8 @@ function timeInfoOf(
 }
 
 function assertOccurrence(root: ICAL.Component, rid: string): void {
+  // Moved RECURRENCE-ID exceptions may lie outside the [-1d, +3d] expansion window.
+  if (findOverride(root, rid)) return
   const ms = recurrenceIdToUtcMs(rid)
   const found = expandResource(root, {
     windowStart: ms - DAY_MS,

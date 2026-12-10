@@ -85,6 +85,36 @@ async function getBytes(url: string): Promise<Uint8Array | null> {
   if (!res.ok || (res.url && !res.url.startsWith('https://'))) return null
   const length = Number(res.headers.get('content-length') ?? '0')
   if (length > MAX_BYTES) return null
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+      let next = await reader.read()
+      while (!next.done) {
+        const value = next.value
+        if (value) {
+          total += value.byteLength
+          if (total > MAX_BYTES) {
+            await reader.cancel()
+            return null
+          }
+          chunks.push(value)
+        }
+        next = await reader.read()
+      }
+    } finally {
+      reader.releaseLock()
+    }
+    if (total === 0) return null
+    const out = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      out.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return out
+  }
   const bytes = new Uint8Array(await res.arrayBuffer())
   return bytes.byteLength > 0 && bytes.byteLength <= MAX_BYTES ? bytes : null
 }
