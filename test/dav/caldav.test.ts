@@ -163,6 +163,18 @@ describe('discovery', () => {
     expect(calls[0]).toBe('PROPFIND https://cloud.example.com/.well-known/caldav')
   })
 
+  it('Mail-Server als Host: well-known auf dem Mail-Server, nicht auf der Adress-Domain', async () => {
+    const calls: string[] = []
+    const { fetch } = nextcloudServer(calls)
+    // what the calendar form prefills from a mail account whose server is cloud.example.com
+    const result = await discoverCalDav('cloud.example.com', 'anna@example.org', 'pw', {
+      fetch,
+      dns: noDns
+    })
+    expect(result.calendars).toHaveLength(3)
+    expect(calls.every((c) => c.includes('://cloud.example.com/'))).toBe(true)
+  })
+
   it('Mail-Adresse: Anbieter-Tabelle zuerst, dann well-known, dann SRV', async () => {
     const urls = await candidateUrlsForDomain('mailbox.org', noDns)
     expect(urls[0]).toBe('https://dav.mailbox.org/')

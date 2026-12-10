@@ -4,6 +4,7 @@ import {
   addAccount,
   discover,
   removeAccount,
+  suggestCalDavServer,
   suggestFromMailAccount,
   testAccount,
   updateAccountName,
@@ -88,7 +89,8 @@ describe('Kalender-Konten', () => {
     setSecret(accountSecretKey(mailId), 'mail-passwort')
     expect(suggestFromMailAccount(db, mailId)).toEqual({
       username: 'anna@example.org',
-      serverInput: 'anna@example.org',
+      // the mail server, never the address itself
+      serverInput: 'imap.test',
       canReusePassword: true
     })
     const res = await addAccount(
@@ -109,6 +111,45 @@ describe('Kalender-Konten', () => {
     // Standalone account: deleting the calendar account leaves the mail password untouched
     removeAccount(db, res.accountId)
     expect(hasSecret(accountSecretKey(mailId))).toBe(true)
+  })
+
+  it('Vorbelegung: Server ist der Mail-Server, nicht die Mail-Adresse', () => {
+    const mailId = seedAccount(db, { email: 'nils@example.org' })
+    db.prepare(`UPDATE accounts SET imap_host = 'Mail.Provider.de ' WHERE id = ?`).run(mailId)
+    const s = suggestFromMailAccount(db, mailId)
+    expect(s.username).toBe('nils@example.org')
+    expect(s.serverInput).toBe('mail.provider.de')
+    expect(s.serverInput).not.toContain('@')
+  })
+
+  it('Vorbelegung: bekannte Anbieter bekommen ihre CalDAV-Adresse', () => {
+    const base = { provider: 'imap' as const, imap_host: 'imap.mailbox.org' }
+    expect(suggestCalDavServer({ ...base, email: 'a@mailbox.org' })).toBe(
+      'https://dav.mailbox.org/'
+    )
+    expect(
+      suggestCalDavServer({ ...base, email: 'a@ICloud.com', imap_host: 'imap.mail.me.com' })
+    ).toBe('https://caldav.icloud.com/')
+  })
+
+  it('Vorbelegung: kein Server, wo der Mail-Server keinen Kalender spricht', () => {
+    // Proton Bridge on loopback, Gmail/Microsoft via OAuth: let the user enter it
+    expect(
+      suggestCalDavServer({ email: 'a@proton.me', provider: 'proton', imap_host: '127.0.0.1' })
+    ).toBe('')
+    expect(
+      suggestCalDavServer({ email: 'a@example.org', provider: 'imap', imap_host: 'localhost' })
+    ).toBe('')
+    expect(
+      suggestCalDavServer({ email: 'a@gmail.com', provider: 'gmail', imap_host: 'imap.gmail.com' })
+    ).toBe('')
+    expect(
+      suggestCalDavServer({
+        email: 'a@outlook.com',
+        provider: 'microsoft',
+        imap_host: 'outlook.office365.com'
+      })
+    ).toBe('')
   })
 
   it('OAuth-Mailkonten können ihr Passwort nicht übernehmen', async () => {

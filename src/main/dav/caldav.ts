@@ -213,6 +213,11 @@ const KNOWN_PROVIDERS: Record<string, string> = {
   'mac.com': 'https://caldav.icloud.com/'
 }
 
+/** CalDAV URL of a known provider for a mail domain, or null. */
+export function knownCalDavProvider(domain: string): string | null {
+  return KNOWN_PROVIDERS[domain.trim().toLowerCase()] ?? null
+}
+
 /** Derive candidate URLs from a mail address or domain (RFC 6764 + provider table). */
 export async function candidateUrlsForDomain(
   domain: string,
