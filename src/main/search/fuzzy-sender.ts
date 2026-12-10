@@ -1,6 +1,7 @@
 import { performance } from 'node:perf_hooks'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { foldSharpS } from './fold'
+import { SEARCHABLE_MESSAGE_SQL } from './searchable'
 
 /**
  * Typo-tolerant sender lookup (M92): "letzte Mail von jens buetfisch" must
@@ -370,11 +371,7 @@ function querySenderMessageIds(
         `SELECT m.id FROM messages m
          JOIN folders f ON f.id = m.folder_id
          WHERE lower(m.from_addr) IN (${placeholders})
-           AND m.draft = 0
-           AND lower(replace(coalesce(f.special_use, ''), char(92), ''))
-               NOT IN ('junk', 'spam', 'trash', 'drafts')
-           AND lower(trim(f.path))
-               NOT IN ('junk', 'spam', 'trash', 'drafts', 'entwürfe', 'papierkorb')
+           AND ${SEARCHABLE_MESSAGE_SQL}
            AND (? IS NULL OR m.account_id = ?)
          ORDER BY coalesce(m.date, m.internal_date, 0) DESC
          LIMIT ?`
@@ -427,11 +424,7 @@ export function fuzzySenderThreadKeys(
          FROM messages m
          JOIN folders f ON f.id = m.folder_id
          WHERE lower(m.from_addr) IN (${placeholders})
-           AND m.draft = 0
-           AND lower(replace(coalesce(f.special_use, ''), char(92), ''))
-               NOT IN ('junk', 'spam', 'trash', 'drafts')
-           AND lower(trim(f.path))
-               NOT IN ('junk', 'spam', 'trash', 'drafts', 'entwürfe', 'papierkorb')
+           AND ${SEARCHABLE_MESSAGE_SQL}
          GROUP BY m.thread_key
          ORDER BY newest DESC
          LIMIT ?`
