@@ -292,10 +292,14 @@ export function Onboarding(): React.JSX.Element {
     )
 
   return (
-    <div className="flex flex-1 items-center justify-center" style={{ padding: 24 }}>
+    // The wrapper scrolls (the app root clips), and margin: auto centers the
+    // card only while it fits, so a tall step starts at the top instead of
+    // being cut off at both ends. Each step's .ob-actions row stays pinned.
+    <div className="ob-scroll flex min-h-0 flex-1" style={{ padding: 24 }}>
       <div
         className="overlay-card"
         style={{
+          margin: 'auto',
           width: 620,
           boxShadow: '8px 8px 0 rgba(23,21,15,.1)',
           padding: '40px 44px',
@@ -330,7 +334,7 @@ export function Onboarding(): React.JSX.Element {
             >
               {t('obIntro')}
             </div>
-            <div className="flex items-center gap-4" style={{ marginTop: 30 }}>
+            <div className="ob-actions flex items-center gap-4" style={{ marginTop: 16 }}>
               <button
                 type="button"
                 onClick={() => setStep(2)}
@@ -514,7 +518,7 @@ export function Onboarding(): React.JSX.Element {
                 )
               })}
             </div>
-            <div className="flex items-center gap-4" style={{ marginTop: 24 }}>
+            <div className="ob-actions flex items-center gap-4" style={{ marginTop: 10 }}>
               <button
                 type="button"
                 onClick={() => (connected.length > 0 ? setStep(3) : toastNow(t('toastConnectOne')))}
@@ -570,7 +574,7 @@ export function Onboarding(): React.JSX.Element {
               <OnboardingAiStep ai={ai} keyInputRef={keyInputRef} />
             )}
 
-            <div className="flex items-center gap-4" style={{ marginTop: 26 }}>
+            <div className="ob-actions flex items-center gap-4" style={{ marginTop: 12 }}>
               <button
                 type="button"
                 onClick={() => (aiReady ? void continueFromAi() : keyInputRef.current?.focus())}
@@ -731,7 +735,7 @@ export function Onboarding(): React.JSX.Element {
                 </button>
               </div>
             )}
-            <div className="flex items-center gap-4" style={{ marginTop: 26 }}>
+            <div className="ob-actions flex items-center gap-4" style={{ marginTop: 12 }}>
               <button
                 type="button"
                 onClick={() => finishEnabled && finish()}
