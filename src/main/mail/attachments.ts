@@ -119,7 +119,7 @@ export async function resolveOutgoingAttachments(
   const uniqueMessageIds = new Set<number>()
   for (let i = 0; i < list.length; i++) {
     const item = list[i]
-    if (item.kind !== 'forwarded') continue
+    if (item.kind === 'file') continue
     const row = attStmt.get(item.attachmentId) as AttachmentRow | undefined
     if (!row) throw new Error('Attachment not found')
     rowsByIndex.set(i, row)
