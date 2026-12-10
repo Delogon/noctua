@@ -166,6 +166,7 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
 const accessTokens = new Map<string, { token: string; expiresAt: number }>()
 /** Concurrent callers share one refresh request instead of racing refresh tokens. */
 const inflightRefresh = new Map<string, Promise<string>>()
+const accountGeneration = new Map<string, number>()
 
 /** The currently waiting loopback client — target of the CANCEL button (Design 3b). */
 let activeLoopback: CancelableLoopbackClient | null = null
@@ -264,6 +265,7 @@ export async function googleAccessToken(email: string): Promise<string> {
   if (!refreshToken)
     throw new ReauthRequiredError('Google-Konto nicht angemeldet — bitte erneut anmelden')
 
+  const generation = accountGeneration.get(key) ?? 0
   const pending = (async (): Promise<string> => {
     try {
       const tokens = await tokenRequest({
@@ -283,7 +285,7 @@ export async function googleAccessToken(email: string): Promise<string> {
           `Google-Token-Refresh fehlgeschlagen: ${tokens.error_description ?? tokens.error ?? 'unbekannt'}`
         )
       }
-      if (inflightRefresh.get(key) === pending) {
+      if ((accountGeneration.get(key) ?? 0) === generation) {
         accessTokens.set(key, {
           token: tokens.access_token,
           expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000
@@ -291,7 +293,7 @@ export async function googleAccessToken(email: string): Promise<string> {
       }
       return tokens.access_token
     } finally {
-      if (inflightRefresh.get(key) === pending) inflightRefresh.delete(key)
+      if ((accountGeneration.get(key) ?? 0) === generation) inflightRefresh.delete(key)
     }
   })()
 
@@ -302,6 +304,7 @@ export async function googleAccessToken(email: string): Promise<string> {
 /** Removes the stored refresh token and cached access token for a Google address. */
 export function forgetGoogleAccount(email: string): void {
   const key = email.toLowerCase()
+  accountGeneration.set(key, (accountGeneration.get(key) ?? 0) + 1)
   inflightRefresh.delete(key)
   deleteSecret(refreshSecretKey(key))
   accessTokens.delete(key)
