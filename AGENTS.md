@@ -72,8 +72,8 @@ simpler shape would make parts of it unnecessary.
   presentation in `src/renderer/`, types and pure helpers both sides need in `src/shared/`.
   Reuse what's in `src/shared/`, `src/main/util/` and `src/renderer/src/lib/` before adding a
   near-duplicate.
-- Keep files scannable, roughly under 1,000 lines. Some already exceed that (`EmailSheet.tsx`,
-  `SettingsSheets.tsx`, `ipc/handlers.ts`); put sizeable new code for them in a new module.
+- Keep files scannable, roughly under 1,000 lines. If a file is already past that, put sizeable
+  new code in a new module instead of growing it further.
 - Prefer direct, boring code: no pass-through wrappers, no generic "magic" that hides a simple
   data shape.
 - Let types carry the invariant: avoid `any`, `as` casts and needless optional fields. Validate
