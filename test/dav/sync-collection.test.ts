@@ -210,8 +210,8 @@ describe('syncAddressBook budget before multiget', () => {
     const accountId = Number(calRes.lastInsertRowid)
     const bookRes = database
       .prepare(
-        `INSERT INTO addressbooks (account_id, url, display_name, supports_sync, enabled)
-         VALUES (?, ?, 'Main', 1, 1)`
+        `INSERT INTO addressbooks (account_id, url, display_name, sync_token, supports_sync, enabled)
+         VALUES (?, ?, 'Main', 'tok-0', 1, 1)`
       )
       .run(accountId, bookUrl)
     const bookId = Number(bookRes.lastInsertRowid)
