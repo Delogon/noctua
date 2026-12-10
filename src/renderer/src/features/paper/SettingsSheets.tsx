@@ -30,6 +30,7 @@ import {
   confirmAfter,
   DISCONNECT_CONFIRM_WINDOW_MS,
   freshnessOf,
+  relearnFailureKey,
   syncErrorLine,
   type ConfirmEvent
 } from '@renderer/features/paper/account-states'
@@ -1380,7 +1381,7 @@ function VoiceCard({ account }: { account: AccountSummary }): React.JSX.Element 
     setFailure(null)
     setPct(0)
     void invoke('ai:refreshStyle', { accountId: account.id })
-      .then(async ({ ok }) => {
+      .then(({ ok, reason }) => {
         if (ok) {
           setPct(100)
           toastNow(t('toastVoiceRefreshed'))
@@ -1392,11 +1393,10 @@ function VoiceCard({ account }: { account: AccountSummary }): React.JSX.Element 
           }, 300)
           return
         }
-        // ok:false means: no key or no corpus — freeze the bar,
-        // state the reason inline, offer RETRY. Never silently 100 % (Design 3e / M53).
-        // The reason is checked LIVE, not guessed from the query cache.
-        const { exists } = await invoke('secrets:exists', { key: 'openrouter.apiKey' })
-        setFailure(exists ? t('voiceNoSent') : t('owlAskDisabled'))
+        // ok:false: the drafting task is blocked (for whichever provider it
+        // uses) or there is no corpus — freeze the bar, state main's reason
+        // inline, offer RETRY. Never silently 100 % (Design 3e / M53).
+        setFailure(t(relearnFailureKey(reason)))
         setTraining(false)
       })
       .catch((err) => {

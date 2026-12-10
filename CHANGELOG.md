@@ -6,6 +6,10 @@ and versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Relearning your style with Ollama**: when "Relearn" in Settings → Style could not learn, it always blamed a missing OpenRouter key, even with Ollama (or another provider) set up for writing. It now names the real reason (no sent replies with text yet, no writing model chosen, "Local only" with an external writing provider, or a missing OpenRouter key when writing runs on OpenRouter). The Owl's question row and the AI line in the settings list likewise follow the provider chosen for writing instead of the OpenRouter key, so they no longer sleep or say "bring your own OpenRouter key" while Ollama works.
+
 ## [0.100.0] - 2026-12-10
 
 End-to-end encryption arrives: email is encrypted with OpenPGP (quantum-safe where the other side supports it) or S/MIME whenever every recipient can read it, and encrypted email opens right in Noctua. Noctua can also lock itself with Touch ID, and writing got the basics it was missing: forward, attachments, delete, mark unread and flag. Type is larger and meets WCAG AA contrast.

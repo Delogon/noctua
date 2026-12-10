@@ -1323,7 +1323,12 @@ export const invokeContract = {
   },
   'ai:refreshStyle': {
     input: z.object({ accountId: z.number().int().optional() }).optional(),
-    output: z.object({ ok: z.boolean() })
+    // reason: why nothing was learned — the drafting task's block reason
+    // (whatever provider it uses) or no sent mails to learn from
+    output: z.object({
+      ok: z.boolean(),
+      reason: z.enum(['local-only', 'no-key', 'no-profile', 'no-model', 'no-sent']).nullable()
+    })
   },
   // Spell checking (Hunspell DE+EN in the main process): batch check plus
   // suggestions for a single word — the renderer caches both.
