@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import type { TaskItem } from '@shared/types'
-import { getSetting } from '../index'
+import { getSetting, setSetting } from '../index'
 import { htmlToText } from '../../mail/parser'
 import { isForwardWithoutRequest } from '../../mail/forwarded'
 import { taskAddresseeVerdict } from '../../ai/addressee'
@@ -12,8 +12,8 @@ export interface ExtractedActionItem {
   due: string | null
 }
 
-function autoCreateEnabled(): boolean {
-  return (getSetting('tasks.autoCreate') ?? '1') === '1'
+function autoCreateEnabled(db: Database.Database): boolean {
+  return (getSetting('tasks.autoCreate', db) ?? '1') === '1'
 }
 
 /**
@@ -44,9 +44,9 @@ export function isUserAuthoredMail(
     .get(fromAddr.trim())
 }
 
-function taskCategories(): Set<string> {
+function taskCategories(db: Database.Database): Set<string> {
   return new Set(
-    (getSetting('tasks.categories') ?? 'personal,work,transactional')
+    (getSetting('tasks.categories', db) ?? 'personal,work,transactional')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
@@ -82,8 +82,8 @@ export function createTasksFromTriage(
     forwardWithoutRequest?: boolean
   }
 ): number {
-  if (!autoCreateEnabled()) return 0
-  if (!taskCategories().has(params.category)) return 0
+  if (!autoCreateEnabled(db)) return 0
+  if (!taskCategories(db).has(params.category)) return 0
   if (isSecurityNotification(params.subject)) return 0
   // Addressee gate: only 'create' may create automatically; 'suggest' is left
   // to the suggestion strip, 'none' suppresses both.
@@ -123,7 +123,7 @@ export function createTasksFromTriage(
     created += result.changes
   }
 
-  if (params.needsReply && (getSetting('tasks.replyTasks') ?? '1') === '1') {
+  if (params.needsReply && (getSetting('tasks.replyTasks', db) ?? '1') === '1') {
     const result = insert.run(
       params.sourceKind,
       params.sourceId,
@@ -254,15 +254,9 @@ export const FORWARD_TASK_CLEANUP_FLAG = 'tasks.forwardCleanupDone'
  * remove a task the user created by hand from a forward).
  */
 export function cleanupForwardTasksOnce(db: Database.Database): number {
-  const done = db
-    .prepare('SELECT value FROM settings WHERE key = ?')
-    .get(FORWARD_TASK_CLEANUP_FLAG) as { value: string } | undefined
-  if (done?.value === '1') return 0
+  if (getSetting(FORWARD_TASK_CLEANUP_FLAG, db) === '1') return 0
   const removed = cleanupForwardTasksWithoutRequest(db)
-  db.prepare(
-    `INSERT INTO settings (key, value) VALUES (?, '1')
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-  ).run(FORWARD_TASK_CLEANUP_FLAG)
+  setSetting(FORWARD_TASK_CLEANUP_FLAG, '1', db)
   return removed
 }
 

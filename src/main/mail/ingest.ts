@@ -1,6 +1,7 @@
 import { foldSharpS } from '../search/fold'
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { getSetting, setSetting } from '../db'
 import { htmlToText, type ParsedMail } from './parser'
 import { computeThreadKey } from './threading'
 import { isVisibleMailAttachment } from './attachment-visibility'
@@ -156,9 +157,7 @@ export interface SearchOrphanCleanup {
  */
 export function reindexHtmlOnlyMessages(db: Database.Database): number {
   const FLAG = 'search.htmlReindex021Done'
-  const done = db.prepare('SELECT value FROM settings WHERE key = ?').get(FLAG) as
-    { value: string } | undefined
-  if (done?.value === '1') return 0
+  if (getSetting(FLAG, db) === '1') return 0
 
   const candidates = (
     db
@@ -171,7 +170,7 @@ export function reindexHtmlOnlyMessages(db: Database.Database): number {
   ).map((row) => row.id)
   for (const id of candidates) refreshMessageSearchIndex(db, id)
 
-  db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(FLAG, '1')
+  setSetting(FLAG, '1', db)
   if (candidates.length > 0) {
     console.log(`[search] FTS-Reindex für ${candidates.length} HTML-only-Mails abgeschlossen`)
   }

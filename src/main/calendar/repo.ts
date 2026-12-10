@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { getSetting, setSetting } from '../db'
 import {
   DAY_MS,
   expandResource,
@@ -102,21 +103,8 @@ export interface InstanceWindow {
   computedAt: number
 }
 
-function readSetting(db: Database.Database, key: string): string | null {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
-    { value: string } | undefined
-  return row?.value ?? null
-}
-
-function writeSetting(db: Database.Database, key: string, value: string): void {
-  db.prepare(
-    `INSERT INTO settings (key, value) VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-  ).run(key, value)
-}
-
 export function getInstanceWindow(db: Database.Database, now = Date.now()): InstanceWindow {
-  const raw = readSetting(db, WINDOW_KEY)
+  const raw = getSetting(WINDOW_KEY, db)
   if (raw) {
     try {
       const w = JSON.parse(raw) as InstanceWindow
@@ -130,7 +118,7 @@ export function getInstanceWindow(db: Database.Database, now = Date.now()): Inst
     to: now + WINDOW_FORWARD_MS,
     computedAt: now
   }
-  writeSetting(db, WINDOW_KEY, JSON.stringify(w))
+  setSetting(WINDOW_KEY, JSON.stringify(w), db)
   return w
 }
 
@@ -150,7 +138,7 @@ export function ensureInstanceWindow(db: Database.Database, now = Date.now()): b
     .prepare(`SELECT id FROM cal_objects WHERE has_rrule = 1 AND component = 'VEVENT'`)
     .all() as Array<{ id: number }>
   const tx = db.transaction(() => {
-    writeSetting(db, WINDOW_KEY, JSON.stringify(next))
+    setSetting(WINDOW_KEY, JSON.stringify(next), db)
     for (const { id } of ids) materializeInstances(db, id, next)
   })
   tx()

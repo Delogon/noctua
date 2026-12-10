@@ -534,4 +534,16 @@ describe('ipc-contract', () => {
     expect(total).toBe(INVOKE_CHANNELS.length)
     expect([...seen].sort()).toEqual([...INVOKE_CHANNELS].sort())
   })
+
+  it('preload channel whitelist has no imports and matches contract keys without duplicates', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const { INVOKE_CHANNEL_NAMES, PUSH_CHANNEL_NAMES } = await import('@shared/ipc/channels')
+    const source = readFileSync(join(process.cwd(), 'src/shared/ipc/channels.ts'), 'utf8')
+    expect(source).not.toMatch(/^\s*import\b/m)
+    expect(new Set(INVOKE_CHANNEL_NAMES).size).toBe(INVOKE_CHANNEL_NAMES.length)
+    expect(new Set(PUSH_CHANNEL_NAMES).size).toBe(PUSH_CHANNEL_NAMES.length)
+    expect([...INVOKE_CHANNEL_NAMES].sort()).toEqual(Object.keys(invokeContract).sort())
+    expect([...PUSH_CHANNEL_NAMES].sort()).toEqual(Object.keys(pushContract).sort())
+  })
 })

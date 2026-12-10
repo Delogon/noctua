@@ -3,6 +3,12 @@ import { calendarAccountStateSchema } from './calendar-types'
 import { accountsInvokeContract } from './ipc/accounts'
 import { aiInvokeContract, aiProfileSchema, aiTaskSchema } from './ipc/ai'
 import { calendarInvokeContract } from './ipc/calendar'
+import {
+  INVOKE_CHANNEL_NAMES,
+  PUSH_CHANNEL_NAMES,
+  type InvokeChannelName,
+  type PushChannelName
+} from './ipc/channels'
 import { mailInvokeContract } from './ipc/mail'
 import { securityInvokeContract } from './ipc/security'
 import { systemInvokeContract } from './ipc/system'
@@ -145,8 +151,14 @@ export type IpcHandlers = {
   [C in InvokeChannel]: (input: InvokeInput<C>) => InvokeOutput<C> | Promise<InvokeOutput<C>>
 }
 
-export const INVOKE_CHANNELS = Object.keys(invokeContract) as InvokeChannel[]
-export const PUSH_CHANNELS = Object.keys(pushContract) as PushChannel[]
+type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
+const _assertInvokeChannels: AssertExact<InvokeChannel, InvokeChannelName> = true
+const _assertPushChannels: AssertExact<PushChannel, PushChannelName> = true
+void _assertInvokeChannels
+void _assertPushChannels
+
+export const INVOKE_CHANNELS: InvokeChannel[] = [...INVOKE_CHANNEL_NAMES]
+export const PUSH_CHANNELS: PushChannel[] = [...PUSH_CHANNEL_NAMES]
 
 /** Public API that the preload exposes under window.noctua. */
 export interface NoctuaApi {

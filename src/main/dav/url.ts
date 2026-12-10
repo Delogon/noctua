@@ -1,10 +1,6 @@
-/** URL helpers for the WebDAV client: transport rules and href normalization. */
+import { isLoopbackHost } from '../util/net'
 
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
-
-export function isLoopbackHost(hostname: string): boolean {
-  return LOOPBACK_HOSTS.has(hostname.toLowerCase()) || /^127\.\d+\.\d+\.\d+$/.test(hostname)
-}
+export { isLoopbackHost }
 
 export class InsecureUrlError extends Error {
   constructor(message: string) {

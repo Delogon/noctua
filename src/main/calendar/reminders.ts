@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { getSetting } from '../db'
 import { DAY_MS, expandResource, parseCalendar, readAlarms, type Occurrence } from './ics'
 import { resolveZone, systemTimeZone } from './tz'
 
@@ -94,9 +95,7 @@ export class ReminderScheduler {
   }
 
   private enabled(db: Database.Database): boolean {
-    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(SETTING_KEY) as
-      { value: string } | undefined
-    return row?.value !== '0'
+    return getSetting(SETTING_KEY, db) !== '0'
   }
 
   /** One pass. Returns: number of notifications fired. */
