@@ -42,7 +42,8 @@ Performance and diagnostics harnesses are documented in `docs/DIAGNOSTICS.md`.
 
 ## 3. Coding practices
 
-- Keep changes focused on the task; don't refactor or reformat unrelated code.
+- Keep changes focused on the task; don't refactor or reformat unrelated code. Restructuring
+  the code your change touches is in scope (see section 4); propose larger refactors in the PR.
 - Preserve existing behaviour unless the task changes it; add tests for new logic.
 - Before you hand work over: `pnpm typecheck`, `pnpm lint` and `pnpm test` are green.
 - Code comments, AI prompts and docs are in English; UI copy is bilingual (DE/EN) in
@@ -57,3 +58,26 @@ Performance and diagnostics harnesses are documented in `docs/DIAGNOSTICS.md`.
   `docs/VERIFICATION.md`, `docs/ROADMAP.md`, `docs/screenshots/`) are local only and not
   tracked; list what is only verifiable on a Mac or against live servers in the PR description.
 - State plainly what you could not verify and why.
+
+## 4. Design quality
+
+Working code is the floor, not the bar. Before handing over, reread your diff and ask whether a
+simpler shape would make parts of it unnecessary.
+
+- Delete complexity rather than move it. If a change needs a new flag, mode or special case,
+  first look for a better data model or owner that makes the branch disappear.
+- Don't bolt feature checks onto busy or shared flows; give the logic its own function or
+  module. Repeated conditionals usually mean a missing type or helper.
+- Logic lives in the layer that owns it: mail, sync, storage and crypto in `src/main/`,
+  presentation in `src/renderer/`, types and pure helpers both sides need in `src/shared/`.
+  Reuse what's in `src/shared/`, `src/main/util/` and `src/renderer/src/lib/` before adding a
+  near-duplicate.
+- Keep files scannable, roughly under 1,000 lines. If a file is already past that, put sizeable
+  new code in a new module instead of growing it further.
+- Prefer direct, boring code: no pass-through wrappers, no generic "magic" that hides a simple
+  data shape.
+- Let types carry the invariant: avoid `any`, `as` casts and needless optional fields. Validate
+  untrusted input once at the boundary (zod) and pass typed values inward instead of silently
+  falling back.
+- Run independent async work together (`Promise.all`), and group related writes in one
+  `db.transaction` so a failure can't leave state half-applied.
