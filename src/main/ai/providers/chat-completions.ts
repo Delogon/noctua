@@ -163,7 +163,7 @@ export function createChatCompletionsClient({ profile, apiKey }: AdapterOptions)
       const effort = effortFor(req)
       const result = await run(effort)
       // Safe to re-run: without text no delta reached the caller.
-      if (needsRetryWithoutThinking(result.text, result.reasoningChars ?? 0, effort)) {
+      if (needsRetryWithoutThinking(profile, result.text, result.reasoningChars ?? 0, effort)) {
         const retried = await run('none')
         return { ...retried, usage: addUsage(result.usage, retried.usage) }
       }
