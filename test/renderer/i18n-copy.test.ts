@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { STRINGS } from '@renderer/i18n/strings'
+import { CALENDAR_STRINGS } from '@renderer/i18n/domains/calendar'
+import { MAIL_STRINGS } from '@renderer/i18n/domains/mail'
+import { ONBOARDING_STRINGS } from '@renderer/i18n/domains/onboarding'
+import { OWL_STRINGS } from '@renderer/i18n/domains/owl'
+import { SECURITY_STRINGS } from '@renderer/i18n/domains/security'
+import { SETTINGS_STRINGS } from '@renderer/i18n/domains/settings'
+import { TECH_STRINGS } from '@renderer/i18n/domains/tech'
 
 /**
  * Copy hygiene for the string table (see docs/GLOSSARY.md). Not a test of
@@ -14,6 +21,32 @@ const placeholders = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map(
 describe('String-Tabelle: Vollständigkeit', () => {
   it('hat viele Einträge', () => {
     expect(entries.length).toBeGreaterThan(900)
+  })
+
+  it('Domänenmodule sind paarweise disjunkt und decken STRINGS vollständig ab', () => {
+    const domains = [
+      ['mail', MAIL_STRINGS],
+      ['calendar', CALENDAR_STRINGS],
+      ['owl', OWL_STRINGS],
+      ['onboarding', ONBOARDING_STRINGS],
+      ['settings', SETTINGS_STRINGS],
+      ['tech', TECH_STRINGS],
+      ['security', SECURITY_STRINGS]
+    ] as const
+    const seen = new Map<string, string>()
+    let sum = 0
+    for (const [domainName, table] of domains) {
+      const domainKeys = Object.keys(table)
+      sum += domainKeys.length
+      for (const key of domainKeys) {
+        expect(
+          seen.has(key),
+          `duplicate i18n key ${key} in ${domainName} and ${seen.get(key)}`
+        ).toBe(false)
+        seen.set(key, domainName)
+      }
+    }
+    expect(sum).toBe(entries.length)
   })
 
   it('jeder Eintrag hat nicht-leeres en und de', () => {
