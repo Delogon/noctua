@@ -1,7 +1,13 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
-import { DavClient, discoverCalDav, listCalendars, type DiscoveryResult } from '../dav'
+import {
+  DavClient,
+  discoverCalDav,
+  knownCalDavProvider,
+  listCalendars,
+  type DiscoveryResult
+} from '../dav'
 import type { DnsResolver, FetchLike } from '../dav'
-import { accountSecretKey, type AccountRow } from '../auth/providers'
+import { accountSecretKey, isLoopbackHost, type AccountRow } from '../auth/providers'
 import { deleteSecret, getSecret, setSecret } from '../auth/secrets'
 import { getCalAccount, calSecretKey } from './repo'
 import { calendarSync } from './sync'
@@ -50,7 +56,29 @@ function resolvePassword(db: Database.Database, req: DiscoverRequest): string {
   return pw
 }
 
-/** Setup suggestion from a mail account: username = address, server from the domain. */
+/**
+ * Server to prefill for a calendar set up from a mail account.
+ *
+ * The mail address itself is a poor guess: its domain often hosts neither mail
+ * nor calendars (the mailbox lives at mail.provider.de, the address at
+ * example.org). So: a known provider's CalDAV URL first, otherwise the mail
+ * account's IMAP host, where discovery tries /.well-known/caldav, SRV and the
+ * root. Hosts known not to serve CalDAV (Gmail, Microsoft, the Proton Bridge on
+ * loopback) are left empty for the user to fill in.
+ */
+export function suggestCalDavServer(
+  mail: Pick<AccountRow, 'email' | 'provider' | 'imap_host'>
+): string {
+  const domain = mail.email.split('@')[1] ?? ''
+  const known = knownCalDavProvider(domain)
+  if (known) return known
+  if (mail.provider !== 'imap') return ''
+  const host = mail.imap_host.trim().toLowerCase()
+  if (!host || isLoopbackHost(host)) return ''
+  return host
+}
+
+/** Setup suggestion from a mail account: username = address, server from the mail account. */
 export function suggestFromMailAccount(
   db: Database.Database,
   mailAccountId: number
@@ -60,8 +88,7 @@ export function suggestFromMailAccount(
   if (!mail) throw new Error('Konto nicht gefunden')
   return {
     username: mail.email,
-    // Discovery resolves address → server (provider table, well-known, SRV)
-    serverInput: mail.email,
+    serverInput: suggestCalDavServer(mail),
     canReusePassword: mail.credential_type === 'password' || mail.credential_type === 'bridge'
   }
 }
