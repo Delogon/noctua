@@ -75,6 +75,7 @@ export class FollowupRadar {
   }
 
   start(): void {
+    this.stop()
     this.initialTimer = setTimeout(() => {
       this.initialTimer = null
       void this.scan()

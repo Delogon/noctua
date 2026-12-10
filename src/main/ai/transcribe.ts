@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3-multiple-ciphers'
 import { logUsage } from './budget'
 import { getSetting } from '../db'
 import { appleSpeechLocale, isAppleSpeechAvailable, transcribeWithApple } from './apple-speech'
+import { APPLE_FM_POLICY, withLocalResource } from './local-resource-gate'
 import { getTaskProfileId, requireTaskWithBudget } from './providers/registry'
 
 /**
@@ -15,12 +16,18 @@ export async function transcribeAudio(
   format: 'wav' | 'mp3'
 ): Promise<string> {
   // Apple speech recognition (pseudo profile 'apple'): on-device, no cost/key, counts as local
-  if (getTaskProfileId('stt') === 'apple') {
+  if (getTaskProfileId('stt', db) === 'apple') {
     if (format !== 'wav') throw new Error('Apple-Diktat braucht WAV-Audio')
-    const locale = appleSpeechLocale(getSetting('ui.language'))
+    const locale = appleSpeechLocale(getSetting('ui.language', db))
     const state = await isAppleSpeechAvailable(locale)
     if (!state.available) throw new Error(`Apple-Diktat nicht verfügbar: ${state.reason}`)
-    return transcribeWithApple(Buffer.from(audioBase64, 'base64'), 'wav', locale)
+    return withLocalResource({
+      resource: 'apple-fm',
+      policy: APPLE_FM_POLICY,
+      label: 'apple-fm',
+      kind: 'transcribe',
+      run: () => transcribeWithApple(Buffer.from(audioBase64, 'base64'), 'wav', locale)
+    })
   }
   const { client, model, profile } = requireTaskWithBudget(db, 'stt')
   if (!client.transcribe) {

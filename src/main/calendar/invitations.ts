@@ -32,7 +32,13 @@ import {
   type CalendarRow,
   type CalObjectRow
 } from './repo'
-import { applyIcsToObject, createObjectFromIcs, deleteEvent } from './service'
+import {
+  applyIcsToObject,
+  createObjectFromIcs,
+  deleteEvent,
+  deleteEventInTx,
+  notifyCalendarWrite
+} from './service'
 
 /**
  * Incoming invitations (iMIP): parsing at ingest, card for the mail view,
@@ -581,12 +587,21 @@ export function removeCancelledEvent(
   }
   if (isOutdated(db, row, obj)) throw new Error('Diese Absage ist nicht mehr aktuell')
   const recurring = row.recurrence_id !== null && /RRULE|RDATE/i.test(obj.ics)
-  deleteEvent(obj.id, recurring ? 'this' : 'all', recurring ? row.recurrence_id : null, db, ctx, {
-    notifyAttendees: false
-  })
-  db.prepare(`UPDATE invitations SET state = 'removed' WHERE uid = ? AND method = 'CANCEL'`).run(
-    row.uid
-  )
+  const cal = db.transaction(() => {
+    const affected = deleteEventInTx(
+      obj.id,
+      recurring ? 'this' : 'all',
+      recurring ? row.recurrence_id : null,
+      db,
+      ctx,
+      { notifyAttendees: false }
+    )
+    db.prepare(`UPDATE invitations SET state = 'removed' WHERE uid = ? AND method = 'CANCEL'`).run(
+      row.uid
+    )
+    return affected
+  })()
+  notifyCalendarWrite(cal)
 }
 
 // --- Scheduling context for the event editor ----------------------------------------------------------

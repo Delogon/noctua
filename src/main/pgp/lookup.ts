@@ -161,6 +161,21 @@ async function fromKeyserver(address: string): Promise<openpgp.PublicKey[]> {
   }
 }
 
+const MAX_MISS_CACHE = 1024
+
+function recordMiss(address: string, now: number): void {
+  if (misses.size >= MAX_MISS_CACHE && !misses.has(address)) {
+    for (const [key, at] of misses) {
+      if (now - at >= MISS_TTL_MS) misses.delete(key)
+    }
+    if (misses.size >= MAX_MISS_CACHE) {
+      const oldest = misses.keys().next().value
+      if (oldest !== undefined) misses.delete(oldest)
+    }
+  }
+  misses.set(address, now)
+}
+
 /**
  * Usable encryption key for an address: local first; with `lookup` the
  * network as configured. Found keys are stored (source wkd / keyserver) so
@@ -190,6 +205,6 @@ export async function findRecipientKey(
       if (stored) return encryptionKeyFor(db, lower)
     }
   }
-  misses.set(lower, Date.now())
+  recordMiss(lower, Date.now())
   return null
 }

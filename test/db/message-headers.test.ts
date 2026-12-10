@@ -290,4 +290,28 @@ describe('isSenderDomainVerified', () => {
       )
     ).toBe(false)
   })
+
+  it('ignores spoofed RFC 5322 comments while keeping valid parenthesized comments', () => {
+    expect(
+      isSenderDomainVerified(
+        headers('dkim=fail (expected dkim=pass header.d=shop.example)'),
+        false,
+        'news@shop.example'
+      )
+    ).toBe(false)
+    expect(
+      isSenderDomainVerified(
+        headers('dmarc=fail (dmarc=pass header.from=shop.example)'),
+        false,
+        'news@shop.example'
+      )
+    ).toBe(false)
+    expect(
+      isSenderDomainVerified(
+        headers('dkim=pass (2048-bit key (rsa)) header.d=shop.example'),
+        false,
+        'news@shop.example'
+      )
+    ).toBe(true)
+  })
 })

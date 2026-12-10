@@ -182,39 +182,45 @@ export async function importP12(
         .get(...addresses) as { id: number } | undefined)
     : undefined
   const sealKey = randomBytes(32)
-  setSecret(sealKeyName(fingerprint), sealKey.toString('base64'))
-  db.prepare(
-    `INSERT INTO smime_own_certs
-       (fingerprint, account_id, cert_der, chain_der_json, addresses_json, subject, issuer,
-        not_after, sealed_key, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(fingerprint) DO UPDATE SET
-       account_id = excluded.account_id, chain_der_json = excluded.chain_der_json,
-       sealed_key = excluded.sealed_key`
-  ).run(
-    fingerprint,
-    account?.id ?? null,
-    leaf,
-    JSON.stringify(chain),
-    JSON.stringify(addresses),
-    x509.subject.replace(/\n/g, ', '),
-    x509.issuer.replace(/\n/g, ', '),
-    Date.parse(x509.validTo),
-    seal(pkcs8, sealKey),
-    Date.now()
-  )
-  // Mail that could not be opened so far may be readable with this certificate
-  db.prepare(
-    `UPDATE messages SET body_state = 'none', body_attempts = 0
-     WHERE id IN (SELECT message_id FROM message_security WHERE decryption = 'failed')`
-  ).run()
+  const sealed = seal(pkcs8, sealKey)
+  const subject = x509.subject.replace(/\n/g, ', ')
+  const issuer = x509.issuer.replace(/\n/g, ', ')
+  const notAfter = Date.parse(x509.validTo)
+  db.transaction(() => {
+    setSecret(sealKeyName(fingerprint), sealKey.toString('base64'), db)
+    db.prepare(
+      `INSERT INTO smime_own_certs
+         (fingerprint, account_id, cert_der, chain_der_json, addresses_json, subject, issuer,
+          not_after, sealed_key, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(fingerprint) DO UPDATE SET
+         account_id = excluded.account_id, chain_der_json = excluded.chain_der_json,
+         sealed_key = excluded.sealed_key`
+    ).run(
+      fingerprint,
+      account?.id ?? null,
+      leaf,
+      JSON.stringify(chain),
+      JSON.stringify(addresses),
+      subject,
+      issuer,
+      notAfter,
+      sealed,
+      Date.now()
+    )
+    // Mail that could not be opened so far may be readable with this certificate
+    db.prepare(
+      `UPDATE messages SET body_state = 'none', body_attempts = 0
+       WHERE id IN (SELECT message_id FROM message_security WHERE decryption = 'failed')`
+    ).run()
+  })()
   return {
     fingerprint,
     accountId: account?.id ?? null,
     addresses,
-    subject: x509.subject.replace(/\n/g, ', '),
-    issuer: x509.issuer.replace(/\n/g, ', '),
-    notAfter: Date.parse(x509.validTo)
+    subject,
+    issuer,
+    notAfter
   }
 }
 

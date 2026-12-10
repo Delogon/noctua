@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3-multiple-ciphers'
 import type { TaskItem } from '@shared/types'
 import { getSetting, setSetting } from '../index'
 import { htmlToText } from '../../mail/parser'
-import { isForwardWithoutRequest } from '../../mail/forwarded'
+import { isForwardedSubject, isForwardWithoutRequest } from '../../mail/forwarded'
 import { taskAddresseeVerdict } from '../../ai/addressee'
 import { afterLocalTaskChange, loadTaskSyncStates } from '../../tasks/caldav-sync'
 import { fieldsHash } from '../../tasks/todo'
@@ -105,46 +105,68 @@ export function createTasksFromTriage(
        (source_kind, source_id, account_id, title, notes, due_date, status, created_at)
      VALUES (?, ?, ?, ?, ?, ?, 'open', ?)`
   )
-  let created = 0
   const now = Date.now()
+  const replyTasksEnabled = params.needsReply && (getSetting('tasks.replyTasks', db) ?? '1') === '1'
 
-  for (const item of params.actionItems.slice(0, 5)) {
-    const title = item.title.trim().slice(0, 200)
-    if (!title) continue
-    const result = insert.run(
-      params.sourceKind,
-      params.sourceId,
-      params.accountId,
-      title,
-      params.subject ? `Aus: ${params.subject}` : null,
-      item.due,
-      now
-    )
-    created += result.changes
-  }
+  const created = db.transaction(() => {
+    let count = 0
+    for (const item of params.actionItems.slice(0, 5)) {
+      const title = item.title.trim().slice(0, 200)
+      if (!title) continue
+      const result = insert.run(
+        params.sourceKind,
+        params.sourceId,
+        params.accountId,
+        title,
+        params.subject ? `Aus: ${params.subject}` : null,
+        item.due,
+        now
+      )
+      count += result.changes
+    }
 
-  if (params.needsReply && (getSetting('tasks.replyTasks', db) ?? '1') === '1') {
-    const result = insert.run(
-      params.sourceKind,
-      params.sourceId,
-      params.accountId,
-      `Antworten: ${(params.subject ?? '(ohne Betreff)').slice(0, 160)}`,
-      null,
-      null,
-      now
-    )
-    created += result.changes
-  }
+    if (replyTasksEnabled) {
+      const result = insert.run(
+        params.sourceKind,
+        params.sourceId,
+        params.accountId,
+        `Antworten: ${(params.subject ?? '(ohne Betreff)').slice(0, 160)}`,
+        null,
+        null,
+        now
+      )
+      count += result.changes
+    }
+    return count
+  })()
+
   // CalDAV task list (if active): enqueue new active tasks
   if (created > 0) afterLocalTaskChange(db)
   return created
+}
+
+interface TaskListRow {
+  id: number
+  source_kind: 'mail' | 'signal' | 'manual'
+  source_id: number | null
+  account_id: number | null
+  title: string
+  notes: string | null
+  due_date: string | null
+  status: 'open' | 'done' | 'dismissed'
+  created_at: number
+  thread_key: string | null
+  subject: string | null
+  color: string | null
+  text_plain: string | null
+  html_raw: string | null
 }
 
 export function listTasks(db: Database.Database, status: 'open' | 'done'): TaskItem[] {
   const rows = db
     .prepare(
       `SELECT t.id, t.source_kind, t.source_id, t.account_id, t.title, t.notes,
-              t.due_date, t.status, t.created_at, t.source_id,
+              t.due_date, t.status, t.created_at,
               m.thread_key, m.subject, a.color, b.text_plain, b.html_raw
        FROM tasks t
        LEFT JOIN messages m ON t.source_kind = 'mail' AND m.id = t.source_id
@@ -161,16 +183,16 @@ export function listTasks(db: Database.Database, status: 'open' | 'done'): TaskI
        ORDER BY CASE WHEN t.due_date IS NULL THEN 1 ELSE 0 END, t.due_date, t.created_at DESC
        LIMIT 300`
     )
-    .all() as Array<Record<string, unknown>>
+    .all() as TaskListRow[]
   const syncStates = loadTaskSyncStates(
     db,
     new Map(
       rows.map((r) => [
-        r.id as number,
+        r.id,
         fieldsHash({
-          title: r.title as string,
-          notes: (r.notes as string) ?? null,
-          due: (r.due_date as string) ?? null,
+          title: r.title,
+          notes: r.notes ?? null,
+          due: r.due_date ?? null,
           done: r.status === 'done'
         })
       ])
@@ -180,24 +202,22 @@ export function listTasks(db: Database.Database, status: 'open' | 'done'): TaskI
     .filter(
       (r) =>
         r.source_kind !== 'mail' ||
-        !isForwardWithoutRequest(
-          r.subject as string | null,
-          (r.text_plain as string | null)?.trim() || htmlToText((r.html_raw as string | null) ?? '')
-        )
+        !isForwardedSubject(r.subject) ||
+        !isForwardWithoutRequest(r.subject, r.text_plain?.trim() || htmlToText(r.html_raw ?? ''))
     )
     .map((r) => ({
-      id: r.id as number,
-      sourceKind: r.source_kind as 'mail' | 'signal' | 'manual',
-      threadKey: (r.thread_key as string) ?? null,
-      accountColor: (r.color as string) ?? null,
-      title: r.title as string,
-      notes: (r.notes as string) ?? null,
-      dueDate: (r.due_date as string) ?? null,
-      status: r.status as 'open' | 'done' | 'dismissed',
-      createdAt: r.created_at as number,
-      sourceSubject: (r.subject as string) ?? null,
-      sourceMessageId: r.source_kind === 'mail' ? ((r.source_id as number) ?? null) : null,
-      syncState: syncStates.get(r.id as number) ?? null
+      id: r.id,
+      sourceKind: r.source_kind,
+      threadKey: r.thread_key ?? null,
+      accountColor: r.color ?? null,
+      title: r.title,
+      notes: r.notes ?? null,
+      dueDate: r.due_date ?? null,
+      status: r.status,
+      createdAt: r.created_at,
+      sourceSubject: r.subject ?? null,
+      sourceMessageId: r.source_kind === 'mail' ? (r.source_id ?? null) : null,
+      syncState: syncStates.get(r.id) ?? null
     }))
 }
 
@@ -217,10 +237,9 @@ export function updateTaskStatus(
 export function countOpenTasks(db: Database.Database): number {
   const rows = db
     .prepare(
-      `SELECT t.source_kind, m.subject, b.text_plain, b.html_raw FROM tasks t
+      `SELECT t.source_kind, m.id AS message_id, m.subject FROM tasks t
          LEFT JOIN messages m ON t.source_kind = 'mail' AND m.id = t.source_id
          LEFT JOIN folders f ON f.id = m.folder_id
-         LEFT JOIN message_bodies b ON b.message_id = m.id
          WHERE t.status = 'open'
            AND NOT (
              t.source_kind = 'mail' AND (
@@ -231,37 +250,55 @@ export function countOpenTasks(db: Database.Database): number {
     )
     .all() as Array<{
     source_kind: string
+    message_id: number | null
     subject: string | null
-    text_plain: string | null
-    html_raw: string | null
   }>
-  return rows.filter(
-    (row) =>
-      row.source_kind !== 'mail' ||
-      !isForwardWithoutRequest(
-        row.subject,
-        row.text_plain?.trim() || htmlToText(row.html_raw ?? '')
+
+  const forwardIds = [
+    ...new Set(
+      rows
+        .filter(
+          (row): row is { source_kind: string; message_id: number; subject: string | null } =>
+            row.source_kind === 'mail' && row.message_id !== null && isForwardedSubject(row.subject)
+        )
+        .map((row) => row.message_id)
+    )
+  ]
+
+  const bodyTextById = new Map<number, string>()
+  if (forwardIds.length > 0) {
+    const bodyRows = db
+      .prepare(
+        `SELECT message_id, text_plain, html_raw
+         FROM message_bodies
+         WHERE message_id IN (SELECT value FROM json_each(?))`
       )
-  ).length
+      .all(JSON.stringify(forwardIds)) as Array<{
+      message_id: number
+      text_plain: string | null
+      html_raw: string | null
+    }>
+    for (const body of bodyRows) {
+      bodyTextById.set(body.message_id, body.text_plain?.trim() || htmlToText(body.html_raw ?? ''))
+    }
+  }
+
+  let openCount = 0
+  for (const row of rows) {
+    if (row.source_kind !== 'mail' || !isForwardedSubject(row.subject)) {
+      openCount += 1
+      continue
+    }
+    const text = row.message_id !== null ? (bodyTextById.get(row.message_id) ?? '') : ''
+    if (!isForwardWithoutRequest(row.subject, text)) openCount += 1
+  }
+  return openCount
 }
 
 /** Settings flag: the forward cleanup below already ran on this database. */
 export const FORWARD_TASK_CLEANUP_FLAG = 'tasks.forwardCleanupDone'
 
-/**
- * Startup: runs the forward cleanup once per database. Triage has suppressed
- * these tasks since, so later launches have nothing to repair (and must not
- * remove a task the user created by hand from a forward).
- */
-export function cleanupForwardTasksOnce(db: Database.Database): number {
-  if (getSetting(FORWARD_TASK_CLEANUP_FLAG, db) === '1') return 0
-  const removed = cleanupForwardTasksWithoutRequest(db)
-  setSetting(FORWARD_TASK_CLEANUP_FLAG, '1', db)
-  return removed
-}
-
-/** Removes old automatic tasks that only stem from FYI forwards. */
-export function cleanupForwardTasksWithoutRequest(db: Database.Database): number {
+function cleanupForwardTasksInTx(db: Database.Database): number {
   const rows = db
     .prepare(
       `SELECT DISTINCT m.id, m.subject, m.body_state, b.text_plain, b.html_raw
@@ -277,6 +314,7 @@ export function cleanupForwardTasksWithoutRequest(db: Database.Database): number
   }>
   const messageIds = rows
     .filter((row) => {
+      if (!isForwardedSubject(row.subject)) return false
       const text = row.text_plain?.trim() || htmlToText(row.html_raw ?? '')
       if (!text && row.body_state === 'none') return false
       return isForwardWithoutRequest(row.subject, text)
@@ -284,18 +322,38 @@ export function cleanupForwardTasksWithoutRequest(db: Database.Database): number
     .map((row) => row.id)
   if (messageIds.length === 0) return 0
 
-  const total = db.transaction(() => {
-    const remove = db.prepare(`DELETE FROM tasks WHERE source_kind = 'mail' AND source_id = ?`)
-    const clearAnnotation = db.prepare(
-      `UPDATE ai_annotations SET action_items_json = '[]', needs_reply = 0 WHERE message_id = ?`
-    )
-    let removed = 0
-    for (const messageId of messageIds) {
-      removed += remove.run(messageId).changes
-      clearAnnotation.run(messageId)
-    }
-    return removed
+  const remove = db.prepare(`DELETE FROM tasks WHERE source_kind = 'mail' AND source_id = ?`)
+  const clearAnnotation = db.prepare(
+    `UPDATE ai_annotations SET action_items_json = '[]', needs_reply = 0 WHERE message_id = ?`
+  )
+  let removed = 0
+  for (const messageId of messageIds) {
+    removed += remove.run(messageId).changes
+    clearAnnotation.run(messageId)
+  }
+  return removed
+}
+
+/**
+ * Startup: runs the forward cleanup once per database. Triage has suppressed
+ * these tasks since, so later launches have nothing to repair (and must not
+ * remove a task the user created by hand from a forward).
+ */
+export function cleanupForwardTasksOnce(db: Database.Database): number {
+  const removed = db.transaction(() => {
+    if (getSetting(FORWARD_TASK_CLEANUP_FLAG, db) === '1') return -1
+    const count = cleanupForwardTasksInTx(db)
+    setSetting(FORWARD_TASK_CLEANUP_FLAG, '1', db)
+    return count
   })()
+  if (removed < 0) return 0
+  if (removed > 0) afterLocalTaskChange(db)
+  return removed
+}
+
+/** Removes old automatic tasks that only stem from FYI forwards. */
+export function cleanupForwardTasksWithoutRequest(db: Database.Database): number {
+  const total = db.transaction(() => cleanupForwardTasksInTx(db))()
   if (total > 0) afterLocalTaskChange(db)
   return total
 }

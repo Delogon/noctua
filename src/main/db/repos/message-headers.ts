@@ -115,9 +115,53 @@ function valuesFor(fields: HeaderField[], name: string): string[] {
   return fields.filter((field) => field.name.toLowerCase() === lower).map((field) => field.value)
 }
 
+/**
+ * Removes RFC 5322 comments `( ... )` (supporting nested parens and quoted strings)
+ * so attacker-controlled comment text like `dkim=fail (expected dkim=pass)` cannot
+ * spoof Authentication-Results parsing.
+ */
+function stripHeaderComments(value: string): string {
+  let out = ''
+  let depth = 0
+  let inQuotes = false
+  let escaped = false
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]
+    if (escaped) {
+      if (depth === 0) out += ch
+      escaped = false
+      continue
+    }
+    if (ch === '\\') {
+      if (depth === 0) out += ch
+      escaped = true
+      continue
+    }
+    if (depth > 0) {
+      if (ch === '(') depth += 1
+      else if (ch === ')') {
+        depth -= 1
+        if (depth === 0) out += ' '
+      }
+      continue
+    }
+    if (ch === '"') {
+      inQuotes = !inQuotes
+      out += ch
+      continue
+    }
+    if (!inQuotes && ch === '(') {
+      depth = 1
+      continue
+    }
+    out += ch
+  }
+  return out.replace(/[ \t]+/g, ' ').trim()
+}
+
 function authStatus(values: string[], method: string): MailAuthenticationStatus {
-  const match = values
-    .join('; ')
+  const stripped = values.map(stripHeaderComments).join('; ')
+  const match = stripped
     .match(new RegExp(`(?:^|[;\\s])${method}=([a-z]+)`, 'i'))?.[1]
     ?.toLowerCase() as MailAuthenticationStatus | undefined
   return match && AUTH_STATUSES.has(match) ? match : 'unknown'
@@ -172,14 +216,15 @@ export function isSenderDomainVerified(
   const fields = parseHeaderFields(rawHeaders)
   const primary = fields.find((field) => field.name.toLowerCase() === 'authentication-results')
   if (!primary) return false
-  const values = [primary.value]
+  const cleanedPrimary = stripHeaderComments(primary.value)
+  const values = [cleanedPrimary]
   if (authStatus(values, 'dmarc') === 'pass') {
     // header.from, if reported, must match the From we show
-    const headerFrom = primary.value.match(/\bdmarc=pass\b[^;]*?\bheader\.from=([^;\s]+)/i)?.[1]
+    const headerFrom = cleanedPrimary.match(/\bdmarc=pass\b[^;]*?\bheader\.from=([^;\s]+)/i)?.[1]
     return !headerFrom || headerFrom.toLowerCase().replace(/\.$/, '') === fromDomain
   }
   // Each DKIM result is its own clause: "dkim=pass header.d=example.org header.s=…"
-  for (const clause of primary.value.split(';')) {
+  for (const clause of cleanedPrimary.split(';')) {
     const match = clause.match(/\bdkim=([a-z]+)\b/i)
     if (match?.[1]?.toLowerCase() !== 'pass') continue
     const signer = clause.match(/\bheader\.(?:d|i)=@?([^;\s]+)/i)?.[1] ?? null
@@ -260,8 +305,11 @@ export function getMessageHeaderDetails(
   const receivedSpf = valuesFor(fields, 'received-spf')
   const returnPath = valuesFor(fields, 'return-path')[0] ?? null
   const dkimSignature = valuesFor(fields, 'dkim-signature')[0] ?? ''
-  const authText = primaryAuthenticationValue.join('; ')
-  const reporterCandidate = primaryAuthenticationValue[0]?.split(';')[0]?.trim() ?? ''
+  const authText = primaryAuthenticationValue.map(stripHeaderComments).join('; ')
+  const reporterCandidate =
+    stripHeaderComments(primaryAuthenticationValue[0] ?? '')
+      .split(';')[0]
+      ?.trim() ?? ''
   const reportedBy = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(reporterCandidate)
     ? reporterCandidate
     : null

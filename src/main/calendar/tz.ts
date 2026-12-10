@@ -23,8 +23,19 @@ export interface Zone {
   utcToWall(ms: number): Wall
 }
 
+const MAX_VALID_CACHE = 512
+const MAX_FORMATTERS = 128
+
 const validCache = new Map<string, boolean>()
 const formatters = new Map<string, Intl.DateTimeFormat>()
+
+function setBounded<V>(map: Map<string, V>, key: string, value: V, limit: number): void {
+  if (!map.has(key) && map.size >= limit) {
+    const oldest = map.keys().next().value
+    if (oldest !== undefined) map.delete(oldest)
+  }
+  map.set(key, value)
+}
 
 export function isValidIana(tzid: string): boolean {
   const hit = validCache.get(tzid)
@@ -39,7 +50,7 @@ export function isValidIana(tzid: string): boolean {
       ok = false
     }
   }
-  validCache.set(tzid, ok)
+  setBounded(validCache, tzid, ok, MAX_VALID_CACHE)
   return ok
 }
 
@@ -56,7 +67,7 @@ function formatter(tzid: string): Intl.DateTimeFormat {
       minute: 'numeric',
       second: 'numeric'
     })
-    formatters.set(tzid, f)
+    setBounded(formatters, tzid, f, MAX_FORMATTERS)
   }
   return f
 }

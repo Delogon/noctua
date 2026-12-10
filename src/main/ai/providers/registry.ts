@@ -144,13 +144,14 @@ export function updateProfile(
   // main process toward another endpoint (protection against renderer-driven
   // redirection of a profiled endpoint to an attacker host).
   const nextUrl = next.baseUrl !== current.baseUrl
-  if (nextUrl && current.hasKey) {
-    deleteSecret(profileSecretKey(current))
-    clientCache.delete(id)
-  }
-  db.prepare(
-    'UPDATE ai_profiles SET name = ?, base_url = ?, api_style = ?, is_local = ? WHERE id = ?'
-  ).run(next.name, next.baseUrl, next.apiStyle, next.isLocal ? 1 : 0, id)
+  db.transaction(() => {
+    if (nextUrl && current.hasKey) {
+      deleteSecret(profileSecretKey(current), db)
+    }
+    db.prepare(
+      'UPDATE ai_profiles SET name = ?, base_url = ?, api_style = ?, is_local = ? WHERE id = ?'
+    ).run(next.name, next.baseUrl, next.apiStyle, next.isLocal ? 1 : 0, id)
+  })()
   clientCache.delete(id)
   return getProfile(id, db)!
 }
