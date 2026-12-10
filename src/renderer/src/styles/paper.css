@@ -29,6 +29,13 @@
 
   /* Type scale. 12 px is the floor for any text; --fs-scale is the user's text size setting. */
   --fs-scale: 1;
+}
+
+/* The tokens are declared again on the app root, which sets --fs-scale inline:
+   a custom property resolves var() where it is declared, so tokens declared on
+   :root alone would keep scale 1 everywhere below it. */
+:root,
+[data-text-size] {
   --fs-xs: calc(12px * var(--fs-scale)); /* labels, meta, chips */
   --fs-sm: calc(13px * var(--fs-scale)); /* secondary UI text */
   --fs-md: calc(14px * var(--fs-scale)); /* UI text, list rows */
@@ -3305,6 +3312,41 @@ kbd,
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* Onboarding scrolls when a step is taller than the window (AI setup on a
+   laptop screen, larger text). The action row stays pinned to the bottom edge,
+   so the continue button is always visible; the fade hides the text under it. */
+.ob-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ob-actions {
+  position: sticky;
+  z-index: 1;
+  /* sticky offsets count from inside the scroller's 24px padding: reach past it */
+  bottom: -24px;
+  margin-inline: -44px;
+  margin-bottom: -20px;
+  padding: 14px 44px 20px;
+  background: var(--sheet);
+}
+
+.ob-actions > button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ob-actions::before {
+  position: absolute;
+  top: -18px;
+  right: 0;
+  left: 0;
+  height: 18px;
+  background: linear-gradient(to bottom, transparent, var(--sheet));
+  content: '';
+  pointer-events: none;
 }
 
 /* First-sync indicator in onboarding: pulsing accent dot next to the
