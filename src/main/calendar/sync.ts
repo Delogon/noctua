@@ -241,16 +241,17 @@ export async function syncCalendar(
   )
 
   // Local changes not yet uploaded take precedence (conflict on push via If-Match)
-  const toFetch: string[] = []
+  const toFetchSet = new Set<string>()
   for (const [href, etag] of collected.entries) {
     const l = local.get(href)
     if (l?.pending_op) continue
-    if (!l || etag === null || l.etag !== etag) toFetch.push(href)
+    if (!l || etag === null || l.etag !== etag) toFetchSet.add(href)
   }
   // Reload rolled-back local changes (etag = NULL) from the server version
   for (const [href, l] of local) {
-    if (l.etag === null && !l.pending_op && !toFetch.includes(href)) toFetch.push(href)
+    if (l.etag === null && !l.pending_op) toFetchSet.add(href)
   }
+  const toFetch = [...toFetchSet]
   const fetched = toFetch.length > 0 ? await multiget(ctx.client, cal.url, toFetch) : []
 
   let changed = false
@@ -386,16 +387,26 @@ async function pushOp(
       } else if (error instanceof DavHttpError && error.status === 412) {
         // Server state changed: discard the deletion, keep the server version
         const exists = await adoptServerVersion(ctx, cal, op.href)
-        markDead(db, op, exists ? 'conflict' : 'deleted-on-server', 'Server-Version geändert', null)
-        if (obj && !exists) deleteObject(db, obj.id)
+        db.transaction(() => {
+          markDead(
+            db,
+            op,
+            exists ? 'conflict' : 'deleted-on-server',
+            'Server-Version geändert',
+            null
+          )
+          if (obj && !exists) deleteObject(db, obj.id)
+        })()
         report(exists ? 'conflict' : 'deleted-on-server')
         return
       } else {
         throw error
       }
     }
-    if (obj) deleteObject(db, obj.id)
-    db.prepare('DELETE FROM cal_pending_ops WHERE id = ?').run(op.id)
+    db.transaction(() => {
+      if (obj) deleteObject(db, obj.id)
+      db.prepare('DELETE FROM cal_pending_ops WHERE id = ?').run(op.id)
+    })()
     return
   }
 
@@ -423,31 +434,41 @@ async function pushOp(
         etag = await fetchEtag(client, url).catch(() => null)
       }
     }
-    upsertObject(db, { calendarId: cal.id, href: op.href, etag, ics, pendingOp: null })
-    db.prepare('DELETE FROM cal_pending_ops WHERE id = ?').run(op.id)
+    db.transaction(() => {
+      upsertObject(db, { calendarId: cal.id, href: op.href, etag, ics, pendingOp: null })
+      db.prepare('DELETE FROM cal_pending_ops WHERE id = ?').run(op.id)
+    })()
   } catch (error) {
     if (error instanceof DavHttpError && error.status === 412) {
       if (op.kind === 'create') {
-        markDead(db, op, 'conflict', 'Ressource existiert bereits', obj.ics)
-        deleteObject(db, obj.id)
+        db.transaction(() => {
+          markDead(db, op, 'conflict', 'Ressource existiert bereits', obj.ics)
+          deleteObject(db, obj.id)
+        })()
         report('conflict')
         return
       }
       // Conflict: the server version wins, the local one stays in the op for diagnosis
       const mine = obj.ics
       const exists = await adoptServerVersion(ctx, cal, op.href)
-      if (!exists) deleteObject(db, obj.id)
-      markDead(db, op, exists ? 'conflict' : 'deleted-on-server', 'If-Match fehlgeschlagen', mine)
+      db.transaction(() => {
+        if (!exists) deleteObject(db, obj.id)
+        markDead(db, op, exists ? 'conflict' : 'deleted-on-server', 'If-Match fehlgeschlagen', mine)
+      })()
       report(exists ? 'conflict' : 'deleted-on-server')
       return
     }
     if (error instanceof DavHttpError && PERMANENT_STATUS.has(error.status)) {
-      markDead(db, op, 'forbidden', `HTTP ${error.status}`, obj.ics)
-      if (op.kind === 'create') deleteObject(db, obj.id)
-      else
-        db.prepare('UPDATE cal_objects SET etag = NULL, pending_op = NULL WHERE id = ?').run(obj.id)
-      // etag = NULL forces reloading the server version on the next sync
-      db.prepare('UPDATE calendars SET ctag = NULL WHERE id = ?').run(cal.id)
+      db.transaction(() => {
+        markDead(db, op, 'forbidden', `HTTP ${error.status}`, obj.ics)
+        if (op.kind === 'create') deleteObject(db, obj.id)
+        else
+          db.prepare('UPDATE cal_objects SET etag = NULL, pending_op = NULL WHERE id = ?').run(
+            obj.id
+          )
+        // etag = NULL forces reloading the server version on the next sync
+        db.prepare('UPDATE calendars SET ctag = NULL WHERE id = ?').run(cal.id)
+      })()
       report('forbidden')
       return
     }
@@ -475,16 +496,18 @@ export async function pushPendingOps(ctx: SyncContext, account: CalAccountRow): 
       const message = error instanceof Error ? error.message : String(error)
       const attempts = op.attempts + 1
       if (attempts >= MAX_CAL_OP_ATTEMPTS) {
-        markDead(ctx.db, op, 'attempts', message, null)
-        const obj = op.object_id ? getObject(ctx.db, op.object_id) : undefined
-        if (obj) {
-          if (op.kind === 'create') deleteObject(ctx.db, obj.id)
-          else
-            ctx.db
-              .prepare('UPDATE cal_objects SET etag = NULL, pending_op = NULL WHERE id = ?')
-              .run(obj.id)
-          ctx.db.prepare('UPDATE calendars SET ctag = NULL WHERE id = ?').run(cal.id)
-        }
+        ctx.db.transaction(() => {
+          markDead(ctx.db, op, 'attempts', message, null)
+          const obj = op.object_id ? getObject(ctx.db, op.object_id) : undefined
+          if (obj) {
+            if (op.kind === 'create') deleteObject(ctx.db, obj.id)
+            else
+              ctx.db
+                .prepare('UPDATE cal_objects SET etag = NULL, pending_op = NULL WHERE id = ?')
+                .run(obj.id)
+            ctx.db.prepare('UPDATE calendars SET ctag = NULL WHERE id = ?').run(cal.id)
+          }
+        })()
         ctx.events.onConflict({
           accountId: account.id,
           calendarId: cal.id,

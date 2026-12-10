@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import type { MessageAction } from '@shared/types'
 import { getSecret } from '../auth/secrets'
 import { accountSecretKey, type AccountRow, type MailCredentials } from '../auth/providers'
@@ -9,8 +9,7 @@ import { AccountSyncer, type QueuedOp, type SyncState } from './account-syncer'
 import { enqueueOp, processOpQueue } from './op-queue'
 import type { FetchedMessageHeaderData } from '../db/repos/message-headers'
 import { extractSentAddresses, reconcileContactStatsDelta } from '../db/repos/contacts'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
+import { deleteMessagesByIds } from '../mail/ingest'
 
 interface MessageRef {
   id: number
@@ -239,9 +238,11 @@ class SyncEngine {
             .get(folder_id) as { special_use: string | null } | undefined
           const specialUse = folderRow?.special_use ?? null
           const deletedRows = db
-            .prepare(`SELECT from_addr, to_json FROM messages WHERE id IN (${idPlaceholders})`)
-            .all(...ids) as Array<{ from_addr: string | null; to_json: string | null }>
-          db.prepare(`DELETE FROM messages WHERE id IN (${idPlaceholders})`).run(...ids)
+            .prepare(
+              'SELECT from_addr, to_json FROM messages WHERE id IN (SELECT value FROM json_each(?))'
+            )
+            .all(JSON.stringify(ids)) as Array<{ from_addr: string | null; to_json: string | null }>
+          deleteMessagesByIds(db, ids)
 
           const inboxAddrs: string[] = []
           const sentAddrs: string[] = []

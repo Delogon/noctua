@@ -736,13 +736,13 @@ export class AccountSyncer {
 
   private deleteVanishedMessages(folder: FolderRow, uids: number[]): void {
     if (uids.length === 0) return
-    const placeholders = uids.map(() => '?').join(',')
+    const uidsJson = JSON.stringify(uids)
     this.db.transaction(() => {
       const rows = this.db
         .prepare(
-          `SELECT from_addr, to_json FROM messages WHERE folder_id = ? AND uid IN (${placeholders})`
+          'SELECT from_addr, to_json FROM messages WHERE folder_id = ? AND uid IN (SELECT value FROM json_each(?))'
         )
-        .all(folder.id, ...uids) as Array<{ from_addr: string | null; to_json: string | null }>
+        .all(folder.id, uidsJson) as Array<{ from_addr: string | null; to_json: string | null }>
       deleteByUids(this.db, folder.id, uids)
 
       const inboxAddrs = new Set<string>()

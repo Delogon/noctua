@@ -146,11 +146,11 @@ export function ensureInstanceWindow(db: Database.Database, now = Date.now()): b
     to: now + WINDOW_FORWARD_MS,
     computedAt: now
   }
-  writeSetting(db, WINDOW_KEY, JSON.stringify(next))
   const ids = db
     .prepare(`SELECT id FROM cal_objects WHERE has_rrule = 1 AND component = 'VEVENT'`)
     .all() as Array<{ id: number }>
   const tx = db.transaction(() => {
+    writeSetting(db, WINDOW_KEY, JSON.stringify(next))
     for (const { id } of ids) materializeInstances(db, id, next)
   })
   tx()

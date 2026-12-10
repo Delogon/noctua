@@ -6,6 +6,7 @@ import {
   applyFlagUpdates,
   cleanupSearchOrphans,
   deleteByUids,
+  deleteMessagesByIds,
   reindexHtmlOnlyMessages
 } from '@main/mail/ingest'
 import { EMBEDDING_MODEL } from '@main/ai/embeddings'
@@ -311,6 +312,26 @@ describe('applyFlagUpdates & deleteByUids', () => {
     expect(cleanupSearchOrphans(db)).toEqual({ fts: 1, vectors: 1, states: 0 })
     expect(db.prepare('SELECT count(*) count FROM messages_fts').get()).toEqual({ count: 0 })
     expect(db.prepare('SELECT count(*) count FROM message_vecs').get()).toEqual({ count: 0 })
+  })
+
+  it('deleteMessagesByIds entfernt Nachrichten inkl. FTS- und Vektorzeilen atomar', () => {
+    db = createTestDb()
+    const acc = seedAccount(db)
+    const folder = seedFolder(db, acc, '\\Inbox')
+    const first = upsertEnvelope(db, acc, folder, makeEnvelope({ uid: 31, messageId: '<31@t>' }))!
+    const second = upsertEnvelope(db, acc, folder, makeEnvelope({ uid: 32, messageId: '<32@t>' }))!
+    for (const id of [first.messageId, second.messageId]) {
+      db.prepare('INSERT INTO message_vecs (rowid, embedding) VALUES (?, ?)').run(
+        BigInt(id),
+        Buffer.from(new Float32Array(768).buffer)
+      )
+    }
+
+    deleteMessagesByIds(db, [first.messageId])
+
+    expect(db.prepare('SELECT id FROM messages').all()).toEqual([{ id: second.messageId }])
+    expect(db.prepare('SELECT count(*) count FROM messages_fts').get()).toEqual({ count: 1 })
+    expect(db.prepare('SELECT count(*) count FROM message_vecs').get()).toEqual({ count: 1 })
   })
 })
 

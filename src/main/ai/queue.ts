@@ -127,6 +127,7 @@ export class AiQueue {
   private push: PushFn = () => {}
   private running = 0
   private draining = false
+  private stopped = false
   private timer: NodeJS.Timeout | null = null
   private consecutiveTransient = 0
   private pausedUntil = 0
@@ -134,9 +135,11 @@ export class AiQueue {
   init(db: Database.Database, push: PushFn): void {
     this.db = db
     this.push = push
+    this.stopped = false
   }
 
   start(): void {
+    this.stopped = false
     this.recoverRunning()
     this.requeueOnPromptChange()
     this.kick()
@@ -144,6 +147,7 @@ export class AiQueue {
   }
 
   stop(): void {
+    this.stopped = true
     if (this.timer) clearInterval(this.timer)
     this.timer = null
   }
@@ -194,7 +198,7 @@ export class AiQueue {
 
   /** Kick off discovery + drain (after ingest, body store, app start). */
   kick(): void {
-    if (!this.db) return
+    if (!this.db || this.stopped) return
     this.discover()
     void this.drain()
   }
@@ -272,11 +276,11 @@ export class AiQueue {
   }
 
   private async drain(): Promise<void> {
-    if (this.draining) return
+    if (this.draining || this.stopped || !this.db) return
     this.draining = true
     metrics.gauge('ai.queue.concurrency', CONCURRENCY)
     try {
-      while (this.running < CONCURRENCY) {
+      while (!this.stopped && this.running < CONCURRENCY) {
         // Publishes the persisted breaker state (and detects expiry) before
         // deciding, so the gauge can never disagree with what drain() does.
         this.syncBreakerGauge()
@@ -284,21 +288,23 @@ export class AiQueue {
           metrics.count('ai.queue.blocked.breaker')
           break
         }
-        if (triageBudgetBlocked(this.db!)) {
+        if (triageBudgetBlocked(this.db)) {
           metrics.count('ai.queue.blocked.budget')
           break
         }
-        const job = this.db!.prepare(
-          `SELECT id, message_id, attempts, kind FROM ai_jobs
+        const job = this.db
+          .prepare(
+            `SELECT id, message_id, attempts, kind FROM ai_jobs
              WHERE kind IN ('triage', 'events') AND status = 'pending'
                AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
              ORDER BY (kind = 'events'), id LIMIT 1`
-        ).get(Date.now()) as
+          )
+          .get(Date.now()) as
           | { id: number; message_id: number; attempts: number; kind: 'triage' | 'events' }
           | undefined
         if (!job) break
 
-        this.db!.prepare(`UPDATE ai_jobs SET status = 'running' WHERE id = ?`).run(job.id)
+        this.db.prepare(`UPDATE ai_jobs SET status = 'running' WHERE id = ?`).run(job.id)
         this.running += 1
         metrics.count('ai.job.started')
         metrics.gauge('ai.queue.running', this.running)
@@ -307,7 +313,7 @@ export class AiQueue {
         void runAsBackground(() => this.processJob(job)).finally(() => {
           this.running -= 1
           metrics.gauge('ai.queue.running', this.running)
-          void this.drain()
+          if (!this.stopped) void this.drain()
         })
       }
     } finally {

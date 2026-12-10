@@ -262,6 +262,7 @@ export class EmbeddingIndexer {
   private timer: NodeJS.Timeout | null = null
   private startupTimer: NodeJS.Timeout | null = null
   private running = false
+  private stopped = false
   private reconciled = false
   private modelState: EmbeddingModelState = 'not_loaded'
   private modelError: string | null = null
@@ -272,6 +273,7 @@ export class EmbeddingIndexer {
 
   init(db: Database.Database): void {
     this.db = db
+    this.stopped = false
   }
 
   /** True while the startup grace after start() is running. */
@@ -285,7 +287,7 @@ export class EmbeddingIndexer {
    * once at the end of the grace (before the first indexing pass).
    */
   maintain(): void {
-    if (!this.db) return
+    if (!this.db || this.stopped) return
     if (this.inStartupGrace()) {
       // The end of the grace runs it anyway; a direct early call is just dropped.
       metrics.count('ai.embed.maintenanceDeferred')
@@ -303,6 +305,7 @@ export class EmbeddingIndexer {
 
   start(): void {
     if (!this.db) return
+    this.stopped = false
     if (process.env.NOCTUA_REINDEX === '1') {
       try {
         this.db.prepare('DELETE FROM message_vecs').run()
@@ -330,6 +333,7 @@ export class EmbeddingIndexer {
   }
 
   stop(): void {
+    this.stopped = true
     if (this.timer) clearInterval(this.timer)
     if (this.startupTimer) clearTimeout(this.startupTimer)
     if (idleTimer) clearInterval(idleTimer)
@@ -408,7 +412,7 @@ export class EmbeddingIndexer {
    * never started (tests, tools) indexes at once.
    */
   kick(): void {
-    if (!this.db || this.running) return
+    if (!this.db || this.running || this.stopped) return
     if (this.inStartupGrace()) {
       if (!this.kickPending) metrics.count('ai.embed.kickDeferred')
       this.kickPending = true
@@ -521,6 +525,7 @@ export class EmbeddingIndexer {
   }
 
   private async drain(): Promise<void> {
+    if (this.stopped || !this.db) return
     // Local only: without a cached model no automatic download — search
     // then runs via FTS only until the user explicitly loads the model.
     if (isLocalOnly() && !isEmbeddingModelCached()) {
@@ -538,19 +543,20 @@ export class EmbeddingIndexer {
       metrics.time('ai.embed.cleanupOrphans', () => cleanupSearchOrphans(this.db!))
       this.lastOrphanCleanup = Date.now()
     }
-    const insert = this.db!.prepare('INSERT INTO message_vecs (rowid, embedding) VALUES (?, ?)')
-    const remove = this.db!.prepare('DELETE FROM message_vecs WHERE rowid = ?')
-    const currentHash = this.db!.prepare(
+    const insert = this.db.prepare('INSERT INTO message_vecs (rowid, embedding) VALUES (?, ?)')
+    const remove = this.db.prepare('DELETE FROM message_vecs WHERE rowid = ?')
+    const currentHash = this.db.prepare(
       'SELECT content_hash FROM message_embedding_state WHERE message_id = ?'
     )
-    const markIndexed = this.db!.prepare(
+    const markIndexed = this.db.prepare(
       `UPDATE message_embedding_state
        SET embedded_hash = ?, embedding_model = ?, indexed_at = ?, updated_at = ?
        WHERE message_id = ? AND content_hash = ?`
     )
 
-    while (rows.length > 0) {
+    while (!this.stopped && rows.length > 0) {
       for (let i = 0; i < rows.length; i += BATCH) {
+        if (this.stopped) return
         const batch = rows.slice(i, i + BATCH)
         const texts = batch.map((row) => {
           const raw = row.text_plain?.trim() || htmlToText(row.html_raw ?? '')
@@ -563,11 +569,12 @@ export class EmbeddingIndexer {
         const vectors = await metrics.timeAsync('ai.embed.batch', () => embed(texts, 'passage'), {
           messages: batch.length
         })
+        if (this.stopped) return
         metrics.count('ai.embed.messages', batch.length)
         this.modelState = 'ready'
         let written = 0
         let skippedStale = 0
-        const tx = this.db!.transaction(() => {
+        const tx = this.db.transaction(() => {
           batch.forEach((row, index) => {
             const current = currentHash.get(row.id) as { content_hash: string } | undefined
             // Body might have changed during model inference.
@@ -590,6 +597,7 @@ export class EmbeddingIndexer {
           setTimeout(resolve, onBattery() ? BATTERY_PAUSE_MS : acPauseMs())
         )
       }
+      if (this.stopped) return
       console.log(`[embeddings] ${rows.length} Nachrichten indexiert`)
       rows = this.pendingRows()
     }

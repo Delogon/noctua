@@ -54,7 +54,7 @@ const MAX_ARMORED_BYTES = 25 * 1024 * 1024
 
 interface Keys {
   decryption: () => Promise<openpgp.PrivateKey[]>
-  verification: openpgp.PublicKey[]
+  verification: () => Promise<openpgp.PublicKey[]>
 }
 
 /**
@@ -79,12 +79,14 @@ export async function parseSecureMail(
   const senderVerified = isSenderDomainVerified(outer.headers.toString('latin1'), false, fromAddr)
   const autocryptKey = senderVerified ? await importAutocrypt(db, outerFields, fromAddr) : null
   let ownKeys: openpgp.PrivateKey[] | null = null
+  let verifyKeys: openpgp.PublicKey[] | null = null
   const keys: Keys = {
     decryption: async () => (ownKeys ??= await unlockedOwnKeys(db)),
-    verification: [
-      ...(await verificationKeysFor(db, fromAddr)),
-      ...(autocryptKey ? [autocryptKey] : [])
-    ]
+    verification: async () =>
+      (verifyKeys ??= [
+        ...(await verificationKeysFor(db, fromAddr)),
+        ...(autocryptKey ? [autocryptKey] : [])
+      ])
   }
 
   const type = parseContentType(headerValue(outerFields, 'content-type'))
@@ -337,14 +339,15 @@ async function decryptArmored(
   const decryptionKeys = await keys.decryption()
   if (decryptionKeys.length === 0) return null
   try {
+    const verificationKeys = await keys.verification()
     const message = await openpgp.readMessage({ armoredMessage: armored })
     const { data, signatures } = await openpgp.decrypt({
       message,
       decryptionKeys,
-      verificationKeys: keys.verification,
+      verificationKeys,
       format: 'binary'
     })
-    const signature = await evaluateSignatures(signatures, keys.verification, fromAddr)
+    const signature = await evaluateSignatures(signatures, verificationKeys, fromAddr)
     return { data: data as Uint8Array, signature }
   } catch (error) {
     console.warn(
@@ -395,14 +398,15 @@ async function verifyMultipartSigned(
     headerValue(parseHeaders(sigEntity.headers), 'content-transfer-encoding')
   ).toString('latin1')
   try {
+    const verificationKeys = await keys.verification()
     const signature = await openpgp.readSignature({ armoredSignature })
     const message = await openpgp.createMessage({ binary: toCrlf(parts[0]) })
     const { signatures } = await openpgp.verify({
       message,
       signature,
-      verificationKeys: keys.verification
+      verificationKeys
     })
-    return evaluateSignatures(signatures, keys.verification, fromAddr)
+    return evaluateSignatures(signatures, verificationKeys, fromAddr)
   } catch {
     return { status: 'invalid', fingerprint: null, address: null }
   }
@@ -438,12 +442,13 @@ async function handleInline(
   const signed = ARMOR_SIGNED.exec(text)?.[1]
   if (signed) {
     try {
+      const verificationKeys = await keys.verification()
       const message = await openpgp.readCleartextMessage({ cleartextMessage: signed })
       const { signatures, data } = await openpgp.verify({
         message,
-        verificationKeys: keys.verification
+        verificationKeys
       })
-      const sig = await evaluateSignatures(signatures, keys.verification, fromAddr)
+      const sig = await evaluateSignatures(signatures, verificationKeys, fromAddr)
       return {
         parsed: withText(parsed, String(data)),
         security: securityOf('inline', false, 'none', sig)
@@ -563,7 +568,7 @@ export async function openSecureSource(
   ).toString('latin1')
   const result = await decryptArmored(
     armored,
-    { decryption: () => unlockedOwnKeys(db), verification: [] },
+    { decryption: () => unlockedOwnKeys(db), verification: async () => [] },
     null
   )
   return result ? buildDecryptedMessage(outer.headers, Buffer.from(result.data)).source : source
