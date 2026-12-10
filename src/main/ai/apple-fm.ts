@@ -115,7 +115,7 @@ function ensureServeProcess(binary: string): ChildProcessWithoutNullStreams {
 
   const child = spawn(binary, ['serve'], { stdio: ['pipe', 'pipe', 'pipe'] })
   // Drain stderr so macOS framework logging never fills the 64 KiB pipe and deadlocks the child.
-  child.stderr.resume()
+  child.stderr?.resume()
   stdoutRest = ''
   child.stdout.setEncoding('utf8')
   child.stdout.on('data', (chunk: string) => {
