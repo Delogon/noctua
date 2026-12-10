@@ -155,7 +155,7 @@ export async function addAccount(
         c.order ?? i
       )
     )
-    setSecret(calSecretKey(accountId), password)
+    setSecret(calSecretKey(accountId), password, db)
   })()
   calendarSync.startAccount(accountId)
   return { accountId, calendarCount: found.calendars.length, autoSchedule: found.autoSchedule }

@@ -1,8 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import type Database from 'better-sqlite3-multiple-ciphers'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
+import type { PushFn } from '@shared/ipc-contract'
 
 /**
  * Dev-only startup hooks (gated out of production builds via __NOCTUA_DEV_HARNESS__).

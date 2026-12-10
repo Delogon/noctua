@@ -84,15 +84,19 @@ const WRITABLE_PATTERNS = [
  */
 const BOOL = ['0', '1']
 const ALLOWED_VALUES: Record<string, string[]> = {
+  'ui.showList': BOOL,
+  'ui.showRail': BOOL,
+  'ui.showFolderPane': BOOL,
+  'ui.language': ['de', 'en'],
+  'ui.theme': ['light', 'dark'],
   'ui.layout': ['letterpress', 'classic'],
   'ui.textSize': ['default', 'large', 'larger'],
-  'ai.triageProvider': ['apple', 'openrouter'],
-  'ai.localThinking': ['off', 'writing'],
+  'noctua.onboarded': BOOL,
+  'noctua.onboardingStarted': BOOL,
   'mail.showFolders': BOOL,
-  'keyboard.singleKeys': BOOL,
-  'tasks.autoCreate': BOOL,
-  'security.autoJunk': BOOL,
+  'mail.remoteImagesDefault': BOOL,
   'mail.remoteImagesVerifiedOnly': BOOL,
+  'keyboard.singleKeys': BOOL,
   'privacy.stripLinkTracking': BOOL,
   'pgp.aiPolicy': ['local', 'all', 'off'],
   'pgp.autocrypt': BOOL,
@@ -100,8 +104,33 @@ const ALLOWED_VALUES: Record<string, string[]> = {
   'pgp.keyLookup': ['wkd+keyserver', 'wkd', 'off'],
   'pgp.postQuantum': BOOL,
   'smime.sign': BOOL,
-  'updates.autoCheck': BOOL
+  'updates.autoCheck': BOOL,
+  'ai.zdrOnly': BOOL,
+  'ai.triageProvider': ['apple', 'openrouter'],
+  'ai.draftUseCalendar': BOOL,
+  'ai.localThinking': ['off', 'writing'],
+  'tasks.autoCreate': BOOL,
+  'notifications.hideContent': BOOL,
+  'security.autoJunk': BOOL
 }
+
+function isPlainJsonObject(value: string, maxBytes: number): boolean {
+  if (value.length > maxBytes) return false
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
+}
+
+const VALUE_VALIDATORS: Record<string, (value: string) => boolean> = {
+  'followup.waitDays': (v) => /^[1-9][0-9]?$/.test(v) && Number(v) >= 1 && Number(v) <= 90,
+  'ui.paneWidths': (v) => isPlainJsonObject(v, 512),
+  'ui.railByView': (v) => isPlainJsonObject(v, 512)
+}
+
+const BOOL_PATTERN = new RegExp(`^ai\\.style\\.learn\\.${ID}$`)
 
 /** Additionally read-only: style profiles computed by main, profile assignment, Local only. */
 const READONLY_EXACT = new Set([
@@ -164,6 +193,9 @@ export function assertSettingWritable(key: string): void {
 export function assertSettingValue(key: string, value: string): void {
   const allowed = ALLOWED_VALUES[key]
   if (allowed && !allowed.includes(value)) throw new ForbiddenKeyError('setting')
+  const validate = VALUE_VALIDATORS[key]
+  if (validate && !validate(value)) throw new ForbiddenKeyError('setting')
+  if (BOOL_PATTERN.test(key) && !BOOL.includes(value)) throw new ForbiddenKeyError('setting')
 }
 
 export function assertSecretKey(key: string): void {

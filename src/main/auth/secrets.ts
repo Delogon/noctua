@@ -1,4 +1,5 @@
 import { safeStorage } from 'electron'
+import type Database from 'better-sqlite3-multiple-ciphers'
 import { getDb } from '../db'
 
 /**
@@ -14,10 +15,10 @@ function ensureAvailable(): void {
   }
 }
 
-export function setSecret(key: string, value: string): void {
+export function setSecret(key: string, value: string, conn: Database.Database = getDb()): void {
   ensureAvailable()
   const ciphertext = safeStorage.encryptString(value)
-  getDb()
+  conn
     .prepare(
       `INSERT INTO secrets (key, ciphertext, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET ciphertext = excluded.ciphertext, updated_at = excluded.updated_at`
@@ -25,8 +26,8 @@ export function setSecret(key: string, value: string): void {
     .run(key, ciphertext, Date.now())
 }
 
-export function getSecret(key: string): string | null {
-  const row = getDb().prepare('SELECT ciphertext FROM secrets WHERE key = ?').get(key) as
+export function getSecret(key: string, conn: Database.Database = getDb()): string | null {
+  const row = conn.prepare('SELECT ciphertext FROM secrets WHERE key = ?').get(key) as
     { ciphertext: Buffer } | undefined
   if (!row) return null
   try {
@@ -42,11 +43,11 @@ export function getSecret(key: string): string | null {
   }
 }
 
-export function hasSecret(key: string): boolean {
-  const row = getDb().prepare('SELECT 1 FROM secrets WHERE key = ?').get(key)
+export function hasSecret(key: string, conn: Database.Database = getDb()): boolean {
+  const row = conn.prepare('SELECT 1 FROM secrets WHERE key = ?').get(key)
   return row !== undefined
 }
 
-export function deleteSecret(key: string): void {
-  getDb().prepare('DELETE FROM secrets WHERE key = ?').run(key)
+export function deleteSecret(key: string, conn: Database.Database = getDb()): void {
+  conn.prepare('DELETE FROM secrets WHERE key = ?').run(key)
 }

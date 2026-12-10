@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { currentDateLine, localStamp } from './prompt-date'
 import type Database from 'better-sqlite3-multiple-ciphers'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { htmlToText } from '../mail/parser'
 import { requireTaskWithBudget } from './providers/registry'
 import { logUsage } from './budget'
@@ -33,8 +33,6 @@ import {
   threadHasEncryptedMessage
 } from '../pgp/ai-policy'
 import { writingRequestOptions } from './local-thinking'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 /** Interval for "the model is thinking" pings while a local model reasons. */
 const THINKING_PING_MS = 1_000

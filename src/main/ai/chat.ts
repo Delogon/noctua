@@ -7,7 +7,7 @@ import { currentDateLine, localStamp } from './prompt-date'
 import { parseJsonLoose } from './json-extract'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { htmlToText } from '../mail/parser'
 import { requireTaskWithBudget } from './providers/registry'
 import type { ResolvedTask } from './providers/types'
@@ -21,8 +21,6 @@ import {
   UNTRUSTED_SYSTEM_NOTE,
   wrapUntrusted
 } from './untrusted'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 interface ChatInput {
   question: string
