@@ -1,6 +1,13 @@
 import { createDecipheriv, createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import * as asn1js from 'asn1js'
 import * as pkijs from 'pkijs'
+import {
+  OID_CERT_BAG,
+  OID_DATA,
+  OID_KEY_BAG,
+  OID_SHROUDED_KEY_BAG,
+  toArrayBuffer
+} from './asn1-util'
 
 /**
  * Older PKCS#12 files (RFC 7292 PBES1): what Windows ("TripleDES-SHA1"),
@@ -11,11 +18,7 @@ import * as pkijs from 'pkijs'
  * RC2 (RFC 2268) in a few lines below. Only for reading an imported file.
  */
 
-const OID_DATA = '1.2.840.113549.1.7.1'
 const OID_ENCRYPTED_DATA = '1.2.840.113549.1.7.6'
-const OID_CERT_BAG = '1.2.840.113549.1.12.10.1.3'
-const OID_KEY_BAG = '1.2.840.113549.1.12.10.1.1'
-const OID_SHROUDED_KEY_BAG = '1.2.840.113549.1.12.10.1.2'
 
 const PBES1: Record<string, { cipher: 'des-ede3-cbc' | 'des-ede-cbc' | 'rc2'; key: number }> = {
   '1.2.840.113549.1.12.1.3': { cipher: 'des-ede3-cbc', key: 24 },
@@ -25,10 +28,6 @@ const PBES1: Record<string, { cipher: 'des-ede3-cbc' | 'des-ede-cbc' | 'rc2'; ke
 }
 
 export class LegacyP12PasswordError extends Error {}
-
-function ab(buf: Buffer | Uint8Array): ArrayBuffer {
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-}
 
 /** Content octets of an OCTET STRING, primitive or constructed (BER). */
 function octets(value: asn1js.OctetString): Buffer {
@@ -190,7 +189,7 @@ function pbes1Decrypt(
 /** Is this an old-style (PBES1) PKCS#12 file? */
 export function isLegacyP12(data: Buffer): boolean {
   try {
-    const pfx = pkijs.PFX.fromBER(ab(data))
+    const pfx = pkijs.PFX.fromBER(toArrayBuffer(data))
     const auth = authenticatedSafe(pfx)
     return (
       auth.safeContents.some((ci) => {
@@ -211,7 +210,7 @@ export function isLegacyP12(data: Buffer): boolean {
 
 function authenticatedSafe(pfx: pkijs.PFX): pkijs.AuthenticatedSafe {
   if (pfx.authSafe.contentType !== OID_DATA) throw new Error('PKCS#12: Format')
-  const asn = asn1js.fromBER(ab(octets(pfx.authSafe.content as asn1js.OctetString)))
+  const asn = asn1js.fromBER(toArrayBuffer(octets(pfx.authSafe.content as asn1js.OctetString)))
   return new pkijs.AuthenticatedSafe({ schema: asn.result })
 }
 
@@ -233,7 +232,7 @@ function safeBags(auth: pkijs.AuthenticatedSafe, password: string | null): pkijs
       )
     }
     if (!der) continue
-    const asn = asn1js.fromBER(ab(der))
+    const asn = asn1js.fromBER(toArrayBuffer(der))
     if (asn.offset === -1) throw new LegacyP12PasswordError('asn1')
     bags.push(...new pkijs.SafeContents({ schema: asn.result }).safeBags)
   }
@@ -245,7 +244,7 @@ export function readLegacyP12(
   data: Buffer,
   password: string
 ): { certs: Buffer[]; pkcs8: Buffer | null } {
-  const pfx = pkijs.PFX.fromBER(ab(data))
+  const pfx = pkijs.PFX.fromBER(toArrayBuffer(data))
   const authBytes = octets(pfx.authSafe.content as asn1js.OctetString)
   // The MAC tells a wrong password apart from a broken file
   if (pfx.macData) {

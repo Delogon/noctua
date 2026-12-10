@@ -11,16 +11,13 @@ import * as pkijs from 'pkijs'
 import { deleteSecret, getSecret, setSecret } from '../auth/secrets'
 import { certificateAddresses, ensureSmimeEngine } from './verify'
 import { isLegacyP12, LegacyP12PasswordError, readLegacyP12 } from './legacy-p12'
+import { OID_CERT_BAG, OID_KEY_BAG, OID_SHROUDED_KEY_BAG, toArrayBuffer } from './asn1-util'
 
 /**
  * Own S/MIME certificates. Imported from a .p12/.pfx file (password needed
  * once); the private key is then sealed with a random key from the keychain
  * vault. Nothing is generated here: S/MIME certificates come from a CA.
  */
-
-const OID_KEY_BAG = '1.2.840.113549.1.12.10.1.1'
-const OID_SHROUDED_KEY_BAG = '1.2.840.113549.1.12.10.1.2'
-const OID_CERT_BAG = '1.2.840.113549.1.12.10.1.3'
 
 const sealKeyName = (fingerprint: string): string => `smime.key.${fingerprint}`
 
@@ -43,10 +40,6 @@ export class P12Error extends Error {
   }
 }
 
-function ab(buf: Buffer | Uint8Array): ArrayBuffer {
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-}
-
 /** Certificates and the private key from a PKCS#12 file. */
 async function readP12(
   data: Buffer,
@@ -55,10 +48,10 @@ async function readP12(
   ensureSmimeEngine()
   // Older exports (3DES/RC2, Windows' and OpenSSL 1.x' default) are read by hand
   if (isLegacyP12(data)) return readOldP12(data, password)
-  const pw = ab(Buffer.from(password, 'utf8'))
+  const pw = toArrayBuffer(Buffer.from(password, 'utf8'))
   let pfx: pkijs.PFX
   try {
-    pfx = pkijs.PFX.fromBER(ab(data))
+    pfx = pkijs.PFX.fromBER(toArrayBuffer(data))
   } catch {
     throw new P12Error('format', 'Keine gültige .p12-Datei')
   }

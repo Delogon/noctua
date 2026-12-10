@@ -9,6 +9,7 @@ import {
 import * as asn1js from 'asn1js'
 import * as pkijs from 'pkijs'
 import { ensureSmimeEngine } from './verify'
+import { OID_RSA_ENCRYPTION, toArrayBuffer } from './asn1-util'
 
 /**
  * Opens S/MIME EnvelopedData (RFC 5652/8551) with an own certificate.
@@ -17,15 +18,10 @@ import { ensureSmimeEngine } from './verify'
  * case is done with Node's crypto here.
  */
 
-const RSA_ENCRYPTION = '1.2.840.113549.1.1.1'
 const AES_CBC: Record<string, string> = {
   '2.16.840.1.101.3.4.1.2': 'aes-128-cbc',
   '2.16.840.1.101.3.4.1.22': 'aes-192-cbc',
   '2.16.840.1.101.3.4.1.42': 'aes-256-cbc'
-}
-
-function ab(buf: Buffer | Uint8Array): ArrayBuffer {
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
 }
 
 export async function decryptSmime(
@@ -35,7 +31,7 @@ export async function decryptSmime(
   ensureSmimeEngine()
   let env: pkijs.EnvelopedData
   try {
-    const asn = asn1js.fromBER(ab(der))
+    const asn = asn1js.fromBER(toArrayBuffer(der))
     const info = new pkijs.ContentInfo({ schema: asn.result })
     if (info.contentType !== pkijs.ContentInfo.ENVELOPED_DATA) return null
     env = new pkijs.EnvelopedData({ schema: info.content })
@@ -43,14 +39,14 @@ export async function decryptSmime(
     return null
   }
   for (const { certificate, pkcs8 } of own) {
-    const cert = pkijs.Certificate.fromBER(ab(certificate))
+    const cert = pkijs.Certificate.fromBER(toArrayBuffer(certificate))
     for (let index = 0; index < env.recipientInfos.length; index++) {
       const manual = rsaPkcs1(env, index, cert, pkcs8) ?? ecdhStd(env, index, cert, pkcs8)
       if (manual) return manual
       try {
         const plain = await env.decrypt(index, {
           recipientCertificate: cert,
-          recipientPrivateKey: ab(pkcs8)
+          recipientPrivateKey: toArrayBuffer(pkcs8)
         })
         return Buffer.from(plain)
       } catch {
@@ -71,7 +67,7 @@ function rsaPkcs1(
   const info = env.recipientInfos[index]
   if (info.variant !== 1) return null
   const ktri = info.value as pkijs.KeyTransRecipientInfo
-  if (ktri.keyEncryptionAlgorithm.algorithmId !== RSA_ENCRYPTION) return null
+  if (ktri.keyEncryptionAlgorithm.algorithmId !== OID_RSA_ENCRYPTION) return null
   if (!recipientMatches(ktri, cert)) return null
   const cipherName = AES_CBC[env.encryptedContentInfo.contentEncryptionAlgorithm.algorithmId]
   const encrypted = env.encryptedContentInfo.getEncryptedContent()
@@ -186,7 +182,7 @@ function ecdhStd(
 function bitsBE(bits: number): ArrayBuffer {
   const out = Buffer.alloc(4)
   out.writeUInt32BE(bits)
-  return ab(out)
+  return toArrayBuffer(out)
 }
 
 /** ANSI X9.63 KDF: Hash(Z || counter || SharedInfo), counter from 1. */

@@ -8,6 +8,7 @@ import { splitEntity } from '../pgp/mime'
 import { ensureSmimeEngine } from './verify'
 import { envelopeSmime } from './encrypt'
 import { getSetting } from '../db'
+import { OID_DATA, toArrayBuffer } from './asn1-util'
 
 /**
  * S/MIME signing (RFC 8551, multipart/signed with a detached CMS
@@ -28,7 +29,6 @@ export interface SmimeSigner {
   pkcs8: Buffer
 }
 
-const OID_DATA = '1.2.840.113549.1.7.1'
 const OID_CONTENT_TYPE = '1.2.840.113549.1.9.3'
 const OID_MESSAGE_DIGEST = '1.2.840.113549.1.9.4'
 const OID_SIGNING_TIME = '1.2.840.113549.1.9.5'
@@ -36,15 +36,11 @@ const OID_SHA256 = '2.16.840.1.101.3.4.2.1'
 const OID_RSA_SHA256 = '1.2.840.113549.1.1.11'
 const OID_ECDSA_SHA256 = '1.2.840.10045.4.3.2'
 
-function ab(buf: Buffer | Uint8Array): ArrayBuffer {
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-}
-
 /** Detached CMS SignedData over `content` (DER). */
 export async function signDetached(content: Buffer, signer: SmimeSigner): Promise<Buffer> {
   ensureSmimeEngine()
-  const cert = pkijs.Certificate.fromBER(ab(signer.certificate))
-  const chain = signer.chain.map((der) => pkijs.Certificate.fromBER(ab(der)))
+  const cert = pkijs.Certificate.fromBER(toArrayBuffer(signer.certificate))
+  const chain = signer.chain.map((der) => pkijs.Certificate.fromBER(toArrayBuffer(der)))
   const digest = createHash('sha256').update(content).digest()
   const signed = new pkijs.SignedData({
     version: 1,
@@ -69,7 +65,7 @@ export async function signDetached(content: Buffer, signer: SmimeSigner): Promis
             }),
             new pkijs.Attribute({
               type: OID_MESSAGE_DIGEST,
-              values: [new asn1js.OctetString({ valueHex: ab(digest) })]
+              values: [new asn1js.OctetString({ valueHex: toArrayBuffer(digest) })]
             })
           ]
         })
@@ -90,7 +86,7 @@ export async function signDetached(content: Buffer, signer: SmimeSigner): Promis
       ? { algorithmId: OID_RSA_SHA256, algorithmParams: new asn1js.Null() }
       : { algorithmId: OID_ECDSA_SHA256 }
   )
-  signerInfo.signature = new asn1js.OctetString({ valueHex: ab(signature) })
+  signerInfo.signature = new asn1js.OctetString({ valueHex: toArrayBuffer(signature) })
   signed.digestAlgorithms = [
     new pkijs.AlgorithmIdentifier({ algorithmId: OID_SHA256, algorithmParams: new asn1js.Null() })
   ]
