@@ -8,6 +8,7 @@ describe('Netzwerkverbindungen: CalDAV', () => {
     taskProfiles: { triage: 'apple', draft: 'apple', stt: 'apple' } as const,
     localOnly: true,
     feed: { mode: 'off' } as never,
+    autoUpdates: false,
     embeddingsCached: true
   }
 

@@ -102,6 +102,7 @@ describe('Org config: encryption', () => {
       profiles: [],
       taskProfiles: { triage: 'apple', draft: 'apple', stt: 'apple', decision: '' } as const,
       feed: { mode: 'off' } as never,
+      autoUpdates: false,
       embeddingsCached: true,
       localOnly: false,
       keyLookup: 'wkd+keyserver',

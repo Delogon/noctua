@@ -47,10 +47,14 @@ All fields are optional. Unknown fields are an error.
 
 ### `updates`
 
-The app only shows a notice with a link; it **never installs automatically**.
+In `github` mode a signed, packaged macOS build updates itself: it downloads the new release
+in the background and offers "Restart to update" (it also installs on the next quit). This needs
+the release to carry `latest-mac.yml` and the zip of the notarized app, as published by
+`.github/workflows/release.yml`, and the update must be signed with the same Developer ID as the
+installed app. Dev builds and `url` mode only show a notice with a link.
 
 ```jsonc
-{ "mode": "github", "repo": "owner/name" }                       // Releases API (anonymous)
+{ "mode": "github", "repo": "owner/name" }                       // GitHub releases (anonymous)
 { "mode": "url", "url": "https://updates.example.com/latest.json" } // own JSON
 { "mode": "off" }                                                 // never check, not even manually
 ```
@@ -61,8 +65,10 @@ File format in `url` mode:
 { "version": "1.4.0", "url": "https://updates.example.com/Acme-1.4.0.dmg", "notes": "optional" }
 ```
 
-`url` must be `https://`. Local only (Settings → Intelligence) applies regardless of the mode:
-automatic checks are skipped, the "Check now" button still works, except with `off`.
+`url` must be `https://`. Local only (Settings → Intelligence) and "Check for updates
+automatically" (Settings → Privacy & security) apply regardless of the mode: automatic checks are
+skipped, "Check for updates" in the settings and the app menu still works, except with `off`
+(which also hides the menu item).
 
 ### `defaults`
 

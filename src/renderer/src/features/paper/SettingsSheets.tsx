@@ -6,6 +6,8 @@ import { invoke } from '@renderer/lib/ipc'
 import { useAccounts } from '@renderer/queries/accounts'
 import { CalendarAccountsSection } from '@renderer/features/settings/CalendarAccountsSection'
 import { TasksSyncSection } from '@renderer/features/settings/TasksSyncSection'
+import { PrivacyToggle } from '@renderer/features/settings/PrivacyToggle'
+import { UpdatesSection } from '@renderer/features/settings/UpdatesSection'
 import {
   useOrKeyStatus,
   useProfileModels,
@@ -416,6 +418,7 @@ export function PrivacySheet(): React.JSX.Element {
     <SheetShell title={t('setPrivacy')} sub={t('privacySheetSub')}>
       <RemoteImagesPrivacy />
       <SecuritySettings />
+      <UpdatesSection />
     </SheetShell>
   )
 }
@@ -1278,41 +1281,6 @@ function AppLockSettings(): React.JSX.Element {
           {error}
         </div>
       )}
-    </div>
-  )
-}
-
-function PrivacyToggle({
-  on,
-  onToggle,
-  label,
-  note
-}: {
-  on: boolean
-  onToggle: () => void
-  label: string
-  note: string
-}): React.JSX.Element {
-  return (
-    <div className="flex items-center gap-3" style={{ marginTop: 8 }}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-pressed={on}
-        className="btn-bare flex items-center gap-1.5"
-      >
-        <span className="toggle-track" style={{ background: on ? 'var(--ink)' : 'transparent' }}>
-          <span
-            className="toggle-dot"
-            style={{
-              background: on ? 'var(--paper)' : 'var(--ink)',
-              marginLeft: on ? 12 : 0
-            }}
-          />
-        </span>
-        <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--ink)' }}>{label}</span>
-      </button>
-      <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)' }}>{note}</span>
     </div>
   )
 }

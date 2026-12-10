@@ -1,7 +1,7 @@
 import { app, Menu, shell, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
 import { isDev } from './dev-mode'
 import { getSetting } from './db'
-import { getOrgConfig, helpLinks, productName } from './org-config'
+import { getOrgConfig, helpLinks, productName, resolveUpdateFeed } from './org-config'
 import type { PushChannel, PushPayload } from '@shared/ipc-contract'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
@@ -10,6 +10,7 @@ type MenuLang = 'de' | 'en'
 // Menu copy follows the UI language (ui.language; unset = German, like the renderer).
 const L = {
   about: { de: 'Über {name}', en: 'About {name}' },
+  checkUpdates: { de: 'Nach Updates suchen …', en: 'Check for Updates…' },
   settings: { de: 'Einstellungen…', en: 'Settings…' },
   services: { de: 'Dienste', en: 'Services' },
   hide: { de: '{name} ausblenden', en: 'Hide {name}' },
@@ -104,6 +105,10 @@ export function installAppMenu(push: PushFn, getWindow: () => BrowserWindow | nu
       label: name,
       submenu: [
         { label: tr('about'), role: 'about' },
+        // Org config "updates: off" also hides the menu item
+        ...(resolveUpdateFeed().mode === 'off'
+          ? []
+          : [{ label: tr('checkUpdates'), click: () => send('checkUpdates') }]),
         { type: 'separator' },
         {
           label: tr('settings'),

@@ -21,6 +21,8 @@ export interface NetworkConnectionsInput {
   calendarAccounts?: Array<{ name: string; serverUrl: string }>
   localOnly: boolean
   feed: UpdateFeed
+  /** Automatic update checks run (updates.autoCheck on and Local only off) */
+  autoUpdates: boolean
   embeddingsCached: boolean
   /** OpenPGP recipient key lookup setting (pgp.keyLookup); absent = default */
   keyLookup?: 'wkd+keyserver' | 'wkd' | 'off'
@@ -112,13 +114,15 @@ export function buildNetworkConnections(input: NetworkConnectionsInput): Network
       tasks: []
     })
   } else {
-    const url = input.feed.mode === 'github' ? input.feed.apiUrl : input.feed.url
+    // GitHub: release builds check and download through github.com
+    // (electron-updater); only dev builds ask api.github.com.
+    const url = input.feed.mode === 'github' ? input.feed.pageUrl : input.feed.url
     out.push({
       kind: 'updates',
       label: '',
       host: hostOf(url),
       scope: 'external',
-      status: input.localOnly ? 'manual-only' : 'active',
+      status: input.autoUpdates ? 'active' : 'manual-only',
       tasks: []
     })
   }

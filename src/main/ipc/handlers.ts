@@ -105,7 +105,8 @@ import type { AiTask } from '../ai/providers/types'
 import { embeddingIndexer, isEmbeddingModelCached } from '../ai/embeddings'
 import { aiQueue } from '../ai/queue'
 import { noteForegroundActivity } from '../ai/local-resource-gate'
-import { checkForUpdates } from '../updates'
+import { automaticChecksAllowed, checkForUpdates } from '../updates'
+import { installDownloadedUpdate } from '../auto-update'
 import { buildNetworkConnections } from '../network-connections'
 import { getOrgConfig, productName, resolveUpdateFeed } from '../org-config'
 import { defaultAiEnabledForNewAccounts } from '../org-defaults'
@@ -864,6 +865,7 @@ export const handlers: IpcHandlers = {
         })),
         localOnly,
         feed: resolveUpdateFeed(),
+        autoUpdates: automaticChecksAllowed(),
         embeddingsCached: isEmbeddingModelCached(),
         keyLookup: configuredKeyLookup(),
         keyserver: keyserverHost()
@@ -883,6 +885,7 @@ export const handlers: IpcHandlers = {
   },
 
   'updates:checkNow': () => checkForUpdates({ manual: true }),
+  'updates:install': () => ({ ok: installDownloadedUpdate() }),
 
   'embeddings:status': () => {
     const status = embeddingIndexer.getStatus()

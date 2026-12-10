@@ -861,8 +861,19 @@ export const invokeContract = {
       updateAvailable: z.boolean(),
       latest: z.string().nullable(),
       url: z.string(),
-      note: z.string().nullable()
+      note: z.string().nullable(),
+      /**
+       * In-place install (packaged macOS build): 'downloading' ends in
+       * updates:ready, 'ready' = downloaded, waiting for a restart; 'none' =
+       * up to date or notice + link only.
+       */
+      install: z.enum(['none', 'downloading', 'ready'])
     })
+  },
+  // Quit, install the downloaded update and relaunch; false = nothing downloaded yet
+  'updates:install': {
+    input: z.void(),
+    output: z.object({ ok: z.boolean() })
   },
   // Local search model (embeddings): status + explicit download
   'embeddings:status': {
@@ -1398,6 +1409,8 @@ export const pushContract = {
   }),
   'app:openThread': z.object({ threadKey: z.string() }),
   'updates:available': z.object({ latest: z.string(), url: z.string() }),
+  // Downloaded and verified; installs on quit or via updates:install
+  'updates:ready': z.object({ version: z.string() }),
   'app:menuAction': z.object({
     action: z.enum([
       'settings',
@@ -1410,6 +1423,7 @@ export const pushContract = {
       'tasks',
       'calendar',
       'waiting',
+      'checkUpdates',
       // Message menu: routed to the open mail like the single-key shortcuts
       'reply',
       'replyAll',
