@@ -2,6 +2,9 @@ import { resolve } from 'path'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
+  define: {
+    __NOCTUA_DEV_HARNESS__: 'true'
+  },
   resolve: {
     alias: {
       '@shared': resolve('src/shared'),

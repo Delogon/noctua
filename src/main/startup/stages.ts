@@ -5,7 +5,6 @@ import { followupRadar } from '../ai/followups'
 import { embeddingIndexer } from '../ai/embeddings'
 import { startCalendarBackground } from '../calendar'
 import { startUpdateChecks } from '../updates'
-import { runSyntheticStartupWorkload } from '../dev/startup-workload'
 import type { BackgroundStage, StartupBackgroundScheduler } from './background-start'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
@@ -30,8 +29,15 @@ export function createStartupStages(ctx: StartupStageContext): BackgroundStage[]
   const stages: BackgroundStage[] = []
 
   // Dev-only synthetic stand-in for engine start cost (perf smoke measurement).
-  if (ctx.isDev && ctx.perfSmoke) {
-    stages.push({ id: 'synthetic-workload', start: () => void runSyntheticStartupWorkload() })
+  if (__NOCTUA_DEV_HARNESS__ && ctx.isDev && ctx.perfSmoke) {
+    stages.push({
+      id: 'synthetic-workload',
+      start: () => {
+        void import('../dev/startup-workload').then(({ runSyntheticStartupWorkload }) =>
+          runSyntheticStartupWorkload()
+        )
+      }
+    })
   }
 
   // IMAP accounts: credential decrypt, connects, folder list + first fetch.
