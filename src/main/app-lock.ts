@@ -1,6 +1,6 @@
 import { powerMonitor, systemPreferences } from 'electron'
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { getDb, getSetting, setSetting } from './db'
 import { deleteSecret, getSecret, setSecret } from './auth/secrets'
 
@@ -85,8 +85,6 @@ export function passwordDelayMs(failures: number): number {
   if (failures < FREE_ATTEMPTS) return 0
   return Math.min(30_000 * 2 ** (failures - FREE_ATTEMPTS), MAX_WAIT_MS)
 }
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 export function appLockEnabled(): boolean {
   return getSetting(APP_LOCK_KEY) === '1'

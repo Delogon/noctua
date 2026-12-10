@@ -2,9 +2,8 @@ import { app, Menu, shell, type BrowserWindow, type MenuItemConstructorOptions }
 import { isDev } from './dev-mode'
 import { getSetting } from './db'
 import { getOrgConfig, helpLinks, productName, resolveUpdateFeed } from './org-config'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn, PushPayload } from '@shared/ipc-contract'
 
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 type MenuLang = 'de' | 'en'
 
 // Menu copy follows the UI language (ui.language; unset = German, like the renderer).

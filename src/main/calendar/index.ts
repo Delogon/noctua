@@ -1,12 +1,10 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { ensureInstanceWindow } from './repo'
 import { reminderScheduler, type NotifyFn } from './reminders'
 import { setCalendarChangedHandler } from './service'
 import { calendarSync } from './sync'
 import { afterCalendarChanged, initTasksSync } from '../tasks/caldav-sync'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 /**
  * Autonomous calendar background work: network sync loops and the reminder

@@ -1,12 +1,10 @@
 import { app } from 'electron'
-import type { InvokeOutput, PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { InvokeOutput, PushFn } from '@shared/ipc-contract'
 import { updateManifestSchema } from '@shared/org-config'
 import { canInstallInPlace, checkInPlace } from './auto-update'
 import { getSetting } from './db'
 import { isLocalOnly } from './privacy'
 import { resolveUpdateFeed } from './org-config'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 const CHECK_INTERVAL_MS = 6 * 3600_000
 

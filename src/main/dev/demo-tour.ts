@@ -2,11 +2,9 @@ import { createServer } from 'node:http'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, type BrowserWindow } from 'electron'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn, PushPayload } from '@shared/ipc-contract'
 import { getDb } from '../db'
 import { createProfile, setTaskAssignment } from '../ai/providers/registry'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 

@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { triageBudgetBlocked } from './providers/registry'
 import { runTriage, PROMPT_VERSION } from './triage'
 import { EVENT_CATEGORIES, runEventExtraction } from './events'
@@ -9,8 +9,6 @@ import { maybeNotify, updateBadge } from '../notifications'
 import { metrics } from '../diagnostics/metrics'
 import { encryptedMailAiAllowed, isEncryptedMessage } from '../pgp/ai-policy'
 import { runAsBackground } from './local-resource-gate'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 const MAX_ATTEMPTS = 5
 /**

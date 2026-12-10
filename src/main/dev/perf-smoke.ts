@@ -1,14 +1,12 @@
 import { writeFileSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { app, type BrowserWindow } from 'electron'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { diagnostics, type RendererDiagnostics } from '../diagnostics/service'
 import { metrics, type MetricsSnapshot } from '../diagnostics/metrics'
 import { ProcessSampler } from '../diagnostics/sampler'
 import { DEMO_EMAIL } from './demo-seed'
 import { createUiDriver } from './ui-drive'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -120,7 +118,8 @@ export function runPerfSmoke(getWin: () => BrowserWindow | null, push: PushFn): 
   }
 
   // Shared synthetic input driver (ui-drive.ts): real Chromium input events.
-  const { js, clickSelector, waitFor, sendKey, wheelOverList, listScrollTop } = createUiDriver(getWin)
+  const { js, clickSelector, waitFor, sendKey, wheelOverList, listScrollTop } =
+    createUiDriver(getWin)
 
   const collectRenderer = async (): Promise<RendererDiagnostics> => {
     diagnostics.setRendererSnapshot(null)
