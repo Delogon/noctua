@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { getSetting } from '../db'
 import { syncEngine } from '../sync/engine'
 import { budgetBlocks, resolveDecision, resolveTask } from './providers/registry'
@@ -22,8 +22,6 @@ import {
 import { logUsage } from './budget'
 import { runAsBackground } from './local-resource-gate'
 import { encryptedMailAiAllowed, isEncryptedMessage } from '../pgp/ai-policy'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 const SCAN_INTERVAL_MS = 30 * 60_000
 const MAX_AGE_DAYS = 21
@@ -267,7 +265,7 @@ export class FollowupRadar {
         return noulOf(result.answers, 'expects_reply') >= FOLLOWUP_EXPECTS_REPLY_THRESHOLD
       } catch (error) {
         console.warn('[followups] decision expects_reply check failed:', error)
-        return null
+        return true // show when in doubt
       }
     }
 
@@ -303,7 +301,7 @@ export class FollowupRadar {
       return verdictSchema.parse(parseJsonLoose<unknown>(result.text)).expects_reply
     } catch (error) {
       console.warn('[followups] expects_reply check failed:', error)
-      return null
+      return true // show when in doubt
     }
   }
 
