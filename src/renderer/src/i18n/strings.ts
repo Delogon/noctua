@@ -496,6 +496,14 @@ const table = {
     en: 'the owl sleeps — add a key in Settings → AI',
     de: 'Die Eule schläft – hinterlege einen Schlüssel unter Einstellungen → KI'
   },
+  owlAskLocalOnly: {
+    en: 'the owl sleeps — Local only is on, pick a local writing model in Settings → AI',
+    de: 'Die Eule schläft – „Nur lokal“ ist aktiv, wähle ein lokales Schreibmodell unter Einstellungen → KI'
+  },
+  owlAskNoModel: {
+    en: 'the owl sleeps — pick a writing model in Settings → AI',
+    de: 'Die Eule schläft – wähle ein Schreibmodell unter Einstellungen → KI'
+  },
   owlHitsLabel: { en: 'Email · Best matches', de: 'E-Mails · Beste Treffer' },
   owlHitsNote: {
     en: 'Live from your index, no tokens spent',
@@ -990,6 +998,22 @@ const table = {
   voiceNoSent: {
     en: 'no sent replies to learn from yet',
     de: 'noch keine gesendeten Antworten zum Lernen'
+  },
+  voiceBlockedNoKey: {
+    en: 'writing runs on OpenRouter and no key is stored — add one, or pick another provider for Writing in Settings → AI',
+    de: 'Das Schreiben läuft über OpenRouter und es ist kein Schlüssel hinterlegt – hinterlege einen oder wähle unter Einstellungen → KI einen anderen Anbieter fürs Schreiben'
+  },
+  voiceBlockedLocalOnly: {
+    en: 'Local only is on and writing uses an external provider — pick a local one in Settings → AI',
+    de: '„Nur lokal“ ist aktiv und das Schreiben nutzt einen externen Anbieter – wähle einen lokalen unter Einstellungen → KI'
+  },
+  voiceBlockedNoModel: {
+    en: 'no writing model chosen — pick one in Settings → AI',
+    de: 'kein Schreibmodell gewählt – wähle eins unter Einstellungen → KI'
+  },
+  voiceBlockedNoProfile: {
+    en: 'the writing provider no longer exists — pick one in Settings → AI',
+    de: 'den Schreib-Anbieter gibt es nicht mehr – wähle einen unter Einstellungen → KI'
   },
   noProfileYet: {
     en: 'not learned yet — press RETRAIN',

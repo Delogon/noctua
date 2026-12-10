@@ -3,6 +3,8 @@
 // card and the inline sync error line. Separate from rendering so that
 // time windows and text derivation are testable.
 
+import type { StringKey } from '@renderer/i18n/strings'
+
 /** Window of the second-click confirmation: afterwards the button falls back. */
 export const DISCONNECT_CONFIRM_WINDOW_MS = 5000
 
@@ -74,4 +76,27 @@ export function syncErrorLine(detail: string | null, since: string | null): stri
   const text = detail?.trim()
   if (!text) return null
   return since ? `${text} — ${since}` : text
+}
+
+/** Why relearning the voice produced nothing (ai:refreshStyle reason). */
+export type RelearnFailure = 'local-only' | 'no-key' | 'no-profile' | 'no-model' | 'no-sent'
+
+/**
+ * Inline reason under a failed RETRAIN. Main reports the reason for the
+ * provider the drafting task actually uses — a missing OpenRouter key is
+ * only the reason when drafting runs on OpenRouter, never with Ollama.
+ */
+export function relearnFailureKey(reason: RelearnFailure | null): StringKey {
+  switch (reason) {
+    case 'no-key':
+      return 'voiceBlockedNoKey'
+    case 'local-only':
+      return 'voiceBlockedLocalOnly'
+    case 'no-model':
+      return 'voiceBlockedNoModel'
+    case 'no-profile':
+      return 'voiceBlockedNoProfile'
+    default:
+      return 'voiceNoSent'
+  }
 }

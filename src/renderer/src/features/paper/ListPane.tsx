@@ -1152,7 +1152,8 @@ function SettingsList(): React.JSX.Element {
     {
       id: 'intel',
       name: t('setIntel'),
-      sub: orStatus.data?.hasKey
+      // Ready = the drafting provider works (OpenRouter key OR e.g. Ollama)
+      sub: orStatus.data?.ready
         ? t('setIntelSub', {
             scan: short(models.data?.scanModel),
             write: short(models.data?.writeModel)

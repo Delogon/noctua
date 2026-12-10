@@ -2,7 +2,7 @@ import { isDev } from '../dev-mode'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
 import { getSetting, setSetting } from '../db'
-import { resolveTask } from './providers/registry'
+import { resolveTask, taskBlockReason, type BlockReason } from './providers/registry'
 import { logUsage } from './budget'
 import { outputLanguageName } from './output-language'
 import { parseJsonLoose } from './json-extract'
@@ -150,6 +150,25 @@ Write formality and style_notes in ${outputLanguageName()}; copy greetings and c
     JSON.stringify({ replies: corpusCount.n, updatedAt: Date.now() })
   )
   return profile
+}
+
+/** Why relearning did not produce a profile: the drafting task is blocked, or there is no corpus. */
+export type StyleRelearnFailure = BlockReason | 'no-sent'
+
+/**
+ * "Relearn" from the settings: learns with whatever provider the drafting
+ * task is assigned to (OpenRouter, Ollama or any other profile) and reports
+ * WHY it could not run, so the UI never has to guess the reason from the
+ * OpenRouter key alone.
+ */
+export async function relearnStyle(
+  db: Database.Database,
+  accountId?: number | null
+): Promise<{ ok: true; reason: null } | { ok: false; reason: StyleRelearnFailure }> {
+  const blocked = taskBlockReason('draft')
+  if (blocked) return { ok: false, reason: blocked }
+  const profile = await refreshStyleProfile(db, accountId)
+  return profile ? { ok: true, reason: null } : { ok: false, reason: 'no-sent' }
 }
 
 /** Remove quote history so other people's mails don't count as own text. */

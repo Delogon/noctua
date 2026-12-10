@@ -19,6 +19,7 @@ import {
 import type { OwlSource } from '@shared/types'
 import { OwlAnswerMarkdown } from './OwlAnswerMarkdown'
 import { citedSourceIndices } from './owl-markdown'
+import { owlAskState } from './owl-ask'
 import { OwlGlyph } from '@renderer/components/paper/OwlGlyph'
 
 // The Owl view: search and ask share ONE input field at the sheet header.
@@ -68,8 +69,10 @@ export function OwlView(): React.JSX.Element {
     manual: false
   })
 
-  // No key → question row sleeps (only on explicit false, never while loading)
-  const noKey = orStatus.data?.hasKey === false
+  // Drafting task blocked → question row sleeps (never while loading). Uses
+  // the configured provider's status, not the OpenRouter key: Ollama needs none.
+  const askState = owlAskState(orStatus.data)
+  const askAsleep = askState.asleep
   const phase = owlPhase(owl)
 
   const debouncedQuery = useDebouncedValue(owl.query, 300)
@@ -168,7 +171,7 @@ export function OwlView(): React.JSX.Element {
 
   /** Ask a question — without a key it must neither throw nor silently fizzle. */
   const ask = (question: string): void => {
-    if (noKey) {
+    if (askAsleep) {
       openIntelSettings()
       return
     }
@@ -249,7 +252,7 @@ export function OwlView(): React.JSX.Element {
         type="button"
         className="owl-ask-row"
         data-active={active}
-        aria-disabled={noKey}
+        aria-disabled={askAsleep}
         onClick={() => ask(owl.query)}
       >
         <span className="owl-ask-row__label">
@@ -262,11 +265,11 @@ export function OwlView(): React.JSX.Element {
         </span>
         <span
           className="owl-ask-row__note"
-          data-sleeping={noKey}
+          data-sleeping={askAsleep}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
         >
-          {noKey && <OwlGlyph pose="asleep" size={15} color="var(--muted)" />}
-          {noKey ? t('owlAskDisabled') : t('owlAskNote')}
+          {askAsleep && <OwlGlyph pose="asleep" size={15} color="var(--muted)" />}
+          {t(askState.noteKey)}
         </span>
         <span className="owl-ask-row__key">↵</span>
       </button>
@@ -486,7 +489,7 @@ export function OwlView(): React.JSX.Element {
               // filling: the hits are local, the question row sleeps.
               owl.setQuery(t(key))
               useOwl.getState().requestFocus()
-              if (!noKey) ask(t(key))
+              if (!askAsleep) ask(t(key))
             }}
           >
             {t(key)}

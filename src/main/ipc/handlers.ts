@@ -83,7 +83,7 @@ import { appLock } from '../app-lock'
 import { deleteOwnCert, importP12, listOwnCerts } from '../smime/certstore'
 import { cancelGoogleLogin, googleInteractiveLogin } from '../auth/google'
 import { startChat } from '../ai/chat'
-import { refreshStyleProfile } from '../ai/style'
+import { relearnStyle } from '../ai/style'
 import { runModelTest, testProfileConnection } from '../ai/model-test'
 import { listProfileModels, runDecisionTest } from '../ai/decision-service'
 import { getMailSecurity, runThreatCheck } from '../ai/threat-check'
@@ -1244,10 +1244,7 @@ export const handlers: IpcHandlers = {
 
   'owl:delete': ({ id }) => ({ ok: deleteOwlConversation(getDb(), id) }),
 
-  'ai:refreshStyle': async (input) => {
-    const profile = await refreshStyleProfile(getDb(), input?.accountId ?? null)
-    return { ok: profile !== null }
-  },
+  'ai:refreshStyle': (input) => relearnStyle(getDb(), input?.accountId ?? null),
 
   'spell:check': async ({ words }) => {
     const engine = await getSpellEngine()
