@@ -262,7 +262,7 @@ export class EmbeddingIndexer {
   private timer: NodeJS.Timeout | null = null
   private startupTimer: NodeJS.Timeout | null = null
   private running = false
-  private stopped = false
+  private drainGen = 0
   private reconciled = false
   private modelState: EmbeddingModelState = 'not_loaded'
   private modelError: string | null = null
@@ -273,7 +273,6 @@ export class EmbeddingIndexer {
 
   init(db: Database.Database): void {
     this.db = db
-    this.stopped = false
   }
 
   /** True while the startup grace after start() is running. */
@@ -287,7 +286,7 @@ export class EmbeddingIndexer {
    * once at the end of the grace (before the first indexing pass).
    */
   maintain(): void {
-    if (!this.db || this.stopped) return
+    if (!this.db) return
     if (this.inStartupGrace()) {
       // The end of the grace runs it anyway; a direct early call is just dropped.
       metrics.count('ai.embed.maintenanceDeferred')
@@ -305,7 +304,6 @@ export class EmbeddingIndexer {
 
   start(): void {
     if (!this.db) return
-    this.stopped = false
     if (process.env.NOCTUA_REINDEX === '1') {
       try {
         this.db.prepare('DELETE FROM message_vecs').run()
@@ -333,7 +331,7 @@ export class EmbeddingIndexer {
   }
 
   stop(): void {
-    this.stopped = true
+    this.drainGen += 1
     if (this.timer) clearInterval(this.timer)
     if (this.startupTimer) clearTimeout(this.startupTimer)
     if (idleTimer) clearInterval(idleTimer)
@@ -412,15 +410,16 @@ export class EmbeddingIndexer {
    * never started (tests, tools) indexes at once.
    */
   kick(): void {
-    if (!this.db || this.running || this.stopped) return
+    if (!this.db || this.running) return
     if (this.inStartupGrace()) {
       if (!this.kickPending) metrics.count('ai.embed.kickDeferred')
       this.kickPending = true
       return
     }
     this.running = true
+    const gen = this.drainGen
     metrics.gauge('ai.embed.running', 1)
-    void this.drain()
+    void this.drain(gen)
       .catch((error) => {
         this.modelState = 'error'
         this.modelError = error instanceof Error ? error.message : String(error)
@@ -524,8 +523,8 @@ export class EmbeddingIndexer {
     return rows
   }
 
-  private async drain(): Promise<void> {
-    if (this.stopped || !this.db) return
+  private async drain(gen: number): Promise<void> {
+    if (gen !== this.drainGen || !this.db) return
     // Local only: without a cached model no automatic download — search
     // then runs via FTS only until the user explicitly loads the model.
     if (isLocalOnly() && !isEmbeddingModelCached()) {
@@ -554,9 +553,9 @@ export class EmbeddingIndexer {
        WHERE message_id = ? AND content_hash = ?`
     )
 
-    while (!this.stopped && rows.length > 0) {
+    while (gen === this.drainGen && rows.length > 0) {
       for (let i = 0; i < rows.length; i += BATCH) {
-        if (this.stopped) return
+        if (gen !== this.drainGen) return
         const batch = rows.slice(i, i + BATCH)
         const texts = batch.map((row) => {
           const raw = row.text_plain?.trim() || htmlToText(row.html_raw ?? '')
@@ -569,7 +568,7 @@ export class EmbeddingIndexer {
         const vectors = await metrics.timeAsync('ai.embed.batch', () => embed(texts, 'passage'), {
           messages: batch.length
         })
-        if (this.stopped) return
+        if (gen !== this.drainGen) return
         metrics.count('ai.embed.messages', batch.length)
         this.modelState = 'ready'
         let written = 0
@@ -597,7 +596,7 @@ export class EmbeddingIndexer {
           setTimeout(resolve, onBattery() ? BATTERY_PAUSE_MS : acPauseMs())
         )
       }
-      if (this.stopped) return
+      if (gen !== this.drainGen) return
       console.log(`[embeddings] ${rows.length} Nachrichten indexiert`)
       rows = this.pendingRows()
     }
