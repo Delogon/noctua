@@ -837,12 +837,12 @@ const table = {
   },
   setPrivacy: { en: 'Privacy & security', de: 'Datenschutz & Sicherheit' },
   setPrivacySub: {
-    en: 'remote images, spam, app lock',
-    de: 'externe Bilder, Spam, App-Sperre'
+    en: 'remote images, spam, app lock, updates',
+    de: 'externe Bilder, Spam, App-Sperre, Updates'
   },
   privacySheetSub: {
-    en: 'What an email may load, spam and phishing, and locking Noctua',
-    de: 'Was E-Mails nachladen dürfen, Spam und Phishing, und die App-Sperre'
+    en: 'What an email may load, spam and phishing, locking Noctua, and updates',
+    de: 'Was E-Mails nachladen dürfen, Spam und Phishing, die App-Sperre und Updates'
   },
   setEncryption: { en: 'Encryption', de: 'Verschlüsselung' },
   setEncryptionSub: { en: 'OpenPGP and S/MIME keys', de: 'OpenPGP- und S/MIME-Schlüssel' },
@@ -1209,6 +1209,29 @@ const table = {
   updatesHead: { en: 'Updates', de: 'Updates' },
   updateCheckBtn: { en: 'Check for updates', de: 'Auf Updates prüfen' },
   updateUpToDate: { en: 'You are up to date.', de: 'Du bist auf dem neuesten Stand.' },
+  updateDownloading: { en: 'Downloading version {v}…', de: 'Version {v} wird geladen …' },
+  updateReady: {
+    en: 'Version {v} is ready and installs when you quit.',
+    de: 'Version {v} ist bereit und wird beim Beenden installiert.'
+  },
+  updateRestart: { en: 'Restart to update', de: 'Neu starten und aktualisieren' },
+  updatesInstalled: { en: 'Installed: version {v}', de: 'Installiert: Version {v}' },
+  updatesAutoToggle: {
+    en: 'Check for updates automatically',
+    de: 'Automatisch nach Updates suchen'
+  },
+  updatesAutoNote: {
+    en: 'at launch and every 6 hours; installs when you quit',
+    de: 'beim Start und alle 6 Stunden; installiert beim Beenden'
+  },
+  updatesPrivacyNote: {
+    en: 'The check asks the release server (GitHub) whether a newer version exists and downloads it in the background. The server sees your IP address, nothing about your accounts or email. An update only installs if it carries the same Apple developer signature as this app.',
+    de: 'Die Prüfung fragt beim Release-Server (GitHub) nach einer neueren Version und lädt sie im Hintergrund. Der Server sieht deine IP-Adresse, nichts über deine Konten oder E-Mails. Ein Update wird nur installiert, wenn es dieselbe Apple-Entwicklersignatur trägt wie diese App.'
+  },
+  updatesAutoLocalOnly: {
+    en: 'off while Local only is on; "Check for updates" still works',
+    de: 'aus, solange „Nur lokal“ an ist; „Auf Updates prüfen“ funktioniert weiterhin'
+  },
   embedHead: { en: 'Search model', de: 'Suchmodell' },
   embedReady: {
     en: 'ready — semantic search on ({n}/{total} emails indexed)',

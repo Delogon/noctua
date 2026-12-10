@@ -6,6 +6,10 @@ and versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Noctua updates itself**: a new version is downloaded in the background and installed when you quit, or right away with "Restart to update". The update must carry the same Apple Developer ID signature as the installed app, and its download is checked against the release's SHA-512 before it is installed. The check asks GitHub (github.com) about a minute after launch and every 6 hours; GitHub sees your IP address, nothing about your accounts or email. Settings → Privacy & security → Updates explains this and can turn automatic checks off ("Local only" keeps them off as before); "Check for Updates…" in the app menu and "Check for updates" in the settings always work. Releases now also publish a zip of the app and `latest-mac.yml`. Coming from 0.100.0 or earlier, install this version from the DMG once; later versions arrive on their own.
+
 ### Fixed
 
 - **Relearning your style with Ollama**: when "Relearn" in Settings → Style could not learn, it always blamed a missing OpenRouter key, even with Ollama (or another provider) set up for writing. It now names the real reason (no sent replies with text yet, no writing model chosen, "Local only" with an external writing provider, or a missing OpenRouter key when writing runs on OpenRouter). The Owl's question row and the AI line in the settings list likewise follow the provider chosen for writing instead of the OpenRouter key, so they no longer sleep or say "bring your own OpenRouter key" while Ollama works.

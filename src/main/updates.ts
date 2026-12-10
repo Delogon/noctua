@@ -1,12 +1,24 @@
 import { app } from 'electron'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { InvokeOutput, PushChannel, PushPayload } from '@shared/ipc-contract'
 import { updateManifestSchema } from '@shared/org-config'
+import { canInstallInPlace, checkInPlace } from './auto-update'
+import { getSetting } from './db'
 import { isLocalOnly } from './privacy'
 import { resolveUpdateFeed } from './org-config'
 
 type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 const CHECK_INTERVAL_MS = 6 * 3600_000
+
+/** '0' = no automatic checks; the menu item and the settings button still work. */
+const AUTO_CHECK_KEY = 'updates.autoCheck'
+
+/** Automatic (timer) checks run only with the setting on and Local only off. */
+export function automaticChecksAllowed(): boolean {
+  return getSetting(AUTO_CHECK_KEY) !== '0' && !isLocalOnly()
+}
+
+type UpdateCheckResult = InvokeOutput<'updates:checkNow'>
 
 let push: PushFn = () => {}
 let timer: NodeJS.Timeout | null = null
@@ -26,36 +38,55 @@ export function newer(latest: string, current: string): boolean {
  * GitHub releases of Schereo/noctua, anonymous). Modes: `github` (releases API),
  * `url` (JSON `{version, url, notes?}`), `off` (never, not even manually).
  * While a GitHub repo is private, the API returns 404 — the check then stays
- * silent. Fully automatic installation needs an Apple signature and is
- * deliberately not built in: there is only a notice + link.
+ * silent.
  *
- * Local only: automatic checks are dropped entirely; only an explicit
- * call (`manual: true`, button in settings) goes to the network.
+ * A packaged macOS build with a GitHub feed installs updates in place
+ * (auto-update.ts): it downloads the signed release in the background and
+ * offers "Restart to update". Everywhere else there is only a notice + link.
+ *
+ * Local only or `updates.autoCheck` = '0': automatic checks are dropped
+ * entirely; only an explicit call (`manual: true`, menu item or settings
+ * button) goes to the network.
  */
-export async function checkForUpdates(options: { manual?: boolean } = {}): Promise<{
-  updateAvailable: boolean
-  latest: string | null
-  url: string
-  note: string | null
-}> {
+export async function checkForUpdates(
+  options: { manual?: boolean } = {}
+): Promise<UpdateCheckResult> {
   const feed = resolveUpdateFeed()
   if (feed.mode === 'off') {
     return {
       updateAvailable: false,
       latest: null,
       url: feed.pageUrl,
-      note: 'Die Update-Prüfung ist durch die Organisationskonfiguration deaktiviert'
+      note: 'Die Update-Prüfung ist durch die Organisationskonfiguration deaktiviert',
+      install: 'none'
     }
   }
-  if (!options.manual && isLocalOnly()) {
+  if (!options.manual && !automaticChecksAllowed()) {
     return {
       updateAvailable: false,
       latest: null,
       url: feed.pageUrl,
-      note: '„Nur lokal“: automatische Update-Prüfung ist aus'
+      note: isLocalOnly()
+        ? '„Nur lokal“: automatische Update-Prüfung ist aus'
+        : 'Automatische Update-Prüfung ist aus',
+      install: 'none'
     }
   }
   try {
+    if (feed.mode === 'github' && canInstallInPlace()) {
+      const found = await checkInPlace(feed.repo, {
+        onReady: (version) => push('updates:ready', { version }),
+        // Download failed: fall back to the release page
+        onFailed: (version) => push('updates:available', { latest: version, url: feed.pageUrl })
+      })
+      return {
+        updateAvailable: found !== null,
+        latest: found?.version ?? null,
+        url: feed.pageUrl,
+        note: null,
+        install: found === null ? 'none' : found.ready ? 'ready' : 'downloading'
+      }
+    }
     if (feed.mode === 'url') {
       const response = await fetch(feed.url, {
         headers: { Accept: 'application/json' },
@@ -71,7 +102,8 @@ export async function checkForUpdates(options: { manual?: boolean } = {}): Promi
         updateAvailable,
         latest: version,
         url,
-        note: updateAvailable ? (notes ?? null) : null
+        note: updateAvailable ? (notes ?? null) : null,
+        install: 'none'
       }
     }
     const response = await fetch(feed.apiUrl, {
@@ -83,7 +115,8 @@ export async function checkForUpdates(options: { manual?: boolean } = {}): Promi
         updateAvailable: false,
         latest: null,
         url: feed.pageUrl,
-        note: 'Das Repository ist privat – die Update-Prüfung braucht ein öffentliches Repository'
+        note: 'Das Repository ist privat – die Update-Prüfung braucht ein öffentliches Repository',
+        install: 'none'
       }
     }
     if (!response.ok) throw new Error(`GitHub API ${response.status}`)
@@ -93,13 +126,20 @@ export async function checkForUpdates(options: { manual?: boolean } = {}): Promi
     if (updateAvailable) {
       push('updates:available', { latest: latest!, url: data.html_url ?? feed.pageUrl })
     }
-    return { updateAvailable, latest, url: data.html_url ?? feed.pageUrl, note: null }
+    return {
+      updateAvailable,
+      latest,
+      url: data.html_url ?? feed.pageUrl,
+      note: null,
+      install: 'none'
+    }
   } catch (error) {
     return {
       updateAvailable: false,
       latest: null,
       url: feed.pageUrl,
-      note: `Prüfung fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`
+      note: `Prüfung fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`,
+      install: 'none'
     }
   }
 }
@@ -108,8 +148,8 @@ export function startUpdateChecks(pushFn: PushFn): void {
   push = pushFn
   // Mode "off": no timer at all
   if (resolveUpdateFeed().mode === 'off') return
-  // checkForUpdates() checks Local only itself on every run — the switch
-  // can change at runtime.
+  // checkForUpdates() checks Local only and updates.autoCheck itself on every
+  // run — both can change at runtime.
   setTimeout(() => void checkForUpdates(), 60_000)
   timer = setInterval(() => void checkForUpdates(), CHECK_INTERVAL_MS)
 }

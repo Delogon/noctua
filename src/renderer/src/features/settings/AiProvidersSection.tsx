@@ -995,7 +995,7 @@ export function DecisionCard(): React.JSX.Element {
   )
 }
 
-// ── On request (updates, search model) ──────────────────────────────────────
+// ── On request (search model) ──────────────────────────────────────
 
 export function OnDemandCard(): React.JSX.Element {
   const t = useT()
@@ -1003,24 +1003,7 @@ export function OnDemandCard(): React.JSX.Element {
   const { toastNow } = usePaper()
   const localOnly = useLocalOnly().data === true
   const embedding = useEmbeddingStatus()
-  const [checking, setChecking] = useState(false)
-  const [update, setUpdate] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
-
-  const checkNow = (): void => {
-    setChecking(true)
-    setUpdate(null)
-    void invoke('updates:checkNow', undefined)
-      .then((r) =>
-        setUpdate(
-          r.updateAvailable
-            ? t('updateAvailable', { v: r.latest ?? '' })
-            : (r.note ?? t('updateUpToDate'))
-        )
-      )
-      .catch((err) => setUpdate(errText(err)))
-      .finally(() => setChecking(false))
-  }
 
   const download = (): void => {
     setDownloading(true)
@@ -1053,26 +1036,6 @@ export function OnDemandCard(): React.JSX.Element {
       </div>
       <div className="mmeta" style={{ marginTop: 6 }}>
         {localOnly ? t('onDemandNoteLocal') : t('onDemandNote')}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2.5" style={{ marginTop: 10 }}>
-        <span className="mlabel flex-none" style={{ color: 'var(--muted)' }}>
-          {t('updatesHead')}
-        </span>
-        <button
-          type="button"
-          className="btn-bare"
-          disabled={checking}
-          onClick={checkNow}
-          style={BTN_GHOST}
-        >
-          {checking ? '···' : t('updateCheckBtn')}
-        </button>
-        {update && (
-          <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
-            {update}
-          </span>
-        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5" style={{ marginTop: 10 }}>

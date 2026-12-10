@@ -120,7 +120,7 @@ jobs:
       - name: Package (unsigned)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: pnpm exec electron-builder --config electron-builder.config.mjs --mac --dir
+        run: pnpm exec electron-builder --config electron-builder.config.mjs --mac --dir --publish never
 
       - name: Archive unsigned app
         run: |
@@ -160,6 +160,10 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       TAG: ${{ needs.build.outputs.tag }}
       DMG_NAME: ${{ needs.build.outputs.dmg_name }}
+      # In-place updates (electron-updater): the zip of the notarized app plus
+      # latest-mac.yml are the update feed. "arm64" in the name matters: the
+      # updater prefers arm64 files on Apple Silicon.
+      ZIP_NAME: noctua-${{ needs.build.outputs.version }}-arm64-mac.zip
     steps:
       - uses: actions/checkout@v7
         with:
@@ -284,6 +288,22 @@ jobs:
           fi
           ./scripts/notarize-app.sh "dist/${DMG_NAME}"
 
+      # The DMG submission notarized the app inside it too, so its ticket can be
+      # stapled to the bundle that goes into the update zip. Squirrel.Mac only
+      # installs an update signed with the same Developer ID as the running app.
+      - name: Build update zip and feed
+        run: |
+          app="dist/app/Noctua.app"
+          if xcrun stapler staple "$app"; then
+            xcrun stapler validate "$app"
+          else
+            echo "::warning::Could not staple the app bundle; the update zip relies on Gatekeeper's online notarization check."
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "dist/${ZIP_NAME}"
+          python3 -I -B scripts/update-feed.py --version "$VERSION" \
+            --zip "dist/${ZIP_NAME}" --out dist/latest-mac.yml
+
       - name: Remove signing material
         if: always()
         run: |
@@ -295,6 +315,7 @@ jobs:
       - name: Checksum
         run: |
           (cd dist && shasum -a 256 "${DMG_NAME}" > "${DMG_NAME}.sha256")
+          (cd dist && shasum -a 256 "${ZIP_NAME}" > "${ZIP_NAME}.sha256")
 
       - name: Publish GitHub Release
         env:
@@ -319,15 +340,20 @@ jobs:
             printf 'Signed with Developer ID and notarized by Apple.\n'
           } > dist/release-notes.md
 
+          assets=(
+            "dist/${DMG_NAME}" "dist/${DMG_NAME}.sha256"
+            "dist/${ZIP_NAME}" "dist/${ZIP_NAME}.sha256"
+            dist/latest-mac.yml
+          )
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" "dist/${DMG_NAME}" "dist/${DMG_NAME}.sha256" \
+            gh release upload "$TAG" "${assets[@]}" \
               --repo "$REPO" --clobber
           else
             tag_args=(--target "$SHA")
             if gh api "repos/${REPO}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
               tag_args=(--verify-tag)
             fi
-            gh release create "$TAG" "dist/${DMG_NAME}" "dist/${DMG_NAME}.sha256" \
+            gh release create "$TAG" "${assets[@]}" \
               --repo "$REPO" "${tag_args[@]}" --latest \
               --title "Noctua ${VERSION}" --notes-file dist/release-notes.md
           fi

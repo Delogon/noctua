@@ -282,7 +282,8 @@ describe('Update-Quelle', () => {
       updateAvailable: true,
       latest: '2.0.0',
       url: 'https://u.test/dl',
-      note: 'Neu: X'
+      note: 'Neu: X',
+      install: 'none'
     })
   })
 
@@ -437,6 +438,7 @@ describe('Netzwerkverbindungen', () => {
     taskProfiles: { triage: 'openrouter', draft: 'ollama', stt: 'apple' },
     localOnly: false,
     feed: resolveUpdateFeed(null),
+    autoUpdates: true,
     embeddingsCached: false
   }
 
@@ -453,7 +455,7 @@ describe('Netzwerkverbindungen', () => {
     expect(ai[0]).toMatchObject({ host: 'openrouter.ai', scope: 'external', tasks: ['triage'] })
     expect(ai[1]).toMatchObject({ host: 'localhost', scope: 'local', tasks: ['draft'] })
     expect(list.find((c) => c.kind === 'updates')).toMatchObject({
-      host: 'api.github.com',
+      host: 'github.com',
       status: 'active'
     })
     expect(list.find((c) => c.kind === 'embeddings')).toMatchObject({
@@ -463,7 +465,7 @@ describe('Netzwerkverbindungen', () => {
   })
 
   it('Local only: externe Profile gesperrt, Update/Modell nur auf Anfrage', () => {
-    const list = buildNetworkConnections({ ...base, localOnly: true })
+    const list = buildNetworkConnections({ ...base, localOnly: true, autoUpdates: false })
     expect(list.find((c) => c.label === 'OpenRouter')!.status).toBe('blocked')
     expect(list.find((c) => c.label === 'Ollama')!.status).toBe('active')
     expect(list.find((c) => c.kind === 'updates')!.status).toBe('manual-only')

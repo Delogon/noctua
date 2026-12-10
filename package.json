@@ -41,6 +41,7 @@
     "@huggingface/transformers": "^4.3.2",
     "asn1js": "^4.1.0",
     "better-sqlite3-multiple-ciphers": "^13.2.0",
+    "electron-updater": "^6.8.11",
     "hunspell-asm": "^4.0.2",
     "ical.js": "^2.2.1",
     "imapflow": "^1.4.3",

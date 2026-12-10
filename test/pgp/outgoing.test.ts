@@ -344,6 +344,7 @@ describe('Network list', () => {
     profiles: [],
     taskProfiles: { triage: 'apple', draft: 'apple', stt: 'apple', decision: '' } as const,
     feed: { mode: 'off' } as never,
+    autoUpdates: false,
     embeddingsCached: true
   }
   const keys = (input: Partial<Parameters<typeof buildNetworkConnections>[0]>): string[] =>

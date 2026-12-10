@@ -17,6 +17,10 @@ import { useCalendarLive } from '@renderer/queries/calendar'
 import { installPaperKeymap } from '@renderer/keyboard/keymap'
 import { initLanguage, t, useT } from '@renderer/lib/i18n'
 import { toast } from '@renderer/stores/toast'
+import {
+  checkForUpdatesFromMenu,
+  installUpdateNotices
+} from '@renderer/features/updates/update-notices'
 import { Masthead } from '@renderer/components/paper/Masthead'
 import {
   ClassicAppRail,
@@ -226,25 +230,8 @@ function App(): React.JSX.Element {
 
   useEffect(() => installPaperKeymap(() => accountIdsRef.current), [])
 
-  // Update notice: instead of a banner, a persistent info toast with a
-  // download action (Design 1c) — the real channel stays updates:available
-  // plus app:openExternal to the release page.
-  const updateToastRef = useRef<number | null>(null)
-  useEffect(
-    () =>
-      onPush('updates:available', ({ latest, url }) => {
-        // Repeated checks (every 6h) replace the existing toast instead of stacking
-        if (updateToastRef.current !== null) toast.dismiss(updateToastRef.current)
-        updateToastRef.current = toast.info(t('updateAvailable', { v: latest }), {
-          dismiss: true,
-          action: {
-            label: t('updateDownload'),
-            run: () => void invoke('app:openExternal', { url })
-          }
-        })
-      }),
-    []
-  )
+  // Update notices (available / ready to restart) as one persistent toast
+  useEffect(() => installUpdateNotices(), [])
 
   // Dead letters of the IMAP op queue: never drop silently, report them visibly
   useEffect(
@@ -291,6 +278,7 @@ function App(): React.JSX.Element {
       else if (action === 'calendar') paper.setView('calendar')
       else if (action === 'chat') paper.setView('chat')
       else if (action === 'settings') paper.setView('settings')
+      else if (action === 'checkUpdates') checkForUpdatesFromMenu()
       else if (action === 'shortcuts') paper.setHelpOpen(!paper.helpOpen)
       else if (action === 'search') {
         // ⌘F: search lives in the Owl view — focus the field right away

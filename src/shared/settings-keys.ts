@@ -67,7 +67,9 @@ const WRITABLE_EXACT = new Set([
   // Notifications without sender/subject/summary; thresholds stay internal
   'notifications.hideContent',
   // Spam/phishing confirmed by the model goes to the junk folder automatically; '1' = on
-  'security.autoJunk'
+  'security.autoJunk',
+  // Automatic update checks (and background download); '0' = off, manual checks stay
+  'updates.autoCheck'
 ])
 
 const WRITABLE_PATTERNS = [
@@ -97,7 +99,8 @@ const ALLOWED_VALUES: Record<string, string[]> = {
   'pgp.encryptDefault': BOOL,
   'pgp.keyLookup': ['wkd+keyserver', 'wkd', 'off'],
   'pgp.postQuantum': BOOL,
-  'smime.sign': BOOL
+  'smime.sign': BOOL,
+  'updates.autoCheck': BOOL
 }
 
 /** Additionally read-only: style profiles computed by main, profile assignment, Local only. */
