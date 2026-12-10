@@ -1,4 +1,4 @@
-import { vi } from 'vitest'
+import { afterEach, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -50,6 +50,12 @@ vi.mock('electron', () => {
     shell: { openExternal: vi.fn() },
     ipcMain: { handle: vi.fn(), on: vi.fn() }
   }
+})
+
+// A test that fails between vi.useFakeTimers() and its own useRealTimers()
+// must not leave the next test of the file on fake timers.
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 // Deterministic model cache path for possible transitive imports

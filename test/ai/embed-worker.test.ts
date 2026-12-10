@@ -1,5 +1,5 @@
 import { cpus } from 'node:os'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EMBEDDING_MODEL,
   ExtractorCache,
@@ -82,8 +82,10 @@ describe('embedding worker protocol', () => {
 })
 
 describe('ONNX session options', () => {
-  afterEach(() => {
-    delete process.env.NOCTUA_EMBED_ONNX_THREADS
+  // A value set in the developer's shell must not change the defaults tested
+  // here; vi.stubEnv is undone after each test (unstubEnvs in the config)
+  beforeEach(() => {
+    vi.stubEnv('NOCTUA_EMBED_ONNX_THREADS', undefined)
   })
 
   it('caps the intra-op threads at four or half the CPUs, whichever is smaller', () => {
@@ -96,14 +98,14 @@ describe('ONNX session options', () => {
   })
 
   it('lets NOCTUA_EMBED_ONNX_THREADS override the cap for a measurement on the real model', () => {
-    process.env.NOCTUA_EMBED_ONNX_THREADS = '2'
+    vi.stubEnv('NOCTUA_EMBED_ONNX_THREADS', '2')
     expect(onnxIntraOpThreads(18)).toBe(2)
-    process.env.NOCTUA_EMBED_ONNX_THREADS = '12'
+    vi.stubEnv('NOCTUA_EMBED_ONNX_THREADS', '12')
     expect(onnxIntraOpThreads(8)).toBe(12)
     // Invalid values fall back to the cap
-    process.env.NOCTUA_EMBED_ONNX_THREADS = '0'
+    vi.stubEnv('NOCTUA_EMBED_ONNX_THREADS', '0')
     expect(onnxIntraOpThreads(18)).toBe(4)
-    process.env.NOCTUA_EMBED_ONNX_THREADS = 'all'
+    vi.stubEnv('NOCTUA_EMBED_ONNX_THREADS', 'all')
     expect(onnxIntraOpThreads(18)).toBe(4)
   })
 

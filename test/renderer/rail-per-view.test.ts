@@ -4,7 +4,11 @@ import { applyStartupFrameSettings, railOpen, usePaper } from '@renderer/stores/
 /** Owl rail per view (audit B3): open in the inbox by default, closed elsewhere, remembered per view. */
 
 const invokeMock = vi.fn().mockResolvedValue({ ok: true })
-vi.stubGlobal('window', { noctua: { invoke: invokeMock, on: vi.fn() } })
+// Stubbed before every test: the config's unstubGlobals undoes stubs after each one
+const windowStub = { noctua: { invoke: invokeMock, on: vi.fn() } }
+beforeEach(() => {
+  vi.stubGlobal('window', windowStub)
+})
 
 describe('owl rail per view', () => {
   beforeEach(() => {

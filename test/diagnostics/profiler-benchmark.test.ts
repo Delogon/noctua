@@ -92,19 +92,23 @@ describe('SQL-Profiler und Benchmark', () => {
 
   it('captures only the SQL of the benchmark case, not concurrent statements', async () => {
     const seen: string[] = []
-    const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+    // The case pauses until the test lets it go on, so the unrelated
+    // statements below interleave with it in a fixed order (no timers)
+    let resumeCase!: () => void
+    const casePaused = new Promise<void>((resolve) => (resumeCase = resolve))
     const asyncCase = withSqlCapture(
       (sql) => seen.push(sql),
       async () => {
         db.prepare(`SELECT 'case-1'`).get()
-        await sleep(20)
+        await casePaused
         db.prepare(`SELECT 'case-2'`).get()
       }
     )
     // Meanwhile sync/AI work runs in another async context
     db.prepare(`SELECT 'unrelated-1'`).get()
-    await sleep(5)
+    await Promise.resolve()
     db.prepare(`SELECT 'unrelated-2'`).get()
+    resumeCase()
     await asyncCase
     db.prepare(`SELECT 'after'`).get()
     expect(seen).toEqual([`SELECT 'case-1'`, `SELECT 'case-2'`])

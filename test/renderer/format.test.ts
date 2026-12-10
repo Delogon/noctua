@@ -1,11 +1,16 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { formatListDate, formatFullDate } from '@renderer/lib/format'
 
 // Fixed „now" timestamp for deterministic date output
 const NOW = new Date('2026-07-03T12:00:00')
 
-beforeAll(() => vi.setSystemTime(NOW))
-afterAll(() => vi.useRealTimers())
+// Per test, so every test sees it whichever order they run in
+beforeEach(() => {
+  vi.setSystemTime(NOW)
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('formatListDate', () => {
   it('zeigt für heute die Uhrzeit', () => {

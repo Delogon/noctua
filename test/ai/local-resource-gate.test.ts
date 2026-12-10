@@ -76,7 +76,47 @@ vi.mock('node:fs', async (importOriginal) => {
   }
 })
 
-const tick = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+// The whole file runs on fake timers: the gate decides by performance.now()
+// and wakes itself with setTimeout, so every wait below is simulated time and
+// the outcome cannot depend on how fast or loaded the machine is.
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date']
+  })
+  // AbortSignal.timeout() runs on a real timer that fake timers do not reach;
+  // build it on the faked setTimeout so request timeouts follow simulated time.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+    const controller = new AbortController()
+    setTimeout(
+      () => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+      ms
+    )
+    return controller.signal
+  })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+/** Test driver: lets `ms` of simulated time pass, running due timers and promise callbacks. */
+const tick = (ms = 0): Promise<void> => vi.advanceTimersByTimeAsync(ms).then(() => undefined)
+
+/** For fakes that stand in for slow work: resolves after `ms` of simulated time. */
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Lets simulated time run until `promise` settles, then returns it. */
+async function settle<T>(promise: Promise<T>): Promise<T> {
+  let settled = false
+  promise.then(
+    () => (settled = true),
+    () => (settled = true)
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  for (let step = 0; !settled && step < 10_000 && vi.getTimerCount() > 0; step++) {
+    await vi.advanceTimersToNextTimerAsync()
+  }
+  return promise
+}
 
 const policy = (over: Partial<GatePolicy> = {}): GatePolicy => ({
   maxInFlight: 1,
@@ -260,7 +300,7 @@ describe('LocalResourceGate', () => {
   it('never cancels a running request: it keeps its slot until it settles', async () => {
     const gate = localResourceGate('test:running', policy(), 'llm')
     const run = vi.fn(async () => {
-      await tick(30)
+      await sleep(30)
       return 'done'
     })
     const running = withLocalResource({
@@ -278,8 +318,8 @@ describe('LocalResourceGate', () => {
     await tick(10)
     expect(run).toHaveBeenCalledTimes(1)
     expect(later).toEqual([])
-    await expect(running).resolves.toBe('done')
-    await waiting
+    await expect(settle(running)).resolves.toBe('done')
+    await settle(waiting)
     expect(later).toHaveLength(1)
   })
 
@@ -310,9 +350,10 @@ describe('LocalResourceGate', () => {
     noteForegroundActivity(150)
     const t = tracker()
     void t.start(gate, 'background', 'background')
-    await tick(40)
+    await tick(149)
     expect(t.order).toEqual([])
-    await tick(140)
+    // The hold ends after exactly 150 ms; the gate wakes itself for that moment
+    await tick(1)
     expect(t.order).toEqual(['background'])
   })
 
@@ -431,21 +472,16 @@ describe('LocalResourceGate', () => {
   })
 
   it('lets NOCTUA_LOCAL_AI_MAX_BACKGROUND allow two background requests, ignoring invalid values', () => {
-    const saved = process.env.NOCTUA_LOCAL_AI_MAX_BACKGROUND
-    try {
-      delete process.env.NOCTUA_LOCAL_AI_MAX_BACKGROUND
-      expect(localLlmPolicy()).toEqual(LOCAL_LLM_POLICY)
-      for (const raw of ['2']) {
-        process.env.NOCTUA_LOCAL_AI_MAX_BACKGROUND = raw
-        expect(localLlmPolicy()).toEqual({ ...LOCAL_LLM_POLICY, maxBackgroundInFlight: 2 })
-      }
-      for (const raw of ['', '0', '3', '-1', '1.5', 'two']) {
-        process.env.NOCTUA_LOCAL_AI_MAX_BACKGROUND = raw
-        expect(localLlmPolicy(), JSON.stringify(raw)).toEqual(LOCAL_LLM_POLICY)
-      }
-    } finally {
-      if (saved === undefined) delete process.env.NOCTUA_LOCAL_AI_MAX_BACKGROUND
-      else process.env.NOCTUA_LOCAL_AI_MAX_BACKGROUND = saved
+    // vi.stubEnv is undone after the test (unstubEnvs in the config)
+    vi.stubEnv('NOCTUA_LOCAL_AI_MAX_BACKGROUND', undefined)
+    expect(localLlmPolicy()).toEqual(LOCAL_LLM_POLICY)
+    for (const raw of ['2']) {
+      vi.stubEnv('NOCTUA_LOCAL_AI_MAX_BACKGROUND', raw)
+      expect(localLlmPolicy()).toEqual({ ...LOCAL_LLM_POLICY, maxBackgroundInFlight: 2 })
+    }
+    for (const raw of ['', '0', '3', '-1', '1.5', 'two']) {
+      vi.stubEnv('NOCTUA_LOCAL_AI_MAX_BACKGROUND', raw)
+      expect(localLlmPolicy(), JSON.stringify(raw)).toEqual(LOCAL_LLM_POLICY)
     }
   })
 })
@@ -489,12 +525,14 @@ describe('request lanes', () => {
 
   it('runs parallel work started from a job in the background lane too', async () => {
     const lanes: string[] = []
-    await runAsBackground(() =>
-      Promise.all(
-        [3, 2, 1].map(async (i) => {
-          await tick(i * 5)
-          lanes.push(currentAiLane())
-        })
+    await settle(
+      runAsBackground(() =>
+        Promise.all(
+          [3, 2, 1].map(async (i) => {
+            await sleep(i * 5)
+            lanes.push(currentAiLane())
+          })
+        )
       )
     )
     expect(lanes).toEqual(['background', 'background', 'background'])
@@ -538,7 +576,7 @@ function useFakeOpenAiClient(): void {
                 }
               }
             }
-            await tick(20)
+            await sleep(20)
             return { choices: [{ message: { content: '{}' } }], usage: {} }
           } finally {
             exit()
@@ -600,7 +638,7 @@ describe('production seams', () => {
     const third = client.complete({ model: 'm', messages: [] })
     await tick(10)
     expect(injected.calls).toBe(2)
-    await third
+    await settle(third)
     expect(injected.calls).toBe(3)
     expect(injected.inFlightPeak).toBe(2)
     expect(metrics.snapshot().gauges['ai.provider.inFlightPeak.llm']).toBe(2)
@@ -627,8 +665,8 @@ describe('production seams', () => {
     expect(injected.calls).toBe(1)
 
     finishStream()
-    await stream
-    await background
+    await settle(stream)
+    await settle(background)
     expect(backgroundDone).toBe(true)
   })
 
@@ -642,7 +680,7 @@ describe('production seams', () => {
     const requests = Array.from({ length: 5 }, () => client.complete({ model: 'm', messages: [] }))
     await tick(10)
     expect(injected.inFlightPeak).toBe(5)
-    await Promise.all(requests)
+    await settle(Promise.all(requests))
     expect(metrics.snapshot().counters['ai.provider.request.chat.foreground']).toBeUndefined()
   })
 
@@ -652,7 +690,7 @@ describe('production seams', () => {
     const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
       inFlight += 1
       peak = Math.max(peak, inFlight)
-      await tick(15)
+      await sleep(15)
       inFlight -= 1
       return systemOneResponse(init)
     })
@@ -663,16 +701,18 @@ describe('production seams', () => {
       phishing: { type: 'noul', instructions: 'p' },
       proposes_meeting: { type: 'noul', instructions: 'm' }
     }
-    await runAsBackground(() =>
-      Promise.all(
-        Object.keys(questions).map((name) =>
-          decide({
-            baseUrl: 'http://127.0.0.1:11434/v1',
-            model: 'clef-flash',
-            state: 'Subject: test',
-            questions: { [name]: questions[name] },
-            fetchImpl: fetchImpl as typeof fetch
-          })
+    await settle(
+      runAsBackground(() =>
+        Promise.all(
+          Object.keys(questions).map((name) =>
+            decide({
+              baseUrl: 'http://127.0.0.1:11434/v1',
+              model: 'clef-flash',
+              state: 'Subject: test',
+              questions: { [name]: questions[name] },
+              fetchImpl: fetchImpl as typeof fetch
+            })
+          )
         )
       )
     )
@@ -692,7 +732,7 @@ describe('production seams', () => {
       peak = Math.max(peak, inFlight)
       const body = JSON.parse(String(init?.body)) as { state?: string }
       started.push(String(body.state))
-      await tick(20)
+      await sleep(20)
       inFlight -= 1
       return systemOneResponse(init)
     })
@@ -716,13 +756,17 @@ describe('production seams', () => {
     const foreground = decideOne('foreground')
     await tick(25)
     expect(started.slice(0, 2)).toEqual(['background 1', 'foreground'])
-    await Promise.all([background, foreground])
+    await settle(Promise.all([background, foreground]))
     expect(fetchImpl).toHaveBeenCalledTimes(4)
     expect(peak).toBe(2)
   })
 
   it('starts the request timeout only once a waiting System One request may run', async () => {
-    const fast = vi.fn(async (_url: string, init?: RequestInit) => systemOneResponse(init))
+    // Like real fetch, the fake fails when its signal has already timed out
+    const fast = vi.fn(async (_url: string, init?: RequestInit) => {
+      init?.signal?.throwIfAborted()
+      return systemOneResponse(init)
+    })
     const question: Questions = { needs_reply: { type: 'noul', instructions: 'n' } }
     // Both slots of the local server are held for longer than the request timeout
     const holders = [1, 2].map(() =>
@@ -733,7 +777,7 @@ describe('production seams', () => {
         questions: question,
         timeoutMs: 5_000,
         fetchImpl: (async (_url: string, init?: RequestInit) => {
-          await tick(120)
+          await sleep(120)
           return systemOneResponse(init)
         }) as typeof fetch
       })
@@ -747,9 +791,9 @@ describe('production seams', () => {
       timeoutMs: 40,
       fetchImpl: fast as typeof fetch
     })
-    await Promise.all(holders)
+    await settle(Promise.all(holders))
     // Had the timeout started when the request queued, it would have expired
-    await expect(waiting).resolves.toMatchObject({ model: 'clef-flash' })
+    await expect(settle(waiting)).resolves.toMatchObject({ model: 'clef-flash' })
     expect(fast).toHaveBeenCalledTimes(1)
     // The wait was measured: two requests started at once, the third after a slot freed
     const waits = metrics
@@ -764,7 +808,7 @@ describe('production seams', () => {
     setEmbedBackend({
       embed: async (texts, prefix) => {
         events.push(`start:${prefix}`)
-        await tick(60)
+        await sleep(60)
         events.push(`end:${prefix}`)
         return texts.map(() => new Float32Array(768))
       }
@@ -775,8 +819,8 @@ describe('production seams', () => {
     await tick(10)
     // The query shares the worker with the running batch instead of queueing behind it
     expect(events).toEqual(['start:passage', 'start:query'])
-    await batch
-    await query
+    await settle(batch)
+    await settle(query)
     expect(events).toEqual(['start:passage', 'start:query', 'end:passage', 'end:query'])
   })
 
@@ -785,7 +829,7 @@ describe('production seams', () => {
     setEmbedBackend({
       embed: async (texts, prefix) => {
         events.push(`start:${prefix}`)
-        await tick(40)
+        await sleep(40)
         events.push(`end:${prefix}`)
         return texts.map(() => new Float32Array(768))
       }
@@ -794,7 +838,7 @@ describe('production seams', () => {
     const second = embed(['b'], 'passage', true)
     await tick(10)
     expect(events).toEqual(['start:passage'])
-    await Promise.all([first, second])
+    await settle(Promise.all([first, second]))
     expect(events).toEqual(['start:passage', 'end:passage', 'start:passage', 'end:passage'])
 
     events.length = 0
@@ -803,7 +847,7 @@ describe('production seams', () => {
     await tick(15)
     // A running query holds the next batch back…
     expect(events).toEqual(['start:query'])
-    await Promise.all([query, pending])
+    await settle(Promise.all([query, pending]))
     // …and the batch runs afterwards instead of being starved
     expect(events).toEqual(['start:query', 'end:query', 'start:passage', 'end:passage'])
   })
@@ -852,19 +896,19 @@ describe('production seams', () => {
   })
 
   it('switches the local scheduling off with NOCTUA_LOCAL_AI_SCHEDULING=off', async () => {
-    process.env.NOCTUA_LOCAL_AI_SCHEDULING = 'off'
-    try {
-      let inFlight = 0
-      let peak = 0
-      const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
-        inFlight += 1
-        peak = Math.max(peak, inFlight)
-        await tick(15)
-        inFlight -= 1
-        return systemOneResponse(init)
-      })
-      const question: Questions = { needs_reply: { type: 'noul', instructions: 'n' } }
-      await Promise.all(
+    vi.stubEnv('NOCTUA_LOCAL_AI_SCHEDULING', 'off')
+    let inFlight = 0
+    let peak = 0
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      inFlight += 1
+      peak = Math.max(peak, inFlight)
+      await sleep(15)
+      inFlight -= 1
+      return systemOneResponse(init)
+    })
+    const question: Questions = { needs_reply: { type: 'noul', instructions: 'n' } }
+    await settle(
+      Promise.all(
         [1, 2, 3, 4, 5].map(() =>
           decide({
             baseUrl: 'http://127.0.0.1:11434/v1',
@@ -875,14 +919,10 @@ describe('production seams', () => {
           })
         )
       )
-      // Ungated again: all five requests ran at once, nothing was measured
-      expect(peak).toBe(5)
-      expect(
-        metrics.snapshot().counters['ai.provider.request.systemone.foreground']
-      ).toBeUndefined()
-    } finally {
-      delete process.env.NOCTUA_LOCAL_AI_SCHEDULING
-    }
+    )
+    // Ungated again: all five requests ran at once, nothing was measured
+    expect(peak).toBe(5)
+    expect(metrics.snapshot().counters['ai.provider.request.systemone.foreground']).toBeUndefined()
   })
 })
 
@@ -921,7 +961,7 @@ describe('Apple Foundation Models helper', () => {
       JSON.stringify({ id: fm.written[1].id, ok: true, result: { is_personal_request: false } }) +
         '\n'
     )
-    await secondForeground
+    await settle(secondForeground)
     await tick(5)
     // Now the background request gets its turn
     expect(fm.written).toHaveLength(3)
@@ -929,7 +969,7 @@ describe('Apple Foundation Models helper', () => {
       JSON.stringify({ id: fm.written[2].id, ok: true, result: { is_personal_request: false } }) +
         '\n'
     )
-    await background
+    await settle(background)
     expect(metrics.snapshot().counters['ai.provider.request.apple-fm.background']).toBe(1)
     expect(metrics.snapshot().counters['ai.provider.request.apple-fm.foreground']).toBe(2)
   })

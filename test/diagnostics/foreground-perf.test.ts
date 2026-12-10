@@ -489,7 +489,9 @@ describe('Renderer diagnostics store, IPC contract, and export privacy', () => {
   })
 
   it('wires real usePaper entry points to foregroundPerf, handles no-ops and cancellations, and keeps identifiers private', async () => {
-    const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 15))
+    // Without requestAnimationFrame (Node) the paint callback is a setTimeout(0)
+    // queued before this one, and timers of equal delay run in order: no slack needed
+    const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
     const cached = new Set<string>([
       JSON.stringify(['threads', 2, 'sent', 42]),
       JSON.stringify(['thread', 'private-thread-subject@example.org'])

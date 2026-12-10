@@ -25,14 +25,6 @@ interface JobRow {
 /** Reported breaker deadline (0 = queue not paused). */
 const pausedGauge = (): number => metrics.snapshot().gauges['ai.queue.pausedUntilMs'] ?? 0
 
-/** Polls with real time (safe while only Date is faked). */
-async function waitRealFor(condition: () => boolean, timeoutMs = 3_000): Promise<void> {
-  const start = performance.now()
-  while (!condition() && performance.now() - start < timeoutMs) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-}
-
 describe('AiQueue (REL-2)', () => {
   let db: Database.Database
   let queue: AiQueue
@@ -130,15 +122,19 @@ describe('AiQueue (REL-2)', () => {
     runTriage.mockRejectedValue(new Error('fetch failed'))
     queue.kick()
     await vi.waitFor(() => expect(runTriage.mock.calls.length).toBeGreaterThanOrEqual(5))
-    await new Promise((r) => setTimeout(r, 50))
+    // Wait until the jobs in flight have finished (not for a fixed time)
+    await vi.waitFor(() => expect(queue.isBusy()).toBe(false))
     // Concurrency 2: an already started job can overshoot the threshold
     const calls = runTriage.mock.calls.length
     expect(calls).toBeLessThanOrEqual(6)
     // no job was consumed as error
     for (const id of ids) expect(job(id).status).not.toBe('error')
-    // further kick() during the pause starts nothing
+    // further kick() during the pause starts nothing: drain() decides
+    // synchronously, so a started job would already count as running here
+    const blocked = metrics.snapshot().counters['ai.queue.blocked.breaker'] ?? 0
     queue.kick()
-    await new Promise((r) => setTimeout(r, 30))
+    expect(metrics.snapshot().counters['ai.queue.blocked.breaker']).toBe(blocked + 1)
+    expect(queue.isBusy()).toBe(false)
     expect(runTriage.mock.calls.length).toBe(calls)
   })
 
@@ -176,10 +172,12 @@ describe('AiQueue (REL-2)', () => {
 
     // drain() blockiert weiterhin wirklich: kein neuer Job startet
     const callsAfterSuccess = calls
+    await vi.waitFor(() => expect(queue.isBusy()).toBe(false))
+    const blocked = metrics.snapshot().counters['ai.queue.blocked.breaker'] ?? 0
     queue.kick()
-    await new Promise((r) => setTimeout(r, 30))
+    expect(metrics.snapshot().counters['ai.queue.blocked.breaker']).toBe(blocked + 1)
+    expect(queue.isBusy()).toBe(false)
     expect(calls).toBe(callsAfterSuccess)
-    expect(metrics.snapshot().counters['ai.queue.blocked.breaker']).toBeGreaterThan(0)
   })
 
   it('gibt die Breaker-Pause nach Ablauf wieder frei und meldet die Queue als aktiv', async () => {
@@ -194,9 +192,12 @@ describe('AiQueue (REL-2)', () => {
     for (const id of ids) expect(job(id).status).toBe('pending')
 
     // Während der Pause startet auch ein kick() nichts
+    await vi.waitFor(() => expect(queue.isBusy()).toBe(false))
     const callsWhilePaused = runTriage.mock.calls.length
+    const blocked = metrics.snapshot().counters['ai.queue.blocked.breaker'] ?? 0
     queue.kick()
-    await new Promise((r) => setTimeout(r, 30))
+    expect(metrics.snapshot().counters['ai.queue.blocked.breaker']).toBe(blocked + 1)
+    expect(queue.isBusy()).toBe(false)
     expect(runTriage.mock.calls.length).toBe(callsWhilePaused)
 
     // Zeit über das Pausenende schieben: die Pause ist abgelaufen
@@ -206,7 +207,8 @@ describe('AiQueue (REL-2)', () => {
       runTriage.mockResolvedValue('done')
       db.prepare(`UPDATE ai_jobs SET next_attempt_at = NULL WHERE status = 'pending'`).run()
       queue.kick()
-      await waitRealFor(() => pausedGauge() === 0 && job(ids[0]).status === 'done')
+      // vi.waitFor polls on real timers here: only Date is faked
+      await vi.waitFor(() => expect(job(ids[0]).status).toBe('done'))
       expect(pausedGauge()).toBe(0)
       expect(metrics.snapshot().counters['ai.queue.breakerExpired']).toBe(1)
       expect(runTriage.mock.calls.length).toBeGreaterThan(callsWhilePaused)

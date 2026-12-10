@@ -13,6 +13,12 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     setupFiles: ['./test/setup.ts'],
+    // Undo per-test changes to globals, env vars and spies after every test,
+    // even when the test fails before its own cleanup runs, so no test can
+    // leak state into the next one.
+    unstubGlobals: true,
+    unstubEnvs: true,
+    restoreMocks: true,
     include: ['test/**/*.test.ts'],
     coverage: {
       provider: 'v8',
