@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@renderer/lib/ipc'
+import { cleanIpcError, invoke } from '@renderer/lib/ipc'
 import type { InvokeOutput } from '@shared/ipc-contract'
 import { useT } from '@renderer/lib/i18n'
 import { usePaper } from '@renderer/stores/paper'
-import { cleanIpcError } from '@renderer/features/paper/account-states'
 import {
   useAppleFm,
   useDecisionModels,

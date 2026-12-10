@@ -7,7 +7,7 @@ import type {
   CalendarSummary
 } from '@shared/calendar-types'
 import type { StringKey } from '@renderer/i18n/strings'
-import { invoke } from '@renderer/lib/ipc'
+import { cleanIpcError, invoke } from '@renderer/lib/ipc'
 import { useI18n, useT } from '@renderer/lib/i18n'
 import { toast } from '@renderer/stores/toast'
 import { instanceKey, useCalendar } from '@renderer/stores/calendar'
@@ -16,7 +16,6 @@ import {
   useCalendarEventDetail,
   useSchedulingInfo
 } from '@renderer/queries/calendar'
-import { cleanIpcError } from '@renderer/features/paper/account-states'
 import { ALARM_PRESETS, type AlarmChoice } from './alarms'
 import { addDays, localWall, parseDayKey } from './dates'
 import {

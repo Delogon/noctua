@@ -3,10 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { CalendarAttendee } from '@shared/calendar-types'
 import type { RsvpPartstat } from '@shared/invitation-types'
 import type { StringKey } from '@renderer/i18n/strings'
-import { invoke } from '@renderer/lib/ipc'
+import { cleanIpcError, invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
 import { toast } from '@renderer/stores/toast'
-import { cleanIpcError } from '@renderer/features/paper/account-states'
 import { invalidateCalendarData } from '@renderer/queries/calendar'
 import {
   addAttendee,

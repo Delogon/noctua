@@ -3,7 +3,7 @@ import type { CalendarEditScope } from '@shared/calendar-types'
 import { useT } from '@renderer/lib/i18n'
 import { toast } from '@renderer/stores/toast'
 import { useCalendar, type DeleteTarget } from '@renderer/stores/calendar'
-import { cleanIpcError } from '@renderer/features/paper/account-states'
+import { cleanIpcError } from '@renderer/lib/ipc'
 import {
   useCalendarEventActions,
   useCalendarEventDetail,

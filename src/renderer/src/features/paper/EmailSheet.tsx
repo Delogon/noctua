@@ -222,87 +222,14 @@ function AuthenticationSignal({
   )
 }
 
-interface TriageInfo {
-  category: string | null
-  priority: number | null
-  needsReply: boolean
-}
-
-/** 5b: TRIAGE row under the SECURITY section — only if an annotation exists. */
-function TriageSection({ triage }: { triage: TriageInfo }): React.JSX.Element {
-  const t = useT()
-  const categoryKey = {
-    personal: 'catPersonal',
-    work: 'catWork',
-    newsletter: 'catNewsletter',
-    promotions: 'catPromotions',
-    notifications: 'catNotifications',
-    transactional: 'catTransactional',
-    other: 'catOther'
-  }[triage.category ?? ''] as Parameters<typeof t>[0] | undefined
-  const n = Math.max(1, Math.min(5, triage.priority ?? 1))
-  return (
-    <section className="message-details__security">
-      <div className="message-details__section-head">
-        <span>{t('triageHead')}</span>
-      </div>
-      <div
-        style={{
-          font: '500 var(--fs-xs) var(--mono)',
-          letterSpacing: 0,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          flexWrap: 'wrap'
-        }}
-      >
-        {categoryKey && <span>{t(categoryKey)}</span>}
-        {triage.priority !== null && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span
-              style={{ display: 'inline-flex', gap: 2, alignItems: 'center' }}
-              aria-hidden="true"
-            >
-              {[1, 2, 3, 4, 5].map((step) => (
-                <span
-                  key={step}
-                  style={{
-                    width: 4,
-                    height: 9,
-                    background:
-                      step <= n ? (n === 5 ? 'var(--ac)' : 'var(--ink)') : 'var(--hairline)'
-                  }}
-                />
-              ))}
-            </span>
-            <span>{t('triagePriority', { n })}</span>
-          </>
-        )}
-        {triage.needsReply && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>{t('triageNeedsReply')}</span>
-          </>
-        )}
-      </div>
-      <div style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--faint)', marginTop: 6 }}>
-        {t('prioNote')}
-      </div>
-    </section>
-  )
-}
-
 function MessageHeaderDetailsPanel({
   message,
   details,
-  loading,
-  triage
+  loading
 }: {
   message: MessageDetail
   details: MessageHeaderDetails | undefined
   loading: boolean
-  triage?: TriageInfo | null
 }): React.JSX.Element {
   const t = useT()
   const lang = useI18n((state) => state.lang)
@@ -471,7 +398,6 @@ function MessageHeaderDetailsPanel({
           <div className="message-details__unavailable">{t('mailDetailsUnavailable')}</div>
         )}
       </section>
-      {triage && <TriageSection triage={triage} />}
     </div>
   )
 }
@@ -480,13 +406,11 @@ function MessageHeaderDetailsPanel({
 function MessageBox({
   message,
   meta,
-  latest,
-  triage
+  latest
 }: {
   message: MessageDetail
   meta: string
   latest: boolean
-  triage?: TriageInfo | null
 }): React.JSX.Element {
   const t = useT()
   const [showQuote, setShowQuote] = useState(false)
@@ -534,7 +458,6 @@ function MessageBox({
             message={message}
             details={details.data}
             loading={details.isLoading}
-            triage={triage}
           />
         )}
       </div>

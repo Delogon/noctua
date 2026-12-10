@@ -467,9 +467,14 @@ function PaperPaletteOpen(): React.JSX.Element {
 }
 
 export function HelpOverlay(): React.JSX.Element | null {
+  const helpOpen = usePaper((state) => state.helpOpen)
+  return helpOpen ? <HelpOverlayOpen /> : null
+}
+
+function HelpOverlayOpen(): React.JSX.Element {
   const t = useT()
-  const { helpOpen, setHelpOpen, singleKeys } = usePaper()
-  if (!helpOpen) return null
+  const setHelpOpen = usePaper((state) => state.setHelpOpen)
+  const singleKeys = usePaper((state) => state.singleKeys)
 
   // Generated from the keymap table (UX audit E2), grouped by task.
   const groups = SHORTCUT_GROUPS.map((group) => ({

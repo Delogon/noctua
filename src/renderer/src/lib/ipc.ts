@@ -7,6 +7,15 @@ import type {
 } from '@shared/ipc-contract'
 import { recordInvoke } from './diagnostics'
 
+/**
+ * Electron wraps handler errors in "Error invoking remote method '…':
+ * Error: <real message>" — strip the transport prefix at the IPC boundary
+ * so every caller displays only the real message.
+ */
+export function cleanIpcError(message: string): string {
+  return message.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '')
+}
+
 /** Thin, typed access to the preload bridge. */
 export function invoke<C extends InvokeChannel>(
   channel: C,
@@ -14,9 +23,20 @@ export function invoke<C extends InvokeChannel>(
 ): Promise<InvokeOutput<C>> {
   const start = performance.now()
   const done = (): void => recordInvoke(channel, performance.now() - start)
-  const result = window.noctua.invoke(channel, input)
-  void Promise.resolve(result).then(done, done)
-  return result
+  return Promise.resolve(window.noctua.invoke(channel, input)).then(
+    (value) => {
+      done()
+      return value
+    },
+    (error: unknown) => {
+      done()
+      if (error instanceof Error) {
+        const cleaned = cleanIpcError(error.message)
+        if (cleaned !== error.message) error.message = cleaned
+      }
+      throw error
+    }
+  )
 }
 
 type PushCallback = (payload: never) => void

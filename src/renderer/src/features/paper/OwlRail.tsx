@@ -59,6 +59,7 @@ export function OwlRail(): React.JSX.Element {
   const filter = usePaper((s) => s.filter)
   const mbox = usePaper((s) => s.mbox)
   const folderId = usePaper((s) => s.folderId)
+  const selThreadKey = usePaper((s) => s.selThreadKey)
   const toastNow = usePaper((s) => s.toastNow)
   const toggleRail = usePaper((s) => s.toggleRail)
   const tasks = useTasks('open')
@@ -69,8 +70,7 @@ export function OwlRail(): React.JSX.Element {
   const savedDrafts = useDrafts()
 
   const selThread =
-    activeThreads.data?.find((th) => th.threadKey === usePaper.getState().selThreadKey) ??
-    activeThreads.data?.[0]
+    activeThreads.data?.find((th) => th.threadKey === selThreadKey) ?? activeThreads.data?.[0]
   const account = accounts.data?.find((a) => a.id === selThread?.accountId) ?? accounts.data?.[0]
   const voiceNote = useVoiceTag(account?.id ?? null, account?.accountName ?? null)
 

@@ -58,14 +58,7 @@ export function freshnessOf(updatedAt: number, now: number): Freshness {
   return { kind: 'days', days: dayDiff }
 }
 
-/**
- * Electron wraps handler errors in „Error invoking remote method '…':
- * Error: <real message>" — inline only the real message counts (Design 3e:
- * „FAILED — the model refused the request", no transport noise).
- */
-export function cleanIpcError(message: string): string {
-  return message.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '')
-}
+export { cleanIpcError } from '@renderer/lib/ipc'
 
 /**
  * Inline error line of an account: the SAVED error text plus „seit
