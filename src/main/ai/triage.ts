@@ -1,7 +1,8 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
 import { htmlToText } from '../mail/parser'
-import { answerIssue, parseJsonLoose } from './json-extract'
+import { completeJsonWithRepair } from './complete-json'
+import { parseJsonLoose } from './json-extract'
 import { getTriageProvider } from './openrouter'
 import {
   budgetBlocks,
@@ -400,62 +401,20 @@ export async function runTriage(db: Database.Database, messageId: number): Promi
   if (!resolved || budgetBlocks(db, resolved)) return 'skipped-no-client'
   const { client, model } = resolved
 
-  let lastError = ''
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const result = await client.complete({
-      model,
-      messages: [
-        { role: 'system', content: systemPrompt() },
-        {
-          role: 'user',
-          content:
-            attempt === 0
-              ? userPrompt
-              : `${userPrompt}\n\nYour last answer was invalid (${lastError}). Reply exactly according to the schema.`
-        }
-      ],
-      json: true,
-      temperature: 0.1,
-      // Reasoning models (e.g. DeepSeek v4 Flash) spend max_tokens
-      // on thinking tokens too — 500 cut off answers (finish=length)
-      // and burned retries. The output itself stays ~150 tokens.
-      // Measured on a 9B local model (three mails, short to long): 76, 105 and
-      // 156 output tokens — 1200 leaves plenty of room. Raising it does not
-      // rescue a thinking model: with reasoning on, the same answers needed
-      // 2,500–6,500 tokens and 30–90 s, which is why the adapter turns the
-      // reasoning off for local profiles instead (chat-completions.ts).
-      maxTokens: 1200
-    })
-
-    const { inputTokens, outputTokens, costUsd } = result.usage
-    logUsage(db, model, inputTokens, outputTokens, costUsd)
-
-    const raw = result.text
-    let parsed: TriageVerdict
-    // Explain *before* parsing: an empty answer from a thinking model is not
-    // "non-JSON", and that distinction is what the user sees in the job error.
-    const issue = answerIssue(raw, result)
-    if (issue) {
-      lastError = issue
-      continue
-    }
-    try {
-      parsed = triageResultSchema.parse(parseJsonLoose<unknown>(raw))
-    } catch (error) {
-      lastError = error instanceof Error ? error.message.slice(0, 300) : 'parse error'
-      continue
-    }
-
-    return persistVerdict(db, row, messageId, parsed, model, {
-      inputTokens,
-      outputTokens,
-      costUsd
-    })
+  const outcome = await completeJsonWithRepair({
+    db,
+    client,
+    model,
+    systemPrompt: systemPrompt(),
+    userPrompt,
+    parse: (raw) => triageResultSchema.parse(parseJsonLoose<unknown>(raw))
+  })
+  if (!outcome.ok) {
+    throw new Error(
+      `Ungültige Antwort des Modells (Vorsortierung) nach erneutem Versuch: ${outcome.lastError}`
+    )
   }
-
-  throw new Error(
-    `Ungültige Antwort des Modells (Vorsortierung) nach erneutem Versuch: ${lastError}`
-  )
+  return persistVerdict(db, row, messageId, outcome.value, model, outcome.lastUsage)
 }
 
 /**
@@ -532,47 +491,16 @@ async function runHybridTriage(
   let genUsage = { inputTokens: 0, outputTokens: 0, costUsd: 0 }
   const canWrite = generative !== null && !budgetBlocks(db, generative)
   if (canWrite && (gates.tasks || gates.summary)) {
-    let lastError = ''
-    for (let attempt = 0; attempt < 2 && !written; attempt++) {
-      const reply = await generative.client.complete({
-        model: generative.model,
-        messages: [
-          { role: 'system', content: buildHybridWritePrompt(gates, decision) },
-          {
-            role: 'user',
-            content:
-              attempt === 0
-                ? userPrompt
-                : `${userPrompt}\n\nYour last answer was invalid (${lastError}). Reply exactly according to the schema.`
-          }
-        ],
-        json: true,
-        temperature: 0.1,
-        maxTokens: 1200
-      })
-      genUsage = {
-        inputTokens: genUsage.inputTokens + reply.usage.inputTokens,
-        outputTokens: genUsage.outputTokens + reply.usage.outputTokens,
-        costUsd: genUsage.costUsd + reply.usage.costUsd
-      }
-      logUsage(
-        db,
-        generative.model,
-        reply.usage.inputTokens,
-        reply.usage.outputTokens,
-        reply.usage.costUsd
-      )
-      const issue = answerIssue(reply.text, reply)
-      if (issue) {
-        lastError = issue
-        continue
-      }
-      try {
-        written = parseHybridWrite(reply.text)
-      } catch (error) {
-        lastError = error instanceof Error ? error.message.slice(0, 300) : 'parse error'
-      }
-    }
+    const writeOutcome = await completeJsonWithRepair({
+      db,
+      client: generative.client,
+      model: generative.model,
+      systemPrompt: buildHybridWritePrompt(gates, decision),
+      userPrompt,
+      parse: parseHybridWrite
+    })
+    genUsage = writeOutcome.totalUsage
+    if (writeOutcome.ok) written = writeOutcome.value
     // Invalid twice: don't fail – the decision stands, text becomes extractive
   }
 

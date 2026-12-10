@@ -1,14 +1,14 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
 import { htmlToText } from '../mail/parser'
-import { answerIssue, parseJsonLoose } from './json-extract'
+import { completeJsonWithRepair } from './complete-json'
+import { parseJsonLoose } from './json-extract'
 import { textBeforeForwardedMessage } from '../mail/forwarded'
 import { isUserAuthoredMail } from '../db/repos/tasks'
 import { isValidIana } from '../calendar/tz'
 import { storeEventSuggestions, type ResolvedEvent } from '../calendar/event-suggestions'
 import { getTriageProvider } from './openrouter'
 import { budgetBlocks, resolveTask } from './providers/registry'
-import { logUsage } from './budget'
 import {
   UNTRUSTED_SYSTEM_NOTE,
   sanitizeUntrusted,
@@ -375,47 +375,25 @@ export async function runEventExtraction(
     body
   })
 
-  let lastError = ''
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const result = await client.complete({
-      model,
-      messages: [
-        { role: 'system', content: eventsSystemPrompt() },
-        {
-          role: 'user',
-          content:
-            attempt === 0
-              ? userPrompt
-              : `${userPrompt}\n\nYour last answer was invalid (${lastError}). Reply exactly according to the schema.`
-        }
-      ],
-      json: true,
-      temperature: 0.1,
-      maxTokens: 1200
-    })
-    const { inputTokens, outputTokens, costUsd } = result.usage
-    logUsage(db, model, inputTokens, outputTokens, costUsd)
-
-    let events: ResolvedEvent[]
-    const issue = answerIssue(result.text, result)
-    if (issue) {
-      lastError = issue
-      continue
-    }
-    try {
-      events = parseEventExtraction(result.text, mailMs)
-    } catch (error) {
-      lastError = error instanceof Error ? error.message.slice(0, 300) : 'parse error'
-      continue
-    }
-    if (events.length > 0) {
-      storeEventSuggestions(
-        db,
-        { messageId, accountId: row.account_id, threadKey: row.thread_key, model },
-        events
-      )
-    }
-    return 'done'
+  const outcome = await completeJsonWithRepair({
+    db,
+    client,
+    model,
+    systemPrompt: eventsSystemPrompt(),
+    userPrompt,
+    parse: (raw) => parseEventExtraction(raw, mailMs)
+  })
+  if (!outcome.ok) {
+    throw new Error(
+      `Ungültige Antwort des Modells (Termine) nach erneutem Versuch: ${outcome.lastError}`
+    )
   }
-  throw new Error(`Ungültige Antwort des Modells (Termine) nach erneutem Versuch: ${lastError}`)
+  if (outcome.value.length > 0) {
+    storeEventSuggestions(
+      db,
+      { messageId, accountId: row.account_id, threadKey: row.thread_key, model },
+      outcome.value
+    )
+  }
+  return 'done'
 }

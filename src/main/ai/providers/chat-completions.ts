@@ -1,62 +1,33 @@
-import { toFile } from 'openai'
-import { extractUsage, providerBody } from '../openrouter'
+import { providerBody } from '../openrouter'
 import { listOpenRouterCatalog } from '../models'
 import { createOpenAiClient } from './openai-factory'
 import { fetchOpenAiModels } from './models-list'
 import {
+  addUsage,
+  defaultReasoningEffort,
+  estimateStreamUsage,
+  extractUsage,
+  mayRejectReasoningEffort,
+  needsRetryWithoutThinking,
+  reasoningOf,
+  transcribeViaWhisper,
+  type AdapterOptions
+} from './openai-common'
+import {
   OPENROUTER_BASE_URL,
-  type AiProfile,
   type LlmClient,
   type LlmRequest,
   type LlmResult,
   type LlmUsage
 } from './types'
 
-export interface AdapterOptions {
-  profile: AiProfile
-  apiKey: string | null
-}
-
-/**
- * Thinking models (Ollama `capabilities: ["completion","thinking"]`, e.g.
- * `bonsai-2`, `qwen3` with thinking) put their reasoning in a separate
- * `reasoning` field and answer in `message.content` only afterwards. With a
- * small `max_tokens` the reasoning eats the whole budget: `content` comes back
- * empty and `finish_reason` is `length`, which looks like "the model returns no
- * JSON" at every call site.
- *
- * For local servers the reasoning is pure waste anyway — Noctua's tasks are
- * single-question classification and short extraction. Measured on
- * `bonsai-2:9b` (same prompt): thinking on = 200/1200 tokens spent on
- * reasoning, empty answer, 2.7–16 s; `reasoning_effort: "none"` = correct JSON
- * after 10 tokens in 159 ms. `think: false` and
- * `chat_template_kwargs.enable_thinking` are ignored by the
- * OpenAI-compatible endpoint; `reasoning_effort` is the knob that works.
- *
- * Only for local profiles: cloud providers may price or reject it, and their
- * chat/coding models are not the ones failing here. Call sites can override
- * per request via `reasoningEffort`.
- */
-export function defaultReasoningEffort(profile: AiProfile): 'none' | undefined {
-  return profile.preset !== 'openrouter' && profile.isLocal ? 'none' : undefined
-}
-
-/**
- * Servers that don't know `reasoning_effort` answer 400. One retry without the
- * field keeps them working; the retry error is the one that surfaces. A 400
- * means the request never ran, so the retry never generates twice.
- */
-export function mayRejectReasoningEffort(error: unknown): boolean {
-  const e = error as { status?: unknown } | null
-  return e?.status === 400
-}
-
-/** Reasoning text of an OpenAI-compatible message (`reasoning` or `reasoning_content`). */
-export function reasoningOf(message: { reasoning?: unknown; reasoning_content?: unknown }): string {
-  for (const value of [message.reasoning, message.reasoning_content]) {
-    if (typeof value === 'string' && value.length > 0) return value
-  }
-  return ''
+export {
+  defaultReasoningEffort,
+  mayRejectReasoningEffort,
+  reasoningOf,
+  estimateStreamUsage,
+  transcribeViaWhisper,
+  type AdapterOptions
 }
 
 /** OpenRouter extra headers (attribution) — only for the OpenRouter preset. */
@@ -69,26 +40,6 @@ export const OPENROUTER_HEADERS = {
 export function mapUsage(usage: unknown, priced: boolean): LlmUsage {
   const u = extractUsage(usage)
   return priced ? u : { inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUsd: 0 }
-}
-
-/** Fallback estimate if a stream returns no usage (~4 chars/token). */
-export function estimateStreamUsage(chars: number, priced: boolean): LlmUsage {
-  const outputTokens = Math.ceil(chars / 4)
-  return { inputTokens: 0, outputTokens, costUsd: priced ? (outputTokens * 25) / 1_000_000 : 0 }
-}
-
-/** Whisper-compatible: POST /audio/transcriptions (whisper.cpp, faster-whisper, LocalAI …). */
-export async function transcribeViaWhisper(
-  client: ReturnType<typeof createOpenAiClient>,
-  audioBase64: string,
-  format: 'wav' | 'mp3',
-  model: string
-): Promise<LlmResult> {
-  const file = await toFile(Buffer.from(audioBase64, 'base64'), `audio.${format}`, {
-    type: format === 'wav' ? 'audio/wav' : 'audio/mpeg'
-  })
-  const res = await client.audio.transcriptions.create({ file, model })
-  return { text: (res.text ?? '').trim(), usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } }
 }
 
 const TRANSCRIBE_PROMPT =
@@ -134,32 +85,6 @@ export function createChatCompletionsClient({ profile, apiKey }: AdapterOptions)
     }
   }
 
-  /**
-   * A model that only thought returned tokens but no answer. One retry with the
-   * reasoning off guarantees the caller gets an answer instead of an empty
-   * string — needed whenever a caller allows thinking (`effort !== 'none'`), and
-   * the reason the writing tasks can offer thinking at all. Local profiles only:
-   * elsewhere a second request would cost money twice.
-   */
-  function needsRetryWithoutThinking(
-    text: string,
-    reasoningChars: number,
-    effort: string | undefined
-  ): boolean {
-    if (effort === 'none' || reasoningChars === 0 || text.length > 0) return false
-    return profile.preset !== 'openrouter' && profile.isLocal
-  }
-
-  function addUsage(a: LlmUsage | null, b: LlmUsage): LlmUsage {
-    return a === null
-      ? b
-      : {
-          inputTokens: a.inputTokens + b.inputTokens,
-          outputTokens: a.outputTokens + b.outputTokens,
-          costUsd: a.costUsd + b.costUsd
-        }
-  }
-
   return {
     async complete(req, opts) {
       const send = async (effort: string | undefined): Promise<LlmResult> => {
@@ -189,7 +114,7 @@ export function createChatCompletionsClient({ profile, apiKey }: AdapterOptions)
 
       const effort = effortFor(req)
       let result = await send(effort)
-      if (needsRetryWithoutThinking(result.text, result.reasoningChars ?? 0, effort)) {
+      if (needsRetryWithoutThinking(profile, result.text, result.reasoningChars ?? 0, effort)) {
         const retried = await send('none')
         result = { ...retried, usage: addUsage(result.usage, retried.usage) }
       }
