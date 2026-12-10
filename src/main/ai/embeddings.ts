@@ -262,6 +262,7 @@ export class EmbeddingIndexer {
   private timer: NodeJS.Timeout | null = null
   private startupTimer: NodeJS.Timeout | null = null
   private running = false
+  private drainGen = 0
   private reconciled = false
   private modelState: EmbeddingModelState = 'not_loaded'
   private modelError: string | null = null
@@ -330,6 +331,7 @@ export class EmbeddingIndexer {
   }
 
   stop(): void {
+    this.drainGen += 1
     if (this.timer) clearInterval(this.timer)
     if (this.startupTimer) clearTimeout(this.startupTimer)
     if (idleTimer) clearInterval(idleTimer)
@@ -415,8 +417,9 @@ export class EmbeddingIndexer {
       return
     }
     this.running = true
+    const gen = this.drainGen
     metrics.gauge('ai.embed.running', 1)
-    void this.drain()
+    void this.drain(gen)
       .catch((error) => {
         this.modelState = 'error'
         this.modelError = error instanceof Error ? error.message : String(error)
@@ -520,7 +523,8 @@ export class EmbeddingIndexer {
     return rows
   }
 
-  private async drain(): Promise<void> {
+  private async drain(gen: number): Promise<void> {
+    if (gen !== this.drainGen || !this.db) return
     // Local only: without a cached model no automatic download — search
     // then runs via FTS only until the user explicitly loads the model.
     if (isLocalOnly() && !isEmbeddingModelCached()) {
@@ -538,19 +542,20 @@ export class EmbeddingIndexer {
       metrics.time('ai.embed.cleanupOrphans', () => cleanupSearchOrphans(this.db!))
       this.lastOrphanCleanup = Date.now()
     }
-    const insert = this.db!.prepare('INSERT INTO message_vecs (rowid, embedding) VALUES (?, ?)')
-    const remove = this.db!.prepare('DELETE FROM message_vecs WHERE rowid = ?')
-    const currentHash = this.db!.prepare(
+    const insert = this.db.prepare('INSERT INTO message_vecs (rowid, embedding) VALUES (?, ?)')
+    const remove = this.db.prepare('DELETE FROM message_vecs WHERE rowid = ?')
+    const currentHash = this.db.prepare(
       'SELECT content_hash FROM message_embedding_state WHERE message_id = ?'
     )
-    const markIndexed = this.db!.prepare(
+    const markIndexed = this.db.prepare(
       `UPDATE message_embedding_state
        SET embedded_hash = ?, embedding_model = ?, indexed_at = ?, updated_at = ?
        WHERE message_id = ? AND content_hash = ?`
     )
 
-    while (rows.length > 0) {
+    while (gen === this.drainGen && rows.length > 0) {
       for (let i = 0; i < rows.length; i += BATCH) {
+        if (gen !== this.drainGen) return
         const batch = rows.slice(i, i + BATCH)
         const texts = batch.map((row) => {
           const raw = row.text_plain?.trim() || htmlToText(row.html_raw ?? '')
@@ -563,11 +568,12 @@ export class EmbeddingIndexer {
         const vectors = await metrics.timeAsync('ai.embed.batch', () => embed(texts, 'passage'), {
           messages: batch.length
         })
+        if (gen !== this.drainGen) return
         metrics.count('ai.embed.messages', batch.length)
         this.modelState = 'ready'
         let written = 0
         let skippedStale = 0
-        const tx = this.db!.transaction(() => {
+        const tx = this.db.transaction(() => {
           batch.forEach((row, index) => {
             const current = currentHash.get(row.id) as { content_hash: string } | undefined
             // Body might have changed during model inference.
@@ -590,6 +596,7 @@ export class EmbeddingIndexer {
           setTimeout(resolve, onBattery() ? BATTERY_PAUSE_MS : acPauseMs())
         )
       }
+      if (gen !== this.drainGen) return
       console.log(`[embeddings] ${rows.length} Nachrichten indexiert`)
       rows = this.pendingRows()
     }

@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@renderer/lib/ipc'
+import { cleanIpcError, invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
 import { hhmm } from '@renderer/features/calendar/format'
 import { useDavContacts } from '@renderer/queries/contacts'
-import { cleanIpcError } from '@renderer/features/paper/account-states'
 
 // Settings -> Accounts -> calendar account: toggle contacts (CardDAV) and
 // enable address books individually. Read-only; there is no contact editor.

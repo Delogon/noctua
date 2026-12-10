@@ -406,24 +406,34 @@ export function applyFlagUpdates(
   return [...changed]
 }
 
-export function deleteByUids(db: Database.Database, folderId: number, uids: number[]): void {
-  if (uids.length === 0) return
-  const placeholders = uids.map(() => '?').join(',')
-  const ids = (
-    db
-      .prepare(`SELECT id FROM messages WHERE folder_id = ? AND uid IN (${placeholders})`)
-      .all(folderId, ...uids) as Array<{ id: number }>
-  ).map((row) => row.id)
+/**
+ * Atomically deletes messages along with their FTS5 and sqlite-vec entries.
+ * Uses json_each() so large batches never hit SQLite's parameter limit.
+ */
+export function deleteMessagesByIds(db: Database.Database, ids: number[]): void {
+  if (ids.length === 0) return
   const deleteFts = db.prepare('DELETE FROM messages_fts WHERE rowid = ?')
   const deleteVector = db.prepare('DELETE FROM message_vecs WHERE rowid = ?')
+  const deleteRows = db.prepare('DELETE FROM messages WHERE id IN (SELECT value FROM json_each(?))')
   db.transaction(() => {
-    ids.forEach((id) => {
+    for (const id of ids) {
       deleteFts.run(id)
       deleteVector.run(BigInt(id))
-    })
-    db.prepare(`DELETE FROM messages WHERE folder_id = ? AND uid IN (${placeholders})`).run(
-      folderId,
-      ...uids
-    )
+    }
+    deleteRows.run(JSON.stringify(ids))
+  })()
+}
+
+export function deleteByUids(db: Database.Database, folderId: number, uids: number[]): void {
+  if (uids.length === 0) return
+  db.transaction(() => {
+    const ids = (
+      db
+        .prepare(
+          'SELECT id FROM messages WHERE folder_id = ? AND uid IN (SELECT value FROM json_each(?))'
+        )
+        .all(folderId, JSON.stringify(uids)) as Array<{ id: number }>
+    ).map((row) => row.id)
+    deleteMessagesByIds(db, ids)
   })()
 }

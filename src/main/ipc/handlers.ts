@@ -81,7 +81,7 @@ import { cancelMsLogin, msForgetAccount, msInteractiveLogin } from '../auth/msal
 import { encryptionRequired, keyserverHost, managedSettingKeys } from '../org-policy'
 import { appLock } from '../app-lock'
 import { deleteOwnCert, importP12, listOwnCerts } from '../smime/certstore'
-import { cancelGoogleLogin, googleInteractiveLogin } from '../auth/google'
+import { cancelGoogleLogin, forgetGoogleAccount, googleInteractiveLogin } from '../auth/google'
 import { startChat } from '../ai/chat'
 import { relearnStyle } from '../ai/style'
 import { runModelTest, testProfileConnection } from '../ai/model-test'
@@ -142,11 +142,10 @@ import {
   assertSettingValue,
   assertSettingWritable
 } from '@shared/settings-keys'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { ensureStartupStage, reportInboxUsable } from '../startup/stages'
 import { metrics } from '../diagnostics/metrics'
 
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 let pushFn: PushFn = () => {}
 
 /** Set by bootstrap — handlers that stream push through it. */
@@ -184,7 +183,11 @@ async function restartSyncer(row: AccountRow, secretKey: string): Promise<void> 
   syncEngine.startAccount(row) // no-op if credentialsChanged has already started it
 }
 
-function toSummary(row: AccountRow): AccountSummary {
+function toSummary(
+  row: AccountRow,
+  threadCounts: Map<number, number>,
+  messageCounts: Map<number, number>
+): AccountSummary {
   const { state, detail, errorSince } = syncEngine.getState(row.id)
   return {
     id: row.id,
@@ -198,8 +201,8 @@ function toSummary(row: AccountRow): AccountSummary {
     lastError: detail,
     errorSince,
     signature: row.signature ?? null,
-    threadCount: countThreads(row.id),
-    messageCount: countMessages(row.id),
+    threadCount: threadCounts.get(row.id) ?? 0,
+    messageCount: messageCounts.get(row.id) ?? 0,
     syncDays: row.sync_days ?? null
   }
 }
@@ -215,30 +218,34 @@ function assertAccountNameAvailable(accountName: string, exceptAccountId?: numbe
   if (conflict) throw new Error(`Der Kontoname „${accountName.trim()}“ ist bereits verwendet`)
 }
 
-function countThreads(accountId: number): number {
+function countThreadsByAccount(): Map<number, number> {
+  const map = new Map<number, number>()
   try {
-    const row = getDb()
+    const rows = getDb()
       .prepare(
-        `SELECT count(DISTINCT m.thread_key) n FROM folders f
+        `SELECT f.account_id, count(DISTINCT m.thread_key) n FROM folders f
          CROSS JOIN messages m ON m.folder_id = f.id
-         WHERE f.account_id = ?`
+         GROUP BY f.account_id`
       )
-      .get(accountId) as { n: number }
-    return row.n
+      .all() as Array<{ account_id: number; n: number }>
+    for (const row of rows) map.set(row.account_id, row.n)
   } catch {
-    return 0
+    // empty
   }
+  return map
 }
 
-function countMessages(accountId: number): number {
+function countMessagesByAccount(): Map<number, number> {
+  const map = new Map<number, number>()
   try {
-    const row = getDb()
-      .prepare('SELECT count(*) n FROM messages WHERE account_id = ?')
-      .get(accountId) as { n: number }
-    return row.n
+    const rows = getDb()
+      .prepare('SELECT account_id, count(*) n FROM messages GROUP BY account_id')
+      .all() as Array<{ account_id: number; n: number }>
+    for (const row of rows) map.set(row.account_id, row.n)
   } catch {
-    return 0
+    // empty
   }
+  return map
 }
 
 export const handlers: IpcHandlers = {
@@ -329,27 +336,30 @@ export const handlers: IpcHandlers = {
     const password = input.password.replace(/\s+/g, '')
     await testImapLogin(input.email, password, imapHost, imapPort)
 
-    const result = db
-      .prepare(
-        `INSERT INTO accounts (email, account_name, display_name, provider, credential_type,
-          imap_host, imap_port, smtp_host, smtp_port, ai_enabled, color, created_at, sync_days)
-         VALUES (?, ?, ?, ?, 'password', ?, ?, ?, ?, ${defaultAiEnabledForNewAccounts()}, ?, ?, ?)`
-      )
-      .run(
-        input.email.toLowerCase(),
-        input.accountName.trim(),
-        input.displayName ?? null,
-        input.provider,
-        imapHost,
-        imapPort,
-        smtpHost,
-        smtpPort,
-        PASTEL_COLORS[Math.floor(Math.random() * PASTEL_COLORS.length)],
-        Date.now(),
-        input.syncDays ?? null
-      )
-    const accountId = Number(result.lastInsertRowid)
-    setSecret(accountSecretKey(accountId), password)
+    const accountId = db.transaction(() => {
+      const result = db
+        .prepare(
+          `INSERT INTO accounts (email, account_name, display_name, provider, credential_type,
+            imap_host, imap_port, smtp_host, smtp_port, ai_enabled, color, created_at, sync_days)
+           VALUES (?, ?, ?, ?, 'password', ?, ?, ?, ?, ${defaultAiEnabledForNewAccounts()}, ?, ?, ?)`
+        )
+        .run(
+          input.email.toLowerCase(),
+          input.accountName.trim(),
+          input.displayName ?? null,
+          input.provider,
+          imapHost,
+          imapPort,
+          smtpHost,
+          smtpPort,
+          PASTEL_COLORS[Math.floor(Math.random() * PASTEL_COLORS.length)],
+          Date.now(),
+          input.syncDays ?? null
+        )
+      const id = Number(result.lastInsertRowid)
+      setSecret(accountSecretKey(id), password, db)
+      return id
+    })()
 
     const row = db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId) as AccountRow
     syncEngine.startAccount(row)
@@ -362,9 +372,16 @@ export const handlers: IpcHandlers = {
     const { email } = await msInteractiveLogin()
     const db = getDb()
     const existing = db
-      .prepare('SELECT id, account_name FROM accounts WHERE email = ?')
-      .get(email) as { id: number; account_name: string } | undefined
+      .prepare(
+        'SELECT id, account_name, credential_type FROM accounts WHERE lower(email) = lower(?)'
+      )
+      .get(email) as
+      | { id: number; account_name: string; credential_type: AccountRow['credential_type'] }
+      | undefined
     if (existing) {
+      if (existing.credential_type !== 'oauth-ms') {
+        await msForgetAccount(email).catch(() => {})
+      }
       // Connecting twice is practically always a mistake — block clearly
       throw new Error(`${email} ist bereits als „${existing.account_name}“ verbunden`)
     }
@@ -377,7 +394,7 @@ export const handlers: IpcHandlers = {
          VALUES (?, ?, NULL, 'microsoft', 'oauth-ms', ?, ?, ?, ?, ${defaultAiEnabledForNewAccounts()}, ?, ?, ?)`
       )
       .run(
-        email,
+        email.toLowerCase(),
         accountName.trim(),
         ms.imapHost,
         ms.imapPort,
@@ -399,7 +416,9 @@ export const handlers: IpcHandlers = {
     const { email } = await googleInteractiveLogin()
     const db = getDb()
     const existing = db
-      .prepare('SELECT id, account_name, credential_type FROM accounts WHERE email = ?')
+      .prepare(
+        'SELECT id, account_name, credential_type FROM accounts WHERE lower(email) = lower(?)'
+      )
       .get(email) as
       | { id: number; account_name: string; credential_type: AccountRow['credential_type'] }
       | undefined
@@ -409,7 +428,7 @@ export const handlers: IpcHandlers = {
       // just-stored refresh token is only kept if the account runs via Google
       // OAuth anyway (then it is simply the freshest one).
       if (existing.credential_type !== 'oauth-google') {
-        deleteSecret(`google:refresh:${email}`)
+        forgetGoogleAccount(email)
       }
       throw new Error(
         `${email} ist bereits als „${existing.account_name}“ verbunden – trenne das Konto zuerst, um auf die Google-Anmeldung umzustellen`
@@ -424,7 +443,7 @@ export const handlers: IpcHandlers = {
          VALUES (?, ?, NULL, 'gmail', 'oauth-google', ?, ?, ?, ?, ${defaultAiEnabledForNewAccounts()}, ?, ?, ?)`
       )
       .run(
-        email,
+        email.toLowerCase(),
         accountName.trim(),
         g.imapHost,
         g.imapPort,
@@ -442,39 +461,47 @@ export const handlers: IpcHandlers = {
 
   'accounts:list': () => {
     const rows = getDb().prepare('SELECT * FROM accounts ORDER BY id').all() as AccountRow[]
-    return { accounts: rows.map(toSummary) }
+    const threadCounts = countThreadsByAccount()
+    const messageCounts = countMessagesByAccount()
+    return { accounts: rows.map((row) => toSummary(row, threadCounts, messageCounts)) }
   },
 
   'accounts:update': async ({ accountId, accountName, signature, color, syncDays }) => {
     const db = getDb()
-    let savedAccountName: string | undefined
-    if (accountName !== undefined) {
-      const cleanName = accountName.trim()
-      assertAccountNameAvailable(cleanName, accountId)
-      db.prepare('UPDATE accounts SET account_name = ? WHERE id = ?').run(cleanName, accountId)
-      savedAccountName = cleanName
-    }
-    if (signature !== undefined) {
-      db.prepare('UPDATE accounts SET signature = ? WHERE id = ?').run(
-        signature && signature.trim() ? signature : null,
-        accountId
-      )
-    }
-    if (color !== undefined) {
-      db.prepare('UPDATE accounts SET color = ? WHERE id = ?').run(color, accountId)
-    }
-    if (syncDays !== undefined) {
-      const before = db.prepare('SELECT sync_days FROM accounts WHERE id = ?').get(accountId) as
-        { sync_days: number | null } | undefined
-      db.prepare('UPDATE accounts SET sync_days = ? WHERE id = ?').run(syncDays, accountId)
-      // Restart the syncer so the new window applies immediately — a larger one
-      // loads on reconnect (the backfill guard compares the boundary).
-      if (before && before.sync_days !== syncDays) {
-        await syncEngine.stopAccount(accountId)
-        const row = db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId) as
-          AccountRow | undefined
-        if (row) syncEngine.startAccount(row)
+    const { savedAccountName, syncWindowChanged } = db.transaction(() => {
+      let name: string | undefined
+      if (accountName !== undefined) {
+        const cleanName = accountName.trim()
+        assertAccountNameAvailable(cleanName, accountId)
+        db.prepare('UPDATE accounts SET account_name = ? WHERE id = ?').run(cleanName, accountId)
+        name = cleanName
       }
+      if (signature !== undefined) {
+        db.prepare('UPDATE accounts SET signature = ? WHERE id = ?').run(
+          signature && signature.trim() ? signature : null,
+          accountId
+        )
+      }
+      if (color !== undefined) {
+        db.prepare('UPDATE accounts SET color = ? WHERE id = ?').run(color, accountId)
+      }
+      let windowChanged = false
+      if (syncDays !== undefined) {
+        const before = db.prepare('SELECT sync_days FROM accounts WHERE id = ?').get(accountId) as
+          { sync_days: number | null } | undefined
+        db.prepare('UPDATE accounts SET sync_days = ? WHERE id = ?').run(syncDays, accountId)
+        windowChanged = Boolean(before && before.sync_days !== syncDays)
+      }
+      return { savedAccountName: name, syncWindowChanged: windowChanged }
+    })()
+
+    // Restart the syncer so the new window applies immediately — a larger one
+    // loads on reconnect (the backfill guard compares the boundary).
+    if (syncWindowChanged) {
+      await syncEngine.stopAccount(accountId)
+      const row = db.prepare('SELECT * FROM accounts WHERE id = ?').get(accountId) as
+        AccountRow | undefined
+      if (row) syncEngine.startAccount(row)
     }
     return { ok: true, accountName: savedAccountName }
   },
@@ -513,7 +540,7 @@ export const handlers: IpcHandlers = {
         .prepare('SELECT 1 FROM accounts WHERE lower(email) = lower(?)')
         .get(email)
       if (!other) {
-        if (google) deleteSecret(`google:refresh:${email.toLowerCase()}`)
+        if (google) forgetGoogleAccount(email)
         else await msForgetAccount(email).catch(() => {})
       }
       throw new Error(
@@ -533,7 +560,7 @@ export const handlers: IpcHandlers = {
     deleteSecret(accountSecretKey(accountId))
     // Google refresh token is tied to the address, not the account ID
     if (row?.credential_type === 'oauth-google') {
-      deleteSecret(`google:refresh:${row.email.toLowerCase()}`)
+      forgetGoogleAccount(row.email)
     } else if (row?.credential_type === 'oauth-ms') {
       // MSAL serializes all accounts into one cache blob (ms.tokenCache) —
       // otherwise the refresh token survives the account deletion in the vault.

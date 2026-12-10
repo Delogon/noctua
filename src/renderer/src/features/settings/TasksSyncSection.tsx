@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@renderer/lib/ipc'
+import { cleanIpcError, invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
 import { usePaper } from '@renderer/stores/paper'
 import { useTasksSyncSettings } from '@renderer/queries/tasks'
-import { cleanIpcError } from '@renderer/features/paper/account-states'
 
 // Settings → Accounts: „Aufgaben synchronisieren mit …“ (Phase 3.2). One
 // CalDAV task list (VTODO) overall; off by default.

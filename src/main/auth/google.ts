@@ -316,3 +316,10 @@ export async function googleAccessToken(email: string): Promise<string> {
   })
   return tokens.access_token
 }
+
+/** Removes the stored refresh token and cached access token for a Google address. */
+export function forgetGoogleAccount(email: string): void {
+  const key = email.toLowerCase()
+  deleteSecret(refreshSecretKey(key))
+  accessTokens.delete(key)
+}

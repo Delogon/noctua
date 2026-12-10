@@ -136,16 +136,20 @@ export function closeDb(): void {
   lastOpenTiming = null
 }
 
-export function getSetting(key: string): string | null {
-  const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key) as
+export function getSetting(key: string, conn: Database.Database = getDb()): string | null {
+  const row = conn.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
     { value: string } | undefined
   return row?.value ?? null
 }
 
-export function setSetting(key: string, value: string): void {
-  getDb()
+export function setSetting(key: string, value: string, conn: Database.Database = getDb()): void {
+  conn
     .prepare(
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
     )
     .run(key, value)
+}
+
+export function deleteSetting(key: string, conn: Database.Database = getDb()): void {
+  conn.prepare('DELETE FROM settings WHERE key = ?').run(key)
 }

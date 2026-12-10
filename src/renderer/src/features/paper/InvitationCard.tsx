@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { InvitationView, RsvpPartstat } from '@shared/invitation-types'
 import { invoke } from '@renderer/lib/ipc'
 import { useI18n } from '@renderer/lib/i18n'
+import { useCalendars } from '@renderer/queries/calendar'
 import { toast } from '@renderer/stores/toast'
 import {
   formatInvitationWhen,
@@ -168,13 +169,8 @@ function Card({ inv }: { inv: InvitationView }): React.JSX.Element {
   const [calendarId, setCalendarId] = useState<number | null>(null)
 
   const actionable = inv.method === 'REQUEST' && !inv.outdated
-  const calendars = useQuery({
-    queryKey: ['calendar:list'],
-    queryFn: () => invoke('calendar:list', {}),
-    enabled: actionable && !inv.localEvent,
-    staleTime: 60_000
-  })
-  const writable = (calendars.data?.calendars ?? []).filter(
+  const calendars = useCalendars(actionable && !inv.localEvent)
+  const writable = (calendars.data ?? []).filter(
     (c) => !c.readOnly && c.components.includes('VEVENT')
   )
   const chosenCalendar = calendarId ?? inv.suggestedCalendarId

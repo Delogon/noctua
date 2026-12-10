@@ -31,7 +31,6 @@ import { installAppMenu } from './menu'
 import { cleanupForwardTasksOnce } from './db/repos/tasks'
 import { reindexHtmlOnlyMessages } from './mail/ingest'
 import { isDev } from './dev-mode'
-import { assertPerfSmokeIsolation } from './dev/perf-smoke-guard'
 import { StartupBackgroundScheduler } from './startup/background-start'
 import {
   createStartupStages,
@@ -261,11 +260,12 @@ app
     const appReadyAt = performance.now()
     electronApp.setAppUserModelId(appId())
 
-    const perfSmoke = isDev && process.env.NOCTUA_PERF_SMOKE === '1'
-    if (perfSmoke) {
+    const perfSmoke = __NOCTUA_DEV_HARNESS__ && isDev && process.env.NOCTUA_PERF_SMOKE === '1'
+    if (__NOCTUA_DEV_HARNESS__ && perfSmoke) {
       // Enforce scratch userData isolation, scrubbed NOCTUA_* env, synthetic demo mode,
       // and macOS --use-mock-keychain strictly BEFORE openDb() / Keychain access.
       try {
+        const { assertPerfSmokeIsolation } = await import('./dev/perf-smoke-guard')
         assertPerfSmokeIsolation({
           env: process.env,
           actualUserDataDir: app.getPath('userData'),
@@ -311,8 +311,8 @@ app
     metrics.time('startup.reindexHtmlOnly', () => reindexHtmlOnlyMessages(db))
     if (isDev && !perfSmoke) seedFromEnv(db)
     // Dev-only demo data (NOCTUA_DEMO_SEED=1): no IMAP/CalDAV sync for demo accounts
-    const demo = isDev && process.env.NOCTUA_DEMO_SEED === '1'
-    if (demo) await (await import('./dev/demo-seed')).seedDemoData(db)
+    const demo = __NOCTUA_DEV_HARNESS__ && isDev && process.env.NOCTUA_DEMO_SEED === '1'
+    if (__NOCTUA_DEV_HARNESS__ && demo) await (await import('./dev/demo-seed')).seedDemoData(db)
     installSessionSecurity()
     registerIpcHandlers(handlers, () => mainWindow, trustedPages)
 
@@ -414,104 +414,10 @@ app
     setRuleActionExecutor((ids, action) => syncEngine.applyAction(ids, action))
     setJunkExecutor((ids) => syncEngine.applyAction(ids, 'spam'))
 
-    if (isDev && process.env.NOCTUA_TEST_SELF_SEND === '1') {
-      void import('./dev/self-test').then(({ runSelfSendTest }) => runSelfSendTest(db))
-    }
-    if (isDev && process.env.NOCTUA_TEST_DRAFT === '1') {
-      void import('./dev/self-test').then(({ runDraftTest }) => runDraftTest(db))
-    }
-    if (isDev && process.env.NOCTUA_TEST_SHOTS === 'demo') {
-      void import('./dev/demo-tour').then(({ runDemoTour }) => runDemoTour(() => mainWindow, push))
-    }
-    if (isDev && process.env.NOCTUA_PERF_SMOKE === '1') {
-      void import('./dev/perf-smoke').then(({ runPerfSmoke }) =>
-        runPerfSmoke(() => mainWindow, push)
+    if (__NOCTUA_DEV_HARNESS__ && isDev) {
+      void import('./dev/hooks').then(({ runDevStartupHooks }) =>
+        runDevStartupHooks(db, () => mainWindow, push)
       )
-    }
-    if (isDev && process.env.NOCTUA_TEST_SHOTS === '1') {
-      void import('./dev/screenshot-tour').then(({ runScreenshotTour }) =>
-        runScreenshotTour(() => mainWindow, push)
-      )
-    }
-    if (isDev && process.env.NOCTUA_TEST_DRAFT_NEW === '1') {
-      void import('./dev/self-test').then(({ runDraftNewTest }) => runDraftNewTest(db))
-    }
-    if (isDev && process.env.NOCTUA_TEST_CHAT) {
-      void import('./dev/self-test').then(({ runChatTest }) =>
-        runChatTest(db, process.env.NOCTUA_TEST_CHAT!)
-      )
-    }
-    if (isDev && process.env.NOCTUA_TEST_STYLE) {
-      const accId = Number(process.env.NOCTUA_TEST_STYLE)
-      setTimeout(() => {
-        void import('./ai/style').then(({ refreshStyleProfile }) =>
-          refreshStyleProfile(db, accId)
-            .then((p) => console.log('[style-test] OK:', JSON.stringify(p)?.slice(0, 300)))
-            .catch((e) => console.error('[style-test] FEHLER:', e))
-        )
-      }, 4000)
-    }
-    if (isDev && process.env.NOCTUA_TEST_REVISE === '1') {
-      setTimeout(() => {
-        void (async () => {
-          const { startDraftReply } = await import('./ai/drafts')
-          const row = db
-            .prepare(
-              `SELECT m.thread_key k FROM messages m JOIN folders f ON f.id = m.folder_id
-             WHERE f.special_use = '\\Inbox' ORDER BY m.date DESC LIMIT 1`
-            )
-            .get() as { k: string } | undefined
-          if (!row) return console.error('[revise-test] kein Thread')
-          let out = ''
-          const push = ((
-            channel: string,
-            payload: { chunk?: string; done?: boolean; error?: string | null }
-          ): void => {
-            if (channel !== 'ai:draftChunk') return
-            out += payload.chunk ?? ''
-            if (payload.error) console.error('[revise-test] FEHLER:', payload.error)
-            else if (payload.done)
-              console.log('[revise-test] OK:', JSON.stringify(out).slice(0, 400))
-          }) as Parameters<typeof startDraftReply>[1]
-          startDraftReply(db, push, {
-            threadKey: row.k,
-            idea: 'Ergänze bitte, dass ich die Unterlagen erst am Montag schicken kann.',
-            reviseText:
-              'Hallo,\n\nvielen Dank für die Nachricht. Ich kümmere mich darum und melde mich mit den Details.\n\nViele Grüße\nTim'
-          })
-        })().catch((e) => console.error('[revise-test] FEHLER:', e))
-      }, 5000)
-    }
-    if (isDev && process.env.NOCTUA_TEST_FORMALITY === '1') {
-      setTimeout(() => {
-        void (async () => {
-          const { startDraftReply } = await import('./ai/drafts')
-          // Thread in which Tim is addressed formally (Stadt Oldenburg / Grossflaechentafeln)
-          const row = db
-            .prepare(
-              `SELECT m.thread_key k FROM messages m JOIN message_bodies b ON b.message_id = m.id
-             WHERE b.text_plain LIKE '%Ihnen%' AND m.from_addr LIKE '%stadt-oldenburg%'
-             ORDER BY m.date DESC LIMIT 1`
-            )
-            .get() as { k: string } | undefined
-          if (!row) return console.error('[formality-test] kein Sie-Thread gefunden')
-          let out = ''
-          const push = ((
-            channel: string,
-            payload: { chunk?: string; done?: boolean; error?: string | null }
-          ): void => {
-            if (channel !== 'ai:draftChunk') return
-            out += payload.chunk ?? ''
-            if (payload.error) console.error('[formality-test] FEHLER:', payload.error)
-            else if (payload.done)
-              console.log('[formality-test] OK:', JSON.stringify(out).slice(0, 500))
-          }) as Parameters<typeof startDraftReply>[1]
-          startDraftReply(db, push, { threadKey: row.k })
-        })().catch((e) => console.error('[formality-test] FEHLER:', e))
-      }, 5000)
-    }
-    if (isDev && process.env.NOCTUA_TEST_M10 === '1') {
-      void import('./dev/self-test').then(({ runM10Test }) => runM10Test(db))
     }
 
     powerMonitor.on('resume', () => {

@@ -18,7 +18,8 @@ vi.mock('imapflow', () => ({
     logout = imap.logout
   }
 }))
-vi.mock('@main/auth/google', () => ({
+vi.mock('@main/auth/google', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@main/auth/google')>()),
   googleInteractiveLogin: vi.fn(),
   cancelGoogleLogin: vi.fn(),
   googleAccessToken: vi.fn()

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@renderer/lib/ipc'
+import { cleanIpcError, invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
 import { ArmoredKeyInput } from '@renderer/components/ArmoredKeyInput'
-import { cleanIpcError } from '@renderer/features/paper/account-states'
 import { changedKeyRecipients, encryptionToggleState } from './encryption-toggle'
 
 /**

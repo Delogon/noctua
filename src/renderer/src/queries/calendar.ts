@@ -36,7 +36,9 @@ export function useCalendarAccounts(): UseQueryResult<
   })
 }
 
-export function useCalendars(): UseQueryResult<InvokeOutput<'calendar:list'>['calendars']> {
+export function useCalendars(
+  enabled = true
+): UseQueryResult<InvokeOutput<'calendar:list'>['calendars']> {
   const queryClient = useQueryClient()
   useEffect(
     () =>
@@ -49,7 +51,8 @@ export function useCalendars(): UseQueryResult<InvokeOutput<'calendar:list'>['ca
   return useQuery({
     queryKey: ['calendar', 'list'],
     queryFn: () => invoke('calendar:list', {}),
-    select: (data) => data.calendars
+    select: (data) => data.calendars,
+    enabled
   })
 }
 

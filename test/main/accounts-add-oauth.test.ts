@@ -4,18 +4,21 @@ import { createTestDb, closeTestDb, seedAccount } from '../helpers/db'
 import { getSecret, setSecret } from '@main/auth/secrets'
 
 // Mock browser logins — the rest of the handler (dedupe, vault) runs for real.
-vi.mock('@main/auth/google', () => ({
+vi.mock('@main/auth/google', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@main/auth/google')>()),
   googleInteractiveLogin: vi.fn(async () => ({ email: 'bestand@gmail.com' })),
   googleAccessToken: vi.fn()
 }))
 vi.mock('@main/auth/msal', () => ({
   msInteractiveLogin: vi.fn(async () => ({ email: 'bestand@hotmail.de' })),
+  msForgetAccount: vi.fn(async () => {}),
   msAccessToken: vi.fn()
 }))
 // Otherwise pulls the Hunspell dictionaries into the test as ?asset imports
 vi.mock('@main/spell', () => ({ getSpellEngine: vi.fn() }))
 
 import { handlers } from '@main/ipc/handlers'
+import { msForgetAccount } from '@main/auth/msal'
 
 describe('accounts:addGoogle / addMicrosoft — Dedupe', () => {
   let db: Database.Database
@@ -46,5 +49,7 @@ describe('accounts:addGoogle / addMicrosoft — Dedupe', () => {
         accountName: 'Nochmal'
       })
     ).rejects.toThrow(/bereits als „Testkonto \d+“ verbunden/)
+
+    expect(msForgetAccount).toHaveBeenCalledWith('bestand@hotmail.de')
   })
 })

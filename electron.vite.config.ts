@@ -28,50 +28,54 @@ function loadOrgConfig(): OrgConfig | null {
 
 const orgConfig = loadOrgConfig()
 
-export default defineConfig({
-  main: {
-    plugins: [externalizeDepsPlugin()],
-    define: {
-      __NOCTUA_ORG_CONFIG__: JSON.stringify(orgConfig)
-    },
-    resolve: {
-      alias: {
-        '@shared': resolve('src/shared'),
-        '@main': resolve('src/main')
+export default defineConfig(({ command }) => {
+  const devHarness = command === 'serve' || process.env.NOCTUA_BUILD_DEV_HARNESS === '1'
+  return {
+    main: {
+      plugins: [externalizeDepsPlugin()],
+      define: {
+        __NOCTUA_ORG_CONFIG__: JSON.stringify(orgConfig),
+        __NOCTUA_DEV_HARNESS__: JSON.stringify(devHarness)
+      },
+      resolve: {
+        alias: {
+          '@shared': resolve('src/shared'),
+          '@main': resolve('src/main')
+        }
       }
+    },
+    preload: {
+      // zod wird mit ins Preload-Bundle gepackt (sandbox-kompatibel), daher kein externalize
+      resolve: {
+        alias: {
+          '@shared': resolve('src/shared')
+        }
+      }
+    },
+    renderer: {
+      resolve: {
+        alias: {
+          '@renderer': resolve('src/renderer/src'),
+          '@shared': resolve('src/shared'),
+          '@': resolve('src/renderer/src')
+        }
+      },
+      // Vorwärmen verhindert Vites Mid-Session-Re-Optimize (führt sonst beim
+      // allerersten Start zu doppelten React-Instanzen und Hook-Fehlern).
+      optimizeDeps: {
+        include: [
+          'react',
+          'react-dom/client',
+          'zustand',
+          '@tanstack/react-query',
+          '@tanstack/react-virtual',
+          'cmdk',
+          'tinykeys',
+          'dompurify',
+          'zod'
+        ]
+      },
+      plugins: [react(), tailwindcss()]
     }
-  },
-  preload: {
-    // zod wird mit ins Preload-Bundle gepackt (sandbox-kompatibel), daher kein externalize
-    resolve: {
-      alias: {
-        '@shared': resolve('src/shared')
-      }
-    }
-  },
-  renderer: {
-    resolve: {
-      alias: {
-        '@renderer': resolve('src/renderer/src'),
-        '@shared': resolve('src/shared'),
-        '@': resolve('src/renderer/src')
-      }
-    },
-    // Vorwärmen verhindert Vites Mid-Session-Re-Optimize (führt sonst beim
-    // allerersten Start zu doppelten React-Instanzen und Hook-Fehlern).
-    optimizeDeps: {
-      include: [
-        'react',
-        'react-dom/client',
-        'zustand',
-        '@tanstack/react-query',
-        '@tanstack/react-virtual',
-        'cmdk',
-        'tinykeys',
-        'dompurify',
-        'zod'
-      ]
-    },
-    plugins: [react(), tailwindcss()]
   }
 })

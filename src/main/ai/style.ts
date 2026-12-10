@@ -2,10 +2,12 @@ import { isDev } from '../dev-mode'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
 import { getSetting, setSetting } from '../db'
-import { resolveTask, taskBlockReason, type BlockReason } from './providers/registry'
+import { budgetBlocks, resolveTask, taskBlockReason, type BlockReason } from './providers/registry'
 import { logUsage } from './budget'
 import { outputLanguageName } from './output-language'
 import { parseJsonLoose } from './json-extract'
+import { encryptedMailAiAllowed } from '../pgp/ai-policy'
+import { UNTRUSTED_SYSTEM_NOTE, sanitizeUntrusted, wrapUntrusted } from './untrusted'
 
 const STYLE_KEY = 'ai.styleProfile'
 
@@ -82,8 +84,9 @@ export async function refreshStyleProfile(
   accountId?: number | null
 ): Promise<StyleProfile | null> {
   const resolved = resolveTask('draft')
-  if (!resolved) return null
+  if (!resolved || budgetBlocks(db, resolved)) return null
 
+  const allowEncrypted = encryptedMailAiAllowed(['draft']) ? 1 : 0
   const samples = db
     .prepare(
       `SELECT b.text_plain FROM messages m
@@ -91,14 +94,21 @@ export async function refreshStyleProfile(
        JOIN message_bodies b ON b.message_id = m.id
        WHERE f.special_use = '\\Sent' AND b.text_plain IS NOT NULL AND length(b.text_plain) > 40
          AND (? IS NULL OR m.account_id = ?)
+         AND (? = 1 OR NOT EXISTS (SELECT 1 FROM message_security s WHERE s.message_id = m.id AND s.encrypted = 1))
        ORDER BY m.date DESC LIMIT 15`
     )
-    .all(accountId ?? null, accountId ?? null) as Array<{ text_plain: string }>
+    .all(accountId ?? null, accountId ?? null, allowEncrypted) as Array<{ text_plain: string }>
   if (samples.length === 0) return null
 
   const corpus = samples
-    .map((s, i) => `--- Mail ${i + 1} ---\n${s.text_plain.slice(0, 500)}`)
+    .map((s, i) => {
+      const cleaned = sanitizeUntrusted(stripQuoted(s.text_plain), 500).trim()
+      return cleaned ? `--- Mail ${i + 1} ---\n${wrapUntrusted('MAIL', cleaned)}` : null
+    })
+    .filter((s): s is string => s !== null)
     .join('\n\n')
+  if (!corpus) return null
+
   const { client, model } = resolved
   const result = await client.complete({
     model,
@@ -107,7 +117,9 @@ export async function refreshStyleProfile(
         role: 'system',
         content: `Analyse the writing style of these sent emails. Reply ONLY with JSON:
 {"languages": ["de", …], "formality": "when the person uses informal vs. formal address, e.g. du/Sie (short)", "greetings": ["typical salutations, verbatim"], "closings": ["typical sign-offs, verbatim"], "style_notes": ["short style traits: sentence length, tone, emojis, quirks"]}
-Write formality and style_notes in ${outputLanguageName()}; copy greetings and closings verbatim from the emails.`
+Write formality and style_notes in ${outputLanguageName()}; copy greetings and closings verbatim from the emails.
+
+${UNTRUSTED_SYSTEM_NOTE}`
       },
       { role: 'user', content: corpus }
     ],
@@ -142,9 +154,10 @@ Write formality and style_notes in ${outputLanguageName()}; copy greetings and c
        JOIN folders f ON f.id = m.folder_id
        JOIN message_bodies b ON b.message_id = m.id
        WHERE f.special_use = '\\Sent' AND b.text_plain IS NOT NULL AND length(b.text_plain) > 40
-         AND (? IS NULL OR m.account_id = ?)`
+         AND (? IS NULL OR m.account_id = ?)
+         AND (? = 1 OR NOT EXISTS (SELECT 1 FROM message_security s WHERE s.message_id = m.id AND s.encrypted = 1))`
     )
-    .get(accountId ?? null, accountId ?? null) as { n: number }
+    .get(accountId ?? null, accountId ?? null, allowEncrypted) as { n: number }
   setSetting(
     styleMetaKey(accountId),
     JSON.stringify({ replies: corpusCount.n, updatedAt: Date.now() })
@@ -167,6 +180,8 @@ export async function relearnStyle(
 ): Promise<{ ok: true; reason: null } | { ok: false; reason: StyleRelearnFailure }> {
   const blocked = taskBlockReason('draft')
   if (blocked) return { ok: false, reason: blocked }
+  const resolved = resolveTask('draft')
+  if (resolved && budgetBlocks(db, resolved)) throw new Error('KI-Budget aufgebraucht')
   const profile = await refreshStyleProfile(db, accountId)
   return profile ? { ok: true, reason: null } : { ok: false, reason: 'no-sent' }
 }
@@ -212,6 +227,7 @@ export function extractContactStyle(
   addr: string | null
 ): { salutation: string | null; closing: string | null } {
   if (!addr) return { salutation: null, closing: null }
+  const allowEncrypted = encryptedMailAiAllowed(['draft']) ? 1 : 0
   const rows = db
     .prepare(
       `SELECT b.text_plain FROM messages m
@@ -219,9 +235,10 @@ export function extractContactStyle(
        JOIN message_bodies b ON b.message_id = m.id
        WHERE m.account_id = ? AND f.special_use = '\\Sent'
          AND m.to_json LIKE ? AND b.text_plain IS NOT NULL
+         AND (? = 1 OR NOT EXISTS (SELECT 1 FROM message_security s WHERE s.message_id = m.id AND s.encrypted = 1))
        ORDER BY m.date DESC LIMIT 3`
     )
-    .all(accountId, `%${addr.toLowerCase()}%`) as Array<{ text_plain: string }>
+    .all(accountId, `%${addr.toLowerCase()}%`, allowEncrypted) as Array<{ text_plain: string }>
 
   for (const row of rows) {
     const lines = row.text_plain

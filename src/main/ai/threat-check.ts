@@ -212,16 +212,22 @@ export async function runThreatCheck(
       .map((r) => r.address)
       .filter((a): a is string => !!a)
     if (addresses.length > 0)
-      replyTo = `Reply-To: ${sanitizeUntrustedLine(addresses.join(', '), 300)}`
+      replyTo = wrapUntrusted(
+        'HEADER',
+        `Reply-To: ${sanitizeUntrustedLine(addresses.join(', '), 300)}`
+      )
   } catch {
     // broken JSON: no Reply-To line
   }
   const security = signalStateBlock(signals).trim()
   const blocks: StateBlocks = {
-    header: [
-      `From: ${sanitizeUntrustedLine(row.from_name, 120)} <${sanitizeUntrustedLine(row.from_addr ?? 'unknown', 200)}>`,
-      `Subject: ${sanitizeUntrustedLine(row.subject, 300) || '(no subject)'}`
-    ].join('\n'),
+    header: wrapUntrusted(
+      'HEADER',
+      [
+        `From: ${sanitizeUntrustedLine(row.from_name, 120)} <${sanitizeUntrustedLine(row.from_addr ?? 'unknown', 200)}>`,
+        `Subject: ${sanitizeUntrustedLine(row.subject, 300) || '(no subject)'}`
+      ].join('\n')
+    ),
     replyTo,
     recipient: null,
     signals: input.knownSender

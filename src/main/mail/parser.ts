@@ -114,7 +114,6 @@ export const MAX_HTML_TO_TEXT = 2_000_000
 export function htmlToText(html: string): string {
   return stripScriptStyleHead(html.slice(0, MAX_HTML_TO_TEXT))
     .replace(/<[^>]+>/g, ' ')
-    .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')

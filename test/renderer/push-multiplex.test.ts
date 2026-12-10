@@ -6,7 +6,7 @@ const bridge = vi.hoisted(() => ({
 
 vi.mock('@renderer/lib/diagnostics', () => ({ recordInvoke: () => {} }))
 
-import { onPush } from '@renderer/lib/ipc'
+import { invoke, onPush } from '@renderer/lib/ipc'
 
 function bridgeCount(channel: string): number {
   return bridge.listeners.get(channel)?.size ?? 0
@@ -21,6 +21,7 @@ describe('onPush multiplexing', () => {
     bridge.listeners.clear()
     ;(globalThis as unknown as { window: unknown }).window = {
       noctua: {
+        invoke: vi.fn(),
         on: (channel: string, cb: (payload: unknown) => void) => {
           const set = bridge.listeners.get(channel) ?? new Set()
           set.add(cb)
@@ -63,5 +64,18 @@ describe('onPush multiplexing', () => {
     offGood()
     expect(bridgeCount('ai:annotated')).toBe(0)
     error.mockRestore()
+  })
+
+  it('strips Electron IPC wrapper from rejected invoke errors', async () => {
+    const invokeMock = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new Error("Error invoking remote method 'ai:refreshStyle': Error: KI-Budget aufgebraucht")
+      )
+    ;(
+      globalThis as unknown as { window: { noctua: { invoke: typeof invokeMock } } }
+    ).window.noctua.invoke = invokeMock
+
+    await expect(invoke('ai:refreshStyle', undefined)).rejects.toThrow('KI-Budget aufgebraucht')
   })
 })

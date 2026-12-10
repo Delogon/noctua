@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@renderer/lib/ipc'
+import { cleanIpcError, invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
 import { hhmm } from '@renderer/features/calendar/format'
 import { usePaper } from '@renderer/stores/paper'
 import { useAccounts } from '@renderer/queries/accounts'
 import { useCalendarAccounts, useCalendars } from '@renderer/queries/calendar'
-import { cleanIpcError } from '@renderer/features/paper/account-states'
 import { AddressBooksPanel } from './AddressBooksPanel'
 import type { InvokeOutput } from '@shared/ipc-contract'
 

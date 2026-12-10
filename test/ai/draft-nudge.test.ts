@@ -145,5 +145,18 @@ describe('startDraftNudge — Signatur & Idee', () => {
 
     const userPrompt = fakeCreate.mock.calls[0][0].messages[1].content as string
     expect(userPrompt).toContain('Write the follow-up.')
+    expect(userPrompt).toContain('<<<BEGIN MAIL (UNTRUSTED DATA)>>>')
+  })
+
+  it('blockiert verschluesselte gesendete Mails fuer externe KI-Provider', async () => {
+    const { messageId } = seedSentMail()
+    db.prepare(
+      'INSERT INTO message_security (message_id, format, encrypted, decryption, signature, checked_at) VALUES (?, ?, 1, ?, ?, ?)'
+    ).run(messageId, 'pgp-mime', 'ok', 'none', Date.now())
+
+    const result = await collectNudge(db, { messageId })
+
+    expect(result.error).toContain('Ende-zu-Ende-verschlüsselt')
+    expect(fakeCreate).not.toHaveBeenCalled()
   })
 })

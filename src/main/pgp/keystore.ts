@@ -286,6 +286,29 @@ export function deleteOwnKey(db: Database.Database, fingerprint: string): void {
   deleteSecret(passphraseKey(fingerprint))
 }
 
+/** Unlocks a single own private key by fingerprint — avoids decrypting unrelated keys. */
+export async function unlockOwnKey(
+  db: Database.Database,
+  fingerprint: string
+): Promise<openpgp.PrivateKey | null> {
+  const row = db
+    .prepare('SELECT fingerprint, armored_private FROM pgp_own_keys WHERE fingerprint = ?')
+    .get(fingerprint) as { fingerprint: string; armored_private: string } | undefined
+  if (!row) return null
+  const passphrase = getSecret(passphraseKey(row.fingerprint))
+  if (!passphrase) return null
+  try {
+    const locked = await openpgp.readPrivateKey({ armoredKey: row.armored_private })
+    return await openpgp.decryptKey({ privateKey: locked, passphrase })
+  } catch (error) {
+    console.warn(
+      `[pgp] Schlüssel ${row.fingerprint.slice(-8)} nicht entsperrbar:`,
+      error instanceof Error ? error.message.slice(0, 80) : 'unbekannt'
+    )
+    return null
+  }
+}
+
 /** All own private keys, unlocked — for decryption only, never leaves main. */
 export async function unlockedOwnKeys(db: Database.Database): Promise<openpgp.PrivateKey[]> {
   const rows = db.prepare('SELECT fingerprint, armored_private FROM pgp_own_keys').all() as Array<{
@@ -318,7 +341,7 @@ export async function extendOwnKey(
   db: Database.Database,
   fingerprint: string
 ): Promise<OwnKeyInfo> {
-  const key = (await unlockedOwnKeys(db)).find((k) => fpr(k) === fingerprint)
+  const key = await unlockOwnKey(db, fingerprint)
   if (!key) throw new Error('Schlüssel nicht gefunden')
   const row = db
     .prepare('SELECT account_id FROM pgp_own_keys WHERE fingerprint = ?')
@@ -351,7 +374,7 @@ export async function addPostQuantumSubkey(
   db: Database.Database,
   fingerprint: string
 ): Promise<OwnKeyInfo> {
-  const key = (await unlockedOwnKeys(db)).find((k) => fpr(k) === fingerprint)
+  const key = await unlockOwnKey(db, fingerprint)
   if (!key) throw new Error('Schlüssel nicht gefunden')
   if (await hasPostQuantumSubkey(key)) return getOwnKey(db, fingerprint)!
   const row = db
@@ -371,8 +394,7 @@ export async function exportOwnKeyBackup(
   db: Database.Database,
   fingerprint: string
 ): Promise<{ armored: string; recoveryCode: string }> {
-  const keys = await unlockedOwnKeys(db)
-  const key = keys.find((k) => fpr(k) === fingerprint)
+  const key = await unlockOwnKey(db, fingerprint)
   if (!key) throw new Error('Schlüssel nicht gefunden')
   const digits = Array.from({ length: 36 }, () => String(randomInt(0, 10))).join('')
   const recoveryCode = digits.match(/.{4}/g)!.join('-')
@@ -541,9 +563,8 @@ export async function sendingKeyFor(
     )
     .all(accountId, Date.now()) as Array<{ fingerprint: string }>
   if (rows.length === 0) return null
-  const unlocked = await unlockedOwnKeys(db)
   for (const row of rows) {
-    const key = unlocked.find((k) => fpr(k) === row.fingerprint)
+    const key = await unlockOwnKey(db, row.fingerprint)
     if (!key || (await key.isRevoked())) continue
     try {
       await key.getSigningKey()

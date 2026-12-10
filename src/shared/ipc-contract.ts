@@ -1460,6 +1460,7 @@ export type InvokeOutput<C extends InvokeChannel> = z.infer<(typeof invokeContra
 
 export type PushChannel = keyof typeof pushContract
 export type PushPayload<C extends PushChannel> = z.infer<(typeof pushContract)[C]>
+export type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 export type IpcHandlers = {
   [C in InvokeChannel]: (input: InvokeInput<C>) => InvokeOutput<C> | Promise<InvokeOutput<C>>
