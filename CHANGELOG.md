@@ -6,7 +6,7 @@ and versioning follows [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.100.0] - 2026-12-09
+## [0.100.0] - 2026-12-10
 
 End-to-end encryption arrives: email is encrypted with OpenPGP (quantum-safe where the other side supports it) or S/MIME whenever every recipient can read it, and encrypted email opens right in Noctua. Noctua can also lock itself with Touch ID, and writing got the basics it was missing: forward, attachments, delete, mark unread and flag. Type is larger and meets WCAG AA contrast.
 
@@ -40,6 +40,7 @@ OpenPGP reading and sending were already part of the 0.99.0 build but missing fr
 
 ### Changed
 
+- **Writing space**: a reply opens on request, above the conversation, instead of a reply box sitting between the newest and older messages. Reply, Reply all, dictation, an attachment or a saved draft open the editor right under the subject, with the conversation readable below. Esc leaves the editor, a second Esc or "Close" shuts an empty reply. One action row above the email (Reply · Reply all · Forward | Archive · Delete · Mark unread · Flag · Junk), the same actions in Classic's command bar, and a slimmer composer toolbar with one Send button and "Let the owl write it" (⌘J) next to it.
 - **Writing space: the reply opens above the conversation** (like Outlook or Apple Mail). An open email no longer carries an empty reply box between its messages; Reply (`r`), Reply all (`a`), dictation or a saved draft open the editor right under the subject, and the conversation stays readable below it. Esc leaves the editor, a second Esc (or Close) shuts an empty reply. "Let the owl write it" (⌘J) reads the whole thread but only writes the reply.
 - **One action row in both layouts**: Reply · Reply all · Forward · Archive · Delete · Mark unread · Flag · Junk sit above the email in the default layout; Classic's command bar gained Forward, Read/unread and Flag.
 - **Slimmer composer toolbar**: one primary Send, "Let the owl write it" labelled next to it, and Dictate, Attach and Format as compact buttons in one row (icons only when the editor is narrow, names in the tooltip). The "Not encrypted" band above it is unchanged.
