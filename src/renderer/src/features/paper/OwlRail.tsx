@@ -60,6 +60,7 @@ export function OwlRail(): React.JSX.Element {
   const mbox = usePaper((s) => s.mbox)
   const folderId = usePaper((s) => s.folderId)
   const toastNow = usePaper((s) => s.toastNow)
+  const toggleRail = usePaper((s) => s.toggleRail)
   const tasks = useTasks('open')
   const followups = useFollowups()
   const activeThreads = useThreads(filter, mbox, folderId)
@@ -148,6 +149,17 @@ export function OwlRail(): React.JSX.Element {
         <span style={{ font: '400 var(--fs-xs) var(--mono)', color: 'var(--muted)' }}>
           {owlStatus}
         </span>
+        <button
+          type="button"
+          className="rail-collapse"
+          onClick={toggleRail}
+          aria-label={t('railCollapse')}
+          title={t('railCollapse')}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M6 4l4 4-4 4" />
+          </svg>
+        </button>
       </div>
 
       {/* Empty cards are hidden (audit B3): the rail shows only what needs you */}

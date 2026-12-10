@@ -3188,17 +3188,14 @@ kbd,
 }
 
 .mail-composer__actions {
+  display: flex;
   min-width: 0;
-  padding: 10px 12px 11px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
   border-top: 1px solid var(--ink);
   background: var(--card-tint);
-}
-
-.mail-composer__action-grid {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
 }
 
 .mail-composer .composer-action {
@@ -3223,8 +3220,36 @@ kbd,
     transform 80ms ease;
 }
 
-.mail-composer__action-grid .composer-action {
-  width: 100%;
+/* Dictate, attach, format: one compact group next to the owl (audit B4) */
+.mail-composer__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mail-composer .composer-action--tool {
+  min-height: 34px;
+  gap: 6px;
+  padding: 6px 9px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--secondary);
+}
+
+.mail-composer .composer-action--tool:hover:not(:disabled) {
+  border-color: var(--hairline);
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.mail-composer .composer-action__glyph {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .mail-composer .composer-action:hover:not(:disabled) {
@@ -3268,7 +3293,6 @@ kbd,
   width: max-content;
   min-height: 28px;
   margin-left: auto;
-  margin-top: 7px;
   padding: 4px 2px;
   border-color: transparent;
   background: transparent;
@@ -3367,20 +3391,7 @@ kbd,
   background: var(--paper);
 }
 
-/* Footer of the send actions: NO-SUBJECT hint left, discard right
-   (Design 3a — the hint only shows while the subject is empty). */
-.mail-composer__actions-foot {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-  margin-top: 7px;
-}
-
-.mail-composer__actions-foot .composer-action--quiet {
-  margin-top: 0;
-}
-
+/* No-subject hint next to Send (Design 3a, shown while the subject is empty) */
 .mail-composer__send-note {
   border: 1px solid var(--hairline);
   padding: 2px 6px;
@@ -3534,19 +3545,22 @@ kbd,
   opacity: 0.68;
 }
 
-@container composer-frame (min-width: 720px) {
-  .mail-composer__action-grid {
-    grid-template-columns:
-      minmax(150px, 0.85fr)
-      minmax(230px, 1.35fr)
-      minmax(155px, 0.9fr)
-      minmax(135px, 0.75fr);
+/* Narrow frames: dictate and attach keep their icon, the name moves to the tooltip */
+@container composer-frame (max-width: 760px) {
+  .mail-composer .composer-action--tool .composer-action__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
 @container composer-frame (max-width: 430px) {
-  .mail-composer__action-grid {
-    grid-template-columns: 1fr;
+  .mail-composer .composer-action--primary,
+  .mail-composer .composer-action--ai {
+    flex: 1 1 100%;
   }
 }
 
@@ -6033,10 +6047,6 @@ body.pane-resizing iframe {
   color: var(--ac);
 }
 
-.mail-composer .composer-action--quiet.composer-action--attach {
-  margin-left: 0;
-}
-
 /* Mail actions above the open mail (audit A4/A5): archive, delete,
    unread, flag, forward, each with its key. */
 .mail-actions {
@@ -6071,6 +6081,65 @@ body.pane-resizing iframe {
 .mail-actions__btn:focus-visible {
   outline: 2px solid var(--ac);
   outline-offset: 2px;
+}
+
+.mail-actions__btn--reply {
+  color: var(--ink);
+}
+
+.mail-actions__btn--reply[aria-pressed='true'] {
+  color: var(--ac);
+}
+
+.mail-actions__gap {
+  width: 1px;
+  height: 14px;
+  background: var(--hairline);
+}
+
+/* Classic has the same actions in its command bar (audit E5) */
+[data-layout='classic'] .mail-actions {
+  display: none;
+}
+
+/* Writing space (audit B1/B2): the reply sits above the conversation */
+.reply-card {
+  margin-top: 14px;
+}
+
+.reply-thread-label {
+  margin-top: 22px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.rail-collapse {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  align-self: center;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.rail-collapse:hover {
+  border-color: var(--hairline);
+  color: var(--ink);
+}
+
+.rail-collapse svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
 .mail-actions__btn kbd {

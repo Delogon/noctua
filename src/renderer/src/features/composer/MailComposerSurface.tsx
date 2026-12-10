@@ -65,6 +65,8 @@ interface MailComposerSurfaceProps {
   onSend: () => void
   onRestoreOriginal?: () => void
   onDiscard?: () => void
+  /** Shown instead of discard while there is nothing to lose (reply: closes the editor). */
+  onClose?: () => void
   onErrorMessage: (message: string) => void
   /** ⌘⇧A in the editor: toggle reply scope (Turn 9). Omit = shortcut inactive. */
   onToggleReplyScope?: () => void
@@ -608,62 +610,100 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
 
           {props.securityControl}
 
-          <div className="mail-composer__actions">
-            <div className="mail-composer__action-grid">
+          {/* One primary Send; the owl stays a labelled button; dictation,
+              attachments and formatting are compact (audit B4). */}
+          <div
+            className="mail-composer__actions"
+            role="toolbar"
+            aria-label={t('composerToolbarAria')}
+          >
+            <button
+              type="button"
+              className="composer-action composer-action--primary"
+              onClick={props.onSend}
+              disabled={!props.canSend || busy || listening}
+              aria-keyshortcuts="Meta+Enter Control+Enter"
+            >
+              <span>
+                {props.activity === 'sending'
+                  ? t('composerSending')
+                  : props.variant === 'reply'
+                    ? props.sendRecipientCount && props.sendRecipientCount > 1
+                      ? t('sendToN', { n: props.sendRecipientCount })
+                      : t('composerSendReply')
+                    : props.variant === 'nudge'
+                      ? t('sendNudge')
+                      : t('composerSendMessage')}
+              </span>
+              <kbd>⌘↵</kbd>
+            </button>
+            <button
+              type="button"
+              className="composer-action composer-action--ai"
+              onClick={props.onGenerate}
+              disabled={!canGenerate}
+              aria-keyshortcuts="Meta+J Control+J"
+              title={canGenerate ? undefined : t('composerGenerateHint')}
+            >
+              <span className="composer-action__icon" aria-hidden="true">
+                ✦
+              </span>
+              <span>{t('composerGenerate')}</span>
+              <kbd>⌘J</kbd>
+            </button>
+            <span className="mail-composer__tools">
               <button
                 type="button"
-                className="composer-action composer-action--primary"
-                onClick={props.onSend}
-                disabled={!props.canSend || busy || listening}
-                aria-keyshortcuts="Meta+Enter Control+Enter"
-              >
-                <span>
-                  {props.activity === 'sending'
-                    ? t('composerSending')
-                    : props.variant === 'reply'
-                      ? props.sendRecipientCount && props.sendRecipientCount > 1
-                        ? t('sendToN', { n: props.sendRecipientCount })
-                        : t('composerSendReply')
-                      : props.variant === 'nudge'
-                        ? t('sendNudge')
-                        : t('composerSendMessage')}
-                </span>
-                <kbd>⌘↵</kbd>
-              </button>
-              <button
-                type="button"
-                className="composer-action composer-action--ai"
-                onClick={props.onGenerate}
-                disabled={!canGenerate}
-                aria-keyshortcuts="Meta+J Control+J"
-              >
-                <span className="composer-action__icon" aria-hidden="true">
-                  ✦
-                </span>
-                <span>{t('composerGenerate')}</span>
-                <kbd>⌘J</kbd>
-              </button>
-              <button
-                type="button"
-                className="composer-action"
+                className="composer-action composer-action--tool"
                 data-active={listening}
                 onClick={listening ? props.onStopDictation : props.onStartDictation}
                 disabled={busy}
                 aria-pressed={listening}
                 aria-keyshortcuts="Meta+D Control+D"
+                title={`${listening ? t('composerStopRecording') : t('composerDictate')} (⌘D)`}
               >
                 <span className="composer-action__record-mark" aria-hidden="true" />
-                <span>{listening ? t('composerStopRecording') : t('composerDictate')}</span>
-                <kbd>⌘D</kbd>
+                <span className="composer-action__label">
+                  {listening ? t('composerStopRecording') : t('composerDictate')}
+                </span>
               </button>
+              {canAttach && (
+                <>
+                  <button
+                    type="button"
+                    className="composer-action composer-action--tool composer-action--attach"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={busy || listening}
+                    title={t('composeAttach')}
+                  >
+                    <svg className="composer-action__glyph" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M10.5 4.5 5.6 9.4a1.6 1.6 0 0 0 2.3 2.3l5-5a3 3 0 0 0-4.3-4.3l-5 5a4.4 4.4 0 0 0 6.2 6.2l4-4" />
+                    </svg>
+                    <span className="composer-action__label">{t('composerAttachShort')}</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    hidden
+                    onChange={(event) => {
+                      const files = Array.from(event.target.files ?? [])
+                      event.target.value = ''
+                      if (files.length > 0) props.onAddFiles!(files)
+                    }}
+                  />
+                </>
+              )}
               <button
                 type="button"
-                className="composer-action"
+                className="composer-action composer-action--tool"
                 data-active={showFormatting}
                 onClick={() => setShowFormatting((visible) => !visible)}
                 disabled={busy || listening}
                 aria-pressed={showFormatting}
+                aria-label={t('composerFormat')}
                 aria-keyshortcuts="Meta+Shift+F Control+Shift+F"
+                title={`${t('composerFormat')} (⌘⇧F)`}
               >
                 <span
                   className="composer-action__icon composer-action__icon--format"
@@ -671,51 +711,34 @@ export const MailComposerSurface = forwardRef<MailComposerHandle, MailComposerSu
                 >
                   Aa
                 </span>
-                <span>{t('composerFormat')}</span>
-                <kbd>⌘⇧F</kbd>
               </button>
-            </div>
-            {(canAttach || props.sendNote || (props.onDiscard && props.document.text.trim())) && (
-              <div className="mail-composer__actions-foot">
-                {canAttach && (
-                  <>
-                    <button
-                      type="button"
-                      className="composer-action composer-action--quiet composer-action--attach"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={busy || listening}
-                    >
-                      {t('composeAttach')}
-                    </button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      multiple
-                      hidden
-                      onChange={(event) => {
-                        const files = Array.from(event.target.files ?? [])
-                        event.target.value = ''
-                        if (files.length > 0) props.onAddFiles!(files)
-                      }}
-                    />
-                  </>
-                )}
-                {props.sendNote && (
-                  <span className="mail-composer__send-note" role="status">
-                    {props.sendNote}
-                  </span>
-                )}
-                {props.onDiscard && props.document.text.trim() && (
-                  <button
-                    type="button"
-                    className="composer-action composer-action--quiet"
-                    onClick={props.onDiscard}
-                    disabled={busy || listening}
-                  >
-                    {t('composerDiscard')}
-                  </button>
-                )}
-              </div>
+            </span>
+            {props.sendNote && (
+              <span className="mail-composer__send-note" role="status">
+                {props.sendNote}
+              </span>
+            )}
+            {props.onDiscard && (props.document.text.trim() || attachments.length > 0) ? (
+              <button
+                type="button"
+                className="composer-action composer-action--quiet"
+                onClick={props.onDiscard}
+                disabled={busy || listening}
+              >
+                {t('composerDiscard')}
+              </button>
+            ) : (
+              props.onClose && (
+                <button
+                  type="button"
+                  className="composer-action composer-action--quiet"
+                  onClick={props.onClose}
+                  disabled={busy || listening}
+                  title={`${t('composerClose')} (Esc)`}
+                >
+                  {t('composerClose')}
+                </button>
+              )
             )}
           </div>
         </div>
