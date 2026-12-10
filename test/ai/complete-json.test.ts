@@ -111,7 +111,7 @@ describe('completeJsonWithRepair', () => {
       attempts: 2
     })
     const logged = db
-      .prepare('SELECT sum(input_tokens) i, sum(output_tokens) o FROM ai_usage')
+      .prepare('SELECT sum(input_tokens) i, sum(output_tokens) o FROM ai_usage_log')
       .get() as { i: number; o: number }
     expect(logged).toEqual({ i: 12, o: 7 })
   })
