@@ -17,18 +17,6 @@ import type { CalendarEventInput } from '@shared/calendar-types'
 export function useCalendarAccounts(): UseQueryResult<
   InvokeOutput<'calendar:accounts:list'>['accounts']
 > {
-  const queryClient = useQueryClient()
-  useEffect(() => {
-    const invalidate = (): void => {
-      void queryClient.invalidateQueries({ queryKey: ['calendar', 'accounts'] })
-    }
-    const offState = onPush('calendar:accountState', invalidate)
-    const offChanged = onPush('calendar:changed', invalidate)
-    return () => {
-      offState()
-      offChanged()
-    }
-  }, [queryClient])
   return useQuery({
     queryKey: ['calendar', 'accounts'],
     queryFn: () => invoke('calendar:accounts:list', undefined),
@@ -39,15 +27,6 @@ export function useCalendarAccounts(): UseQueryResult<
 export function useCalendars(
   enabled = true
 ): UseQueryResult<InvokeOutput<'calendar:list'>['calendars']> {
-  const queryClient = useQueryClient()
-  useEffect(
-    () =>
-      onPush('calendar:changed', () => {
-        void queryClient.invalidateQueries({ queryKey: ['calendar', 'list'] })
-        void queryClient.invalidateQueries({ queryKey: ['calendar', 'events'] })
-      }),
-    [queryClient]
-  )
   return useQuery({
     queryKey: ['calendar', 'list'],
     queryFn: () => invoke('calendar:list', {}),

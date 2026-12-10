@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { AccountSummary } from '@shared/types'
 import { invoke } from '@renderer/lib/ipc'
 import { useAccounts } from '@renderer/queries/accounts'
-import { usePaper } from '@renderer/stores/paper'
+import { toast } from '@renderer/stores/toast'
 import { useT } from '@renderer/lib/i18n'
 import { AccountCard } from './AccountCard'
 import { SheetShell } from './SheetShell'
@@ -12,7 +12,6 @@ export function AccountsSheet(): React.JSX.Element {
   const t = useT()
   const queryClient = useQueryClient()
   const accounts = useAccounts()
-  const { toastNow } = usePaper()
   const [addForm, setAddForm] = useState<'gmail' | 'microsoft' | 'imap' | null>(null)
   const [accountName, setAccountName] = useState('')
   const [addr, setAddr] = useState('')
@@ -37,7 +36,7 @@ export function AccountsSheet(): React.JSX.Element {
   // Gmail and Microsoft sign in in the system browser — no password in the app
   const addOauth = (provider: 'microsoft' | 'gmail'): void => {
     if (!accountName.trim()) {
-      toastNow(t('toastAccountNameRequired'))
+      toast.info(t('toastAccountNameRequired'))
       return
     }
     oauthCanceled.current = false
@@ -45,7 +44,7 @@ export function AccountsSheet(): React.JSX.Element {
     const channel = provider === 'microsoft' ? 'accounts:addMicrosoft' : 'accounts:addGoogle'
     void invoke(channel, { accountName: accountName.trim(), syncDays: parsedSyncDays() })
       .then(({ email }) => {
-        toastNow(t('toastConnected', { addr: email }))
+        toast.info(t('toastConnected', { addr: email }))
         setAddForm(null)
         setAccountName('')
         refresh()
@@ -53,7 +52,7 @@ export function AccountsSheet(): React.JSX.Element {
       .catch((err) => {
         // Aborted by the user: the vanished waiting row is feedback enough
         if (oauthCanceled.current) return
-        toastNow(err instanceof Error ? err.message : String(err))
+        toast.info(err instanceof Error ? err.message : String(err))
       })
       .finally(() => setOauthWaiting(null))
   }
@@ -67,11 +66,11 @@ export function AccountsSheet(): React.JSX.Element {
 
   const connectImapish = (provider: 'gmail' | 'imap'): void => {
     if (!accountName.trim()) {
-      toastNow(t('toastAccountNameRequired'))
+      toast.info(t('toastAccountNameRequired'))
       return
     }
     if (!addr.includes('@') || !pass || (provider === 'imap' && !host)) {
-      toastNow(t('toastImapFields'))
+      toast.info(t('toastImapFields'))
       return
     }
     setBusy(true)
@@ -92,7 +91,7 @@ export function AccountsSheet(): React.JSX.Element {
         : {})
     })
       .then(() => {
-        toastNow(t('toastConnected', { addr: addr.trim() }))
+        toast.info(t('toastConnected', { addr: addr.trim() }))
         setAddForm(null)
         setAccountName('')
         setAddr('')
@@ -103,13 +102,13 @@ export function AccountsSheet(): React.JSX.Element {
         setPass('')
         refresh()
       })
-      .catch((err) => toastNow(err instanceof Error ? err.message : String(err)))
+      .catch((err) => toast.info(err instanceof Error ? err.message : String(err)))
       .finally(() => setBusy(false))
   }
 
   const remove = (a: AccountSummary): void => {
     void invoke('accounts:remove', { accountId: a.id }).then(() => {
-      toastNow(t('toastDisconnected', { addr: a.email }))
+      toast.info(t('toastDisconnected', { addr: a.email }))
       refresh()
     })
   }

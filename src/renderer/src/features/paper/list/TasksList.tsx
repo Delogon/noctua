@@ -130,15 +130,13 @@ export function TasksList(): React.JSX.Element {
   const t = useT()
   const openTasks = useTasks('open')
   const doneTasks = useTasks('done')
-  const {
-    selTaskId,
-    setSelTaskId,
-    showOpenTasks,
-    setShowOpenTasks,
-    showCompletedTasks,
-    setShowCompletedTasks,
-    toastNow
-  } = usePaper()
+  const selTaskId = usePaper((s) => s.selTaskId)
+  const setSelTaskId = usePaper((s) => s.setSelTaskId)
+  const showOpenTasks = usePaper((s) => s.showOpenTasks)
+  const setShowOpenTasks = usePaper((s) => s.setShowOpenTasks)
+  const showCompletedTasks = usePaper((s) => s.showCompletedTasks)
+  const setShowCompletedTasks = usePaper((s) => s.setShowCompletedTasks)
+  const toastNow = usePaper((s) => s.toastNow)
   const openRows = openTasks.data?.tasks ?? []
   const completedRows = doneTasks.data?.tasks ?? []
   const completedCount = completedRows.filter((task) => task.status === 'done').length

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@renderer/lib/ipc'
 import { useAccounts } from '@renderer/queries/accounts'
-import { usePaper } from '@renderer/stores/paper'
+import { toast } from '@renderer/stores/toast'
 import { useT } from '@renderer/lib/i18n'
 import { useStyleMeta, useStyleProfile } from '@renderer/features/paper/useVoiceTag'
 import {
@@ -18,7 +18,6 @@ function VoiceCard({ account }: { account: AccountSummary }): React.JSX.Element 
   const queryClient = useQueryClient()
   const profile = useStyleProfile(account.id)
   const meta = useStyleMeta(account.id)
-  const { toastNow } = usePaper()
   const [training, setTraining] = useState(false)
   const [pct, setPct] = useState(0)
   // Honestly failed retraining (Design 3e): real error text, no 100 %
@@ -80,7 +79,7 @@ function VoiceCard({ account }: { account: AccountSummary }): React.JSX.Element 
       .then(({ ok, reason }) => {
         if (ok) {
           setPct(100)
-          toastNow(t('toastVoiceRefreshed'))
+          toast.info(t('toastVoiceRefreshed'))
           void queryClient.invalidateQueries({ queryKey: ['styleProfile', account.id] })
           void queryClient.invalidateQueries({ queryKey: ['styleMeta', account.id] })
           setTimeout(() => {
@@ -107,7 +106,7 @@ function VoiceCard({ account }: { account: AccountSummary }): React.JSX.Element 
     setPreview(null)
     void invoke('ai:stylePreview', { accountId: account.id })
       .then(({ text }) => setPreview(text))
-      .catch((err) => toastNow(err instanceof Error ? err.message : String(err)))
+      .catch((err) => toast.info(err instanceof Error ? err.message : String(err)))
       .finally(() => setPreviewing(false))
   }
 

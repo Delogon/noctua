@@ -67,7 +67,8 @@ export function ComposeSheet(): React.JSX.Element {
   const t = useT()
   const accounts = useAccounts()
   const beginSend = useSendState((state) => state.begin)
-  const { toastNow, setView } = usePaper()
+  const toastNow = usePaper((s) => s.toastNow)
+  const setView = usePaper((s) => s.setView)
 
   const [fromId, setFromId] = useState<number | null>(null)
   const [to, setTo] = useState<string[]>([])

@@ -7,7 +7,8 @@ import { nextSelectionIndex, usePaperMove } from './list-helpers'
 
 export function SettingsList(): React.JSX.Element {
   const t = useT()
-  const { setSel, setSetSel } = usePaper()
+  const setSel = usePaper((s) => s.setSel)
+  const setSetSel = usePaper((s) => s.setSetSel)
   const accounts = useAccounts()
   const orStatus = useOrKeyStatus()
   const models = useModels()

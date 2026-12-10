@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePaper } from '@renderer/stores/paper'
 import { useOwl, owlPhase, type OwlDraftMessage } from '@renderer/stores/owl'
+import { toast } from '@renderer/stores/toast'
 import { useDictation } from '@renderer/lib/useDictation'
 import { DictationStrip } from '@renderer/components/DictationStrip'
 import { invoke, onPush } from '@renderer/lib/ipc'
@@ -48,7 +49,6 @@ function StreamCaret(): React.JSX.Element {
 export function OwlView(): React.JSX.Element {
   const t = useT()
   const lang = useI18n((s) => s.lang)
-  const paper = usePaper()
   const owl = useOwl()
   const orStatus = useOrKeyStatus()
   const save = useSaveOwlConversation()
@@ -61,7 +61,7 @@ export function OwlView(): React.JSX.Element {
       setSelection({ id: null, manual: false })
       requestAnimationFrame(() => inputRef.current?.focus())
     },
-    onError: (message) => paper.toastNow(message)
+    onError: (message) => toast.info(message)
   })
   const scrollRef = useRef<HTMLDivElement>(null)
   const [selection, setSelection] = useState<{ id: string | null; manual: boolean }>({
@@ -156,17 +156,19 @@ export function OwlView(): React.JSX.Element {
 
   /** Exact jump logic of the old palette: view, visible mailbox, thread. */
   const jumpToThread = (threadKey: string, mailbox?: SemanticSearchHit['mailbox']): void => {
-    paper.setView('inbox')
+    const st = usePaper.getState()
+    st.setView('inbox')
     // Archive/custom folders have no tab of their own: switch neutrally to the inbox;
     // setMbox clears the selection, so set the thread afterwards.
-    paper.setMbox((mailbox ? visibleMailboxForSearchHit(mailbox) : null) ?? 'inbox')
-    paper.setSelThreadKey(threadKey)
+    st.setMbox((mailbox ? visibleMailboxForSearchHit(mailbox) : null) ?? 'inbox')
+    st.setSelThreadKey(threadKey)
   }
 
   /** Deep link of the sleeping owl: Settings → Intelligence. */
   const openIntelSettings = (): void => {
-    paper.setView('settings')
-    paper.setSetSel('intel')
+    const st = usePaper.getState()
+    st.setView('settings')
+    st.setSetSel('intel')
   }
 
   /** Ask a question — without a key it must neither throw nor silently fizzle. */

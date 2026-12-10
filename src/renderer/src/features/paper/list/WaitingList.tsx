@@ -8,7 +8,8 @@ import { nextSelectionIndex, usePaperMove, useScrollToSelected } from './list-he
 export function WaitingList(): React.JSX.Element {
   const t = useT()
   const followups = useFollowups()
-  const { selWaitingId, setSelWaitingId } = usePaper()
+  const selWaitingId = usePaper((s) => s.selWaitingId)
+  const setSelWaitingId = usePaper((s) => s.setSelWaitingId)
   const items = followups.data ?? []
   const sel = items.find((w) => w.messageId === selWaitingId) ?? items[0]
   const listRef = useScrollToSelected(selWaitingId)

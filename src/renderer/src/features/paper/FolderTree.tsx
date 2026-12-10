@@ -65,7 +65,10 @@ export function FolderTree({
   showUserFolders: boolean
 }): React.JSX.Element {
   const t = useT()
-  const { filter, mbox, folderId, openFolder } = usePaper()
+  const filter = usePaper((s) => s.filter)
+  const mbox = usePaper((s) => s.mbox)
+  const folderId = usePaper((s) => s.folderId)
+  const openFolder = usePaper((s) => s.openFolder)
   const accounts = useAccounts()
   const folders = useFolders()
   const counts = useMboxCounts(null)

@@ -13,6 +13,7 @@ import { useThreads } from '@renderer/queries/threads'
 import { useFollowups } from '@renderer/queries/followups'
 import { useAccounts } from '@renderer/queries/accounts'
 import { useUiStore } from '@renderer/stores/ui'
+import { toast } from '@renderer/stores/toast'
 import { accountLabels } from '@renderer/lib/accountLabels'
 import { accountHotkeyForIndex } from '@renderer/keyboard/account-hotkeys'
 import { useDictation } from '@renderer/lib/useDictation'
@@ -39,8 +40,11 @@ export function PaperPalette(): React.JSX.Element | null {
 function PaperPaletteOpen(): React.JSX.Element {
   const t = useT()
   const { lang, setLang } = useI18n()
-  const paper = usePaper()
-  const threads = useThreads(paper.filter, paper.mbox, paper.folderId)
+  const filter = usePaper((s) => s.filter)
+  const mbox = usePaper((s) => s.mbox)
+  const folderId = usePaper((s) => s.folderId)
+  const selThreadKey = usePaper((s) => s.selThreadKey)
+  const threads = useThreads(filter, mbox, folderId)
   const followups = useFollowups()
   const accounts = useAccounts()
   const setAddAccountOpen = useUiStore((s) => s.setAddAccountOpen)
@@ -56,7 +60,7 @@ function PaperPaletteOpen(): React.JSX.Element {
       setSelection({ id: null, manual: false })
       requestAnimationFrame(() => inputRef.current?.focus())
     },
-    onError: (message) => paper.toastNow(message)
+    onError: (message) => toast.info(message)
   })
 
   useEffect(() => {
@@ -65,7 +69,16 @@ function PaperPaletteOpen(): React.JSX.Element {
   }, [])
 
   const cmds = useMemo((): Cmd[] => {
-    const sel = threads.data?.find((th) => th.threadKey === paper.selThreadKey) ?? threads.data?.[0]
+    const dispatchMailAction = (action: string): void => {
+      const st = usePaper.getState()
+      if (st.view === 'inbox') {
+        window.dispatchEvent(new CustomEvent('paper:mail', { detail: action }))
+      } else {
+        st.queueMailAction(action)
+        st.setView('inbox')
+      }
+    }
+    const sel = threads.data?.find((th) => th.threadKey === selThreadKey) ?? threads.data?.[0]
     const list: Cmd[] = []
     for (const w of followups.data ?? []) {
       list.push({
@@ -74,22 +87,20 @@ function PaperPaletteOpen(): React.JSX.Element {
         note: w.daysWaiting === 0 ? t('today') : t('daysSilent', { d: w.daysWaiting }),
         key: '↵',
         act: () => {
-          paper.setView('waiting')
-          paper.setSelWaitingId(w.messageId)
+          const st = usePaper.getState()
+          st.setView('waiting')
+          st.setSelWaitingId(w.messageId)
         }
       })
     }
     if (sel) {
-      if (paper.mbox === 'inbox') {
+      if (mbox === 'inbox') {
         list.push({
           id: 'dictate',
           label: t('cmdDictate', { name: sel.fromNames[0] ?? '?' }),
           note: t('cmdHeroMove'),
           key: '⌘D',
-          act: () => {
-            paper.setView('inbox')
-            window.dispatchEvent(new CustomEvent('paper:mail', { detail: 'dictate' }))
-          }
+          act: () => dispatchMailAction('dictate')
         })
       }
       list.push({
@@ -97,15 +108,15 @@ function PaperPaletteOpen(): React.JSX.Element {
         label: t('cmdSummarize'),
         note: t('cmdOwlsGist'),
         key: '⇧s',
-        act: () => window.dispatchEvent(new CustomEvent('paper:mail', { detail: 'summarize' }))
+        act: () => dispatchMailAction('summarize')
       })
-      if (paper.mbox === 'inbox' && sel.taskState === 'suggested') {
+      if (mbox === 'inbox' && sel.taskState === 'suggested') {
         list.push({
           id: 'task-accept',
           label: t('cmdAcceptTask'),
           note: sel.suggestedTask?.due ?? '',
           key: 't',
-          act: () => window.dispatchEvent(new CustomEvent('paper:mail', { detail: 'taskAccept' }))
+          act: () => dispatchMailAction('taskAccept')
         })
       }
     }
@@ -114,43 +125,44 @@ function PaperPaletteOpen(): React.JSX.Element {
       label: t('cmdCompose'),
       note: '',
       key: '⌘N',
-      act: () => paper.setView('compose')
+      act: () => usePaper.getState().setView('compose')
     })
     list.push({
       id: 'go-inbox',
       label: t('cmdGoInbox'),
       note: '',
       key: '⌘1',
-      act: () => paper.setView('inbox')
+      act: () => usePaper.getState().setView('inbox')
     })
     list.push({
       id: 'go-waiting',
       label: t('cmdGoWaiting'),
       note: t('cmdOpen', { n: followups.data?.length ?? 0 }),
       key: '⌘2',
-      act: () => paper.setView('waiting')
+      act: () => usePaper.getState().setView('waiting')
     })
     list.push({
       id: 'go-tasks',
       label: t('cmdGoTasks'),
       note: '',
       key: '⌘3',
-      act: () => paper.setView('tasks')
+      act: () => usePaper.getState().setView('tasks')
     })
     list.push({
       id: 'go-calendar',
       label: t('cmdGoCalendar'),
       note: '',
       key: '⌘4',
-      act: () => paper.setView('calendar')
+      act: () => usePaper.getState().setView('calendar')
     })
     list.push({
       id: 'style',
       label: t('cmdYourStyle'),
       note: t('cmdOnePerAddress'),
       act: () => {
-        paper.setView('settings')
-        paper.setSetSel('style')
+        const st = usePaper.getState()
+        st.setView('settings')
+        st.setSetSel('style')
       }
     })
     list.push({
@@ -159,8 +171,9 @@ function PaperPaletteOpen(): React.JSX.Element {
       note: t('cmdSigNote'),
       key: '',
       act: () => {
-        paper.setView('settings')
-        paper.setSetSel('sig')
+        const st = usePaper.getState()
+        st.setView('settings')
+        st.setSetSel('sig')
       }
     })
     const labels = accountLabels(accounts.data ?? [])
@@ -169,7 +182,7 @@ function PaperPaletteOpen(): React.JSX.Element {
       label: t('cmdFilterAll'),
       note: '',
       key: '0',
-      act: () => paper.setFilter(null)
+      act: () => usePaper.getState().setFilter(null)
     })
     ;(accounts.data ?? []).forEach((a, index) => {
       list.push({
@@ -177,7 +190,7 @@ function PaperPaletteOpen(): React.JSX.Element {
         label: t('cmdFilterOnly', { name: (labels.get(a.id) ?? '?').toLowerCase() }),
         note: '',
         key: accountHotkeyForIndex(index) ?? '',
-        act: () => paper.setFilter(a.id)
+        act: () => usePaper.getState().setFilter(a.id)
       })
     })
     list.push({
@@ -186,8 +199,9 @@ function PaperPaletteOpen(): React.JSX.Element {
       note: '',
       key: '',
       act: () => {
-        paper.setView('inbox')
-        paper.setMbox('inbox')
+        const st = usePaper.getState()
+        st.setView('inbox')
+        st.setMbox('inbox')
       }
     })
     list.push({
@@ -196,8 +210,9 @@ function PaperPaletteOpen(): React.JSX.Element {
       note: '',
       key: '',
       act: () => {
-        paper.setView('inbox')
-        paper.setMbox('sent')
+        const st = usePaper.getState()
+        st.setView('inbox')
+        st.setMbox('sent')
       }
     })
     list.push({
@@ -206,8 +221,9 @@ function PaperPaletteOpen(): React.JSX.Element {
       note: t('cmdFolderSpamNote'),
       key: '',
       act: () => {
-        paper.setView('inbox')
-        paper.setMbox('spam')
+        const st = usePaper.getState()
+        st.setView('inbox')
+        st.setMbox('spam')
       }
     })
     list.push({
@@ -217,7 +233,7 @@ function PaperPaletteOpen(): React.JSX.Element {
       key: '',
       act: () => {
         void invoke('sync:trigger', undefined).catch(() => {})
-        paper.toastNow(t('toastRefreshing'))
+        toast.info(t('toastRefreshing'))
       }
     })
     list.push({
@@ -225,7 +241,7 @@ function PaperPaletteOpen(): React.JSX.Element {
       label: t('cmdOpenSettings'),
       note: t('cmdSettingsNote'),
       key: '⌘,',
-      act: () => paper.setView('settings')
+      act: () => usePaper.getState().setView('settings')
     })
     list.push({
       id: 'add-account',
@@ -240,8 +256,9 @@ function PaperPaletteOpen(): React.JSX.Element {
       note: '',
       key: '',
       act: () => {
-        paper.setView('settings')
-        paper.setSetSel('intel')
+        const st = usePaper.getState()
+        st.setView('settings')
+        st.setSetSel('intel')
       }
     })
     list.push({
@@ -250,8 +267,9 @@ function PaperPaletteOpen(): React.JSX.Element {
       note: t('cmdTechNote'),
       key: '',
       act: () => {
-        paper.setView('settings')
-        paper.setSetSel('tech')
+        const st = usePaper.getState()
+        st.setView('settings')
+        st.setSetSel('tech')
       }
     })
     list.push({
@@ -261,7 +279,7 @@ function PaperPaletteOpen(): React.JSX.Element {
       key: '/',
       act: () => {
         // Bridge for old muscle memory: mail search now lives with the owl
-        paper.setView('chat')
+        usePaper.getState().setView('chat')
         useOwl.getState().requestFocus()
       }
     })
@@ -270,7 +288,7 @@ function PaperPaletteOpen(): React.JSX.Element {
       label: t('cmdShortcuts'),
       note: '',
       key: '?',
-      act: () => paper.setHelpOpen(true)
+      act: () => usePaper.getState().setHelpOpen(true)
     })
     list.push({
       id: 'language',
@@ -279,7 +297,7 @@ function PaperPaletteOpen(): React.JSX.Element {
       key: '',
       act: () => {
         setLang(lang === 'de' ? 'en' : 'de')
-        paper.toastNow(t('toastLangSwitched'))
+        toast.info(t('toastLangSwitched'))
       }
     })
     list.push({
@@ -287,10 +305,20 @@ function PaperPaletteOpen(): React.JSX.Element {
       label: t('cmdReplayOnboarding'),
       note: '',
       key: '',
-      act: () => paper.setOnboarding(true)
+      act: () => usePaper.getState().setOnboarding(true)
     })
     return list
-  }, [threads.data, followups.data, accounts.data, paper, t, lang, setLang, setAddAccountOpen])
+  }, [
+    threads.data,
+    followups.data,
+    accounts.data,
+    mbox,
+    selThreadKey,
+    t,
+    lang,
+    setLang,
+    setAddAccountOpen
+  ])
 
   // Since mail search lives in the Owl view (/), the palette only filters
   // commands — no mode routing, no debounce, no skeletons.
@@ -315,7 +343,7 @@ function PaperPaletteOpen(): React.JSX.Element {
   const activeEntry = entries[activeIndex]
 
   const run = (entry: { command: Cmd }): void => {
-    paper.setPaletteOpen(false)
+    usePaper.getState().setPaletteOpen(false)
     entry.command.act()
   }
 
@@ -362,7 +390,7 @@ function PaperPaletteOpen(): React.JSX.Element {
   )
 
   return (
-    <div className="scrim" onClick={() => paper.setPaletteOpen(false)}>
+    <div className="scrim" onClick={() => usePaper.getState().setPaletteOpen(false)}>
       <div
         className="overlay-card palette-card"
         role="dialog"
@@ -410,7 +438,7 @@ function PaperPaletteOpen(): React.JSX.Element {
                 e.preventDefault()
                 if (activeEntry) run(activeEntry)
               } else if (e.key === 'Escape') {
-                paper.setPaletteOpen(false)
+                usePaper.getState().setPaletteOpen(false)
               }
               e.stopPropagation()
             }}

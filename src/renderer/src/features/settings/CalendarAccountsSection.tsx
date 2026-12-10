@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { cleanIpcError, invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
 import { hhmm } from '@renderer/features/calendar/format'
-import { usePaper } from '@renderer/stores/paper'
+import { toast } from '@renderer/stores/toast'
 import { useAccounts } from '@renderer/queries/accounts'
 import { useCalendarAccounts, useCalendars } from '@renderer/queries/calendar'
 import { AddressBooksPanel } from './AddressBooksPanel'
@@ -96,7 +96,6 @@ export function CalendarAccountsSection(): React.JSX.Element {
 function AddCalendarForm({ onDone }: { onDone: () => void }): React.JSX.Element {
   const t = useT()
   const queryClient = useQueryClient()
-  const { toastNow } = usePaper()
   const mailAccounts = useAccounts()
   const [name, setName] = useState('')
   const [server, setServer] = useState('')
@@ -161,7 +160,7 @@ function AddCalendarForm({ onDone }: { onDone: () => void }): React.JSX.Element 
       name: name.trim() || host(server.includes('://') ? server : `https://${server}`)
     })
       .then((res) => {
-        toastNow(t('calConnected', { n: res.calendarCount }))
+        toast.info(t('calConnected', { n: res.calendarCount }))
         void queryClient.invalidateQueries({ queryKey: ['calendar'] })
         onDone()
       })
@@ -291,13 +290,20 @@ function CalendarAccountCard({
 }): React.JSX.Element {
   const t = useT()
   const queryClient = useQueryClient()
-  const { toastNow } = usePaper()
   const [pwOpen, setPwOpen] = useState(false)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [armed, setArmed] = useState(false)
+  const armTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const failed = account.state === 'error' || account.state === 'needs-reauth'
+
+  useEffect(
+    () => () => {
+      if (armTimerRef.current) clearTimeout(armTimerRef.current)
+    },
+    []
+  )
 
   const refreshAll = (): void => {
     void queryClient.invalidateQueries({ queryKey: ['calendar'] })
@@ -311,7 +317,7 @@ function CalendarAccountCard({
       .then(() => {
         setPwOpen(false)
         setPassword('')
-        toastNow(t('toastCredUpdated'))
+        toast.info(t('toastCredUpdated'))
         refreshAll()
       })
       .catch((err) => setError(errText(err)))
@@ -322,7 +328,7 @@ function CalendarAccountCard({
     setBusy(true)
     setError(null)
     invoke('calendar:accounts:test', { accountId: account.id })
-      .then((r) => toastNow(t('calTestOk', { n: r.calendarCount })))
+      .then((r) => toast.info(t('calTestOk', { n: r.calendarCount })))
       .catch((err) => setError(errText(err)))
       .finally(() => setBusy(false))
   }
@@ -330,8 +336,16 @@ function CalendarAccountCard({
   const remove = (): void => {
     if (!armed) {
       setArmed(true)
-      setTimeout(() => setArmed(false), 5000)
+      if (armTimerRef.current) clearTimeout(armTimerRef.current)
+      armTimerRef.current = setTimeout(() => {
+        armTimerRef.current = null
+        setArmed(false)
+      }, 5000)
       return
+    }
+    if (armTimerRef.current) {
+      clearTimeout(armTimerRef.current)
+      armTimerRef.current = null
     }
     void invoke('calendar:accounts:remove', { accountId: account.id })
       .then(refreshAll)

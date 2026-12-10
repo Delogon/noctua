@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import {
   useMutation,
   useQuery,
@@ -6,18 +5,10 @@ import {
   type UseMutationResult,
   type UseQueryResult
 } from '@tanstack/react-query'
-import { invoke, onPush } from '@renderer/lib/ipc'
+import { invoke } from '@renderer/lib/ipc'
 import type { InvokeInput, InvokeOutput } from '@shared/ipc-contract'
 
 export function useAccounts(): UseQueryResult<InvokeOutput<'accounts:list'>['accounts']> {
-  const queryClient = useQueryClient()
-  useEffect(
-    () =>
-      onPush('sync:state', () => {
-        void queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      }),
-    [queryClient]
-  )
   return useQuery({
     queryKey: ['accounts'],
     queryFn: () => invoke('accounts:list', undefined),

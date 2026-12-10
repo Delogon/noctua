@@ -9,7 +9,7 @@ import {
   useTaskAssignments,
   type AiTaskName
 } from '@renderer/queries/intel'
-import { usePaper } from '@renderer/stores/paper'
+import { toast } from '@renderer/stores/toast'
 import { useT } from '@renderer/lib/i18n'
 import { OwlGlyph } from '@renderer/components/paper/OwlGlyph'
 import {
@@ -467,7 +467,6 @@ function TasksAutoCard(): React.JSX.Element {
 export function IntelSheet(): React.JSX.Element {
   const t = useT()
   const queryClient = useQueryClient()
-  const { toastNow } = usePaper()
   const orStatus = useOrKeyStatus()
   const accounts = useAccounts()
   const [key, setKey] = useState('')
@@ -491,12 +490,12 @@ export function IntelSheet(): React.JSX.Element {
   const saveKey = (): void => {
     const k = key.trim()
     if (!k.startsWith('sk-or-') || k.length <= 14) {
-      toastNow(t('toastKeyInvalid'))
+      toast.info(t('toastKeyInvalid'))
       return
     }
     void invoke('secrets:set', { key: 'openrouter.apiKey', value: k }).then(() => {
       setKey('')
-      toastNow(t('toastKeySaved'))
+      toast.info(t('toastKeySaved'))
       void queryClient.invalidateQueries({ queryKey: ['ai'] })
       void resumeStyleTraining()
     })
@@ -512,7 +511,7 @@ export function IntelSheet(): React.JSX.Element {
     const profileId = assignments.data?.[task].profileId ?? 'openrouter'
     void invoke('ai:tasks:set', { task, profileId, model: id }).then(() => {
       const model = id.split('/')[1] ?? id
-      toastNow(
+      toast.info(
         kind === 'scan'
           ? t('toastScanModel', { model })
           : kind === 'write'

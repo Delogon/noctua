@@ -45,3 +45,18 @@ describe('Paper-Store Ordneransicht', () => {
     expect(usePaper.getState().folderId).toBeNull()
   })
 })
+
+describe('Paper-Store Cross-View Mail Actions', () => {
+  beforeEach(() => {
+    usePaper.setState({ pendingMailAction: null })
+  })
+
+  it('queues and consumes a pending mail action exactly once', () => {
+    usePaper.getState().queueMailAction('dictate')
+    expect(usePaper.getState().pendingMailAction).toBe('dictate')
+
+    expect(usePaper.getState().consumeMailAction()).toBe('dictate')
+    expect(usePaper.getState().pendingMailAction).toBeNull()
+    expect(usePaper.getState().consumeMailAction()).toBeNull()
+  })
+})

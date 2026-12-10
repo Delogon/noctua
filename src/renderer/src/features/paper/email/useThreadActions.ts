@@ -52,6 +52,8 @@ export function useThreadActions({
   const setSelThreadKey = usePaper((s) => s.setSelThreadKey)
   const resetComp = usePaper((s) => s.resetComp)
   const toastNow = usePaper((s) => s.toastNow)
+  const pendingMailAction = usePaper((s) => s.pendingMailAction)
+  const consumeMailAction = usePaper((s) => s.consumeMailAction)
   const overrideMenuOpen = useUiStore((s) => s.overrideMenuOpen)
   const setOverrideMenuOpen = useUiStore((s) => s.setOverrideMenuOpen)
 
@@ -239,10 +241,8 @@ export function useThreadActions({
     cancelTransient
   } = composerActions
 
-  // Keymap actions (custom events from keymap.ts)
-  useEffect(() => {
-    const onAction = (e: Event): void => {
-      const action = (e as CustomEvent<string>).detail
+  const handleMailAction = useCallback(
+    (action: string): void => {
       const c = usePaper.getState().comp
       if (action === 'dictate') {
         if (c.mode === 'listening') finishListening()
@@ -281,34 +281,49 @@ export function useThreadActions({
           resetComp()
         }
       }
+    },
+    [
+      finishListening,
+      startDictation,
+      sendDraft,
+      archive,
+      stageRemoval,
+      toggleRead,
+      toggleFlag,
+      forward,
+      removeThread,
+      notSpam,
+      manualReply,
+      replyAllReply,
+      redraft,
+      elaborate,
+      undoArchive,
+      decideTask,
+      cancelTransient,
+      threadKey,
+      resetComp,
+      listItem,
+      setOverrideMenuOpen,
+      toastNow,
+      t
+    ]
+  )
+
+  // Keymap actions (custom events from keymap.ts)
+  useEffect(() => {
+    const onAction = (e: Event): void => {
+      handleMailAction((e as CustomEvent<string>).detail)
     }
     window.addEventListener('paper:mail', onAction)
     return () => window.removeEventListener('paper:mail', onAction)
-  }, [
-    finishListening,
-    startDictation,
-    sendDraft,
-    archive,
-    stageRemoval,
-    toggleRead,
-    toggleFlag,
-    forward,
-    removeThread,
-    notSpam,
-    manualReply,
-    replyAllReply,
-    redraft,
-    elaborate,
-    undoArchive,
-    decideTask,
-    cancelTransient,
-    threadKey,
-    resetComp,
-    listItem,
-    setOverrideMenuOpen,
-    toastNow,
-    t
-  ])
+  }, [handleMailAction])
+
+  // Deferred cross-view commands queued before EmailSheet mounted (e.g. from command palette)
+  useEffect(() => {
+    if (!pendingMailAction) return
+    const action = consumeMailAction()
+    if (action) handleMailAction(action)
+  }, [pendingMailAction, consumeMailAction, handleMailAction])
 
   // Close the override menu when the thread disappears or the view
   // changes — a stuck open state would block the single-key shortcuts.

@@ -41,7 +41,8 @@ export function WaitingSheet(): React.JSX.Element {
   const followups = useFollowups()
   const accounts = useAccounts()
   const beginSend = useSendState((st) => st.begin)
-  const { selWaitingId, toastNow } = usePaper()
+  const selWaitingId = usePaper((s) => s.selWaitingId)
+  const toastNow = usePaper((s) => s.toastNow)
 
   const items = followups.data ?? []
   const sel = items.find((w) => w.messageId === selWaitingId) ?? items[0]

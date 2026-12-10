@@ -13,15 +13,13 @@ export function TaskSheet(): React.JSX.Element {
   const t = useT()
   const openTasks = useTasks('open')
   const doneTasks = useTasks('done')
-  const {
-    selTaskId,
-    setSelTaskId,
-    showOpenTasks,
-    showCompletedTasks,
-    setView,
-    setSelThreadKey,
-    toastNow
-  } = usePaper()
+  const selTaskId = usePaper((s) => s.selTaskId)
+  const setSelTaskId = usePaper((s) => s.setSelTaskId)
+  const showOpenTasks = usePaper((s) => s.showOpenTasks)
+  const showCompletedTasks = usePaper((s) => s.showCompletedTasks)
+  const setView = usePaper((s) => s.setView)
+  const setSelThreadKey = usePaper((s) => s.setSelThreadKey)
+  const toastNow = usePaper((s) => s.toastNow)
   const taskMutationPending = useRef(false)
   const all = useMemo(
     () =>

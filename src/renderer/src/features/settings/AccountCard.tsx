@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { contrastOn, PASTEL_COLORS, type AccountSummary } from '@shared/types'
 import { invoke } from '@renderer/lib/ipc'
-import { usePaper } from '@renderer/stores/paper'
+import { toast } from '@renderer/stores/toast'
 import { rowTime, useI18n, useT } from '@renderer/lib/i18n'
 import {
   confirmAfter,
@@ -48,18 +48,17 @@ function CredentialsRow({
 }): React.JSX.Element {
   const t = useT()
   const queryClient = useQueryClient()
-  const { toastNow } = usePaper()
   const oauth = account.credentialType === 'oauth-google' || account.credentialType === 'oauth-ms'
   const [open, setOpen] = useState(false)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const done = (toast: string): void => {
+  const done = (message: string): void => {
     setBusy(false)
     setOpen(false)
     setPassword('')
-    toastNow(toast)
+    toast.info(message)
     void queryClient.invalidateQueries({ queryKey: ['accounts'] })
   }
   const fail = (err: unknown): void => {
@@ -329,7 +328,6 @@ function AccountRowActions({
 function SyncRangeRow({ account }: { account: AccountSummary }): React.JSX.Element {
   const t = useT()
   const queryClient = useQueryClient()
-  const { toastNow } = usePaper()
   const value = account.syncDays === null ? '' : String(account.syncDays)
   const known = ['', '30', '90', '365', '0'].includes(value)
 
@@ -337,10 +335,10 @@ function SyncRangeRow({ account }: { account: AccountSummary }): React.JSX.Eleme
     const syncDays = raw === '' ? null : Number(raw)
     void invoke('accounts:update', { accountId: account.id, syncDays })
       .then(() => {
-        toastNow(t('toastSyncRange'))
+        toast.info(t('toastSyncRange'))
         void queryClient.invalidateQueries({ queryKey: ['accounts'] })
       })
-      .catch((err) => toastNow(err instanceof Error ? err.message : String(err)))
+      .catch((err) => toast.info(err instanceof Error ? err.message : String(err)))
   }
 
   return (
@@ -368,7 +366,6 @@ function SyncRangeRow({ account }: { account: AccountSummary }): React.JSX.Eleme
 function AccountNameEditor({ account }: { account: AccountSummary }): React.JSX.Element {
   const t = useT()
   const queryClient = useQueryClient()
-  const { toastNow } = usePaper()
   const initialName = account.accountName ?? ''
   const [value, setValue] = useState(initialName)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle')
@@ -404,7 +401,7 @@ function AccountNameEditor({ account }: { account: AccountSummary }): React.JSX.
           setValue(savedValue.current)
           latestValue.current = savedValue.current
           setSaveState('idle')
-          toastNow(error instanceof Error ? error.message : String(error))
+          toast.info(error instanceof Error ? error.message : String(error))
         }
       }
     })
@@ -427,7 +424,7 @@ function AccountNameEditor({ account }: { account: AccountSummary }): React.JSX.
       setValue(savedValue.current)
       latestValue.current = savedValue.current
       setSaveState('idle')
-      toastNow(t('toastAccountNameRequired'))
+      toast.info(t('toastAccountNameRequired'))
       return
     }
     persist(accountName)

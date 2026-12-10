@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { cleanIpcError, invoke } from '@renderer/lib/ipc'
 import { useT } from '@renderer/lib/i18n'
-import { usePaper } from '@renderer/stores/paper'
+import { toast } from '@renderer/stores/toast'
 import { useTasksSyncSettings } from '@renderer/queries/tasks'
 
 // Settings → Accounts: „Aufgaben synchronisieren mit …“ (Phase 3.2). One
@@ -11,7 +11,6 @@ import { useTasksSyncSettings } from '@renderer/queries/tasks'
 export function TasksSyncSection(): React.JSX.Element | null {
   const t = useT()
   const queryClient = useQueryClient()
-  const { toastNow } = usePaper()
   const settings = useTasksSyncSettings()
   const [busy, setBusy] = useState(false)
   const lists = settings.data?.lists ?? []
@@ -22,7 +21,7 @@ export function TasksSyncSection(): React.JSX.Element | null {
     setBusy(true)
     invoke('tasks:sync:set', { calendarId: value === '' ? null : Number(value) })
       .catch((err: unknown) =>
-        toastNow(cleanIpcError(err instanceof Error ? err.message : String(err)))
+        toast.info(cleanIpcError(err instanceof Error ? err.message : String(err)))
       )
       .finally(() => {
         setBusy(false)

@@ -14,6 +14,7 @@ import { useOutboxEchoLifecycle } from '@renderer/stores/send'
 import { useTaskInvalidation } from '@renderer/queries/tasks'
 import { useFollowupInvalidation } from '@renderer/queries/followups'
 import { useCalendarLive } from '@renderer/queries/calendar'
+import { useIpcQueryInvalidation } from '@renderer/queries/useIpcQueryInvalidation'
 import { installPaperKeymap } from '@renderer/keyboard/keymap'
 import { initLanguage, t, useT } from '@renderer/lib/i18n'
 import { toast } from '@renderer/stores/toast'
@@ -163,6 +164,7 @@ function App(): React.JSX.Element {
   useTaskInvalidation()
   useFollowupInvalidation()
   useCalendarLive()
+  useIpcQueryInvalidation()
   useOutboxEchoLifecycle()
 
   useEffect(
