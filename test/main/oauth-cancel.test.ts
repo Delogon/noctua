@@ -30,6 +30,20 @@ describe('cancelGoogleLogin', () => {
   it('false, wenn gerade kein Login wartet', () => {
     expect(cancelGoogleLogin()).toBe(false)
   })
+
+  it('bricht einen vorherigen wartenden Google-Login sauber ab, wenn ein zweiter gestartet wird', async () => {
+    db = createTestDb()
+    vi.mocked(shell.openExternal).mockClear()
+    const first = googleInteractiveLogin()
+    await vi.waitFor(() => expect(shell.openExternal).toHaveBeenCalledTimes(1))
+
+    const second = googleInteractiveLogin()
+    await expect(first).rejects.toThrow(/abgebrochen/)
+    await vi.waitFor(() => expect(shell.openExternal).toHaveBeenCalledTimes(2))
+
+    expect(cancelGoogleLogin()).toBe(true)
+    await expect(second).rejects.toThrow(/abgebrochen/)
+  })
 })
 
 describe('cancelMsLogin', () => {
@@ -119,5 +133,29 @@ describe('CancelableLoopbackClient (msal-Loopback mit Abbruchpfad)', () => {
     )
     client.cancel('Microsoft-Anmeldung abgebrochen')
     expect((await outcome)?.message).toMatch(/abgebrochen/)
+  })
+
+  it('unterstützt host + callbackPath (/callback): 404 für fremde Pfade, 302 auf / und HTML auf /', async () => {
+    const client = new CancelableLoopbackClient({ host: '127.0.0.1', callbackPath: '/callback' })
+    const listener = client.listenForAuthCode('OK-GOOGLE', 'ERR-GOOGLE')
+    const uri = await client.waitForRedirectUri()
+    const parsed = new URL(uri)
+    expect(uri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/)
+
+    const unknownRes = await fetch(`http://127.0.0.1:${parsed.port}/other`)
+    expect(unknownRes.status).toBe(404)
+
+    const cbRes = await fetch(`http://127.0.0.1:${parsed.port}/callback?code=c1&state=s1`, {
+      redirect: 'manual'
+    })
+    expect(cbRes.status).toBe(302)
+    expect(cbRes.headers.get('location')).toBe(`http://127.0.0.1:${parsed.port}/`)
+    await expect(listener).resolves.toMatchObject({ code: 'c1', state: 's1' })
+
+    const rootRes = await fetch(`http://127.0.0.1:${parsed.port}/`)
+    expect(rootRes.status).toBe(200)
+    expect(await rootRes.text()).toBe('OK-GOOGLE')
+
+    client.closeServer()
   })
 })

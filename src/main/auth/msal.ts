@@ -11,7 +11,7 @@ import { getSetting } from '../db'
 import { getOrgConfig } from '../org-config'
 import type { OrgConfig } from '@shared/org-config'
 import { getSecret, setSecret } from './secrets'
-import { CancelableLoopbackClient } from './loopback'
+import { CancelableLoopbackClient, OAUTH_ERROR_HTML, OAUTH_SUCCESS_HTML } from './loopback'
 import { mapMsalError, ReauthRequiredError } from './reauth'
 
 /**
@@ -87,11 +87,6 @@ async function findAccount(email: string): Promise<AccountInfo | null> {
 /** The currently waiting loopback client — target of the CANCEL button (Design 3b). */
 let activeLoopback: CancelableLoopbackClient | null = null
 
-const SUCCESS_TEMPLATE =
-  '<html><body style="font-family:sans-serif;padding:2rem"><h3>Angemeldet.</h3>Du kannst dieses Fenster schließen und zu Noctua zurückkehren.</body></html>'
-const ERROR_TEMPLATE =
-  '<html><body style="font-family:sans-serif;padding:2rem"><h3>Anmeldung fehlgeschlagen.</h3>Bitte in Noctua erneut versuchen.</body></html>'
-
 /**
  * Interactive login: opens the system browser; the loopback redirect is received
  * by our abortable client so CANCEL really ends the round trip.
@@ -106,9 +101,10 @@ const ERROR_TEMPLATE =
  */
 export async function msInteractiveLogin(): Promise<{ email: string }> {
   const pca = getPca()
+  activeLoopback?.cancel('Microsoft-Anmeldung abgebrochen')
   const loopback = new CancelableLoopbackClient()
   activeLoopback = loopback
-  const listener = loopback.listenForAuthCode(SUCCESS_TEMPLATE, ERROR_TEMPLATE)
+  const listener = loopback.listenForAuthCode(OAUTH_SUCCESS_HTML, OAUTH_ERROR_HTML)
   // Marks the pending login as handled: when a step below throws (authorization
   // URL, browser, redirect URI), it must not become an unhandled rejection.
   listener.catch(() => undefined)

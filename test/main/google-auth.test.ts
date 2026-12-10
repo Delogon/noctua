@@ -132,6 +132,28 @@ describe('google-auth', () => {
     expect(getSecret('google:refresh:widerrufen@gmail.com')).toBeNull()
   })
 
+  it('bündelt gleichzeitige Access-Token-Refreshes zu einem einzigen Token-Request', async () => {
+    db = createTestDb()
+    setSecret('google:refresh:coalesce@gmail.com', 'refresh-c')
+    let resolveJson!: (value: Record<string, unknown>) => void
+    const jsonPromise = new Promise<Record<string, unknown>>((resolve) => {
+      resolveJson = resolve
+    })
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => jsonPromise
+    }) as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
+
+    const p1 = googleAccessToken('coalesce@gmail.com')
+    const p2 = googleAccessToken('coalesce@gmail.com')
+    resolveJson({ access_token: 'at-shared', expires_in: 3600 })
+
+    expect(await Promise.all([p1, p2])).toEqual(['at-shared', 'at-shared'])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('never pairs a custom setting clientId with org or default clientSecret', () => {
     const resolved = resolveGoogleClient(
       { clientId: 'custom-client.apps.googleusercontent.com', clientSecret: null },
