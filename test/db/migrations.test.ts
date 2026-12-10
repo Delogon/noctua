@@ -17,7 +17,11 @@ describe('migrations', () => {
 
   it('wenden alle Migrationen sauber an und setzen user_version', () => {
     db = createTestDb()
-    expect(db.pragma('user_version', { simple: true })).toBe(46)
+    expect(db.pragma('user_version', { simple: true })).toBe(47)
+    const calCols = (
+      db.prepare('PRAGMA table_info(cal_objects)').all() as Array<{ name: string }>
+    ).map((c) => c.name)
+    expect(calCols).toContain('has_alarm')
   })
 
   it('erzwingt eindeutige Postfachnamen unabhängig von Großschreibung', () => {
@@ -225,7 +229,7 @@ describe('migrations', () => {
     db = createTestDb()
     const { runMigrations } = await import('@main/db/migrate')
     const result = runMigrations(db)
-    expect(result).toEqual({ from: 46, to: 46 })
+    expect(result).toEqual({ from: 47, to: 47 })
   })
 
   it('bereinigt Aufgaben aus kontenuebergreifenden Selbst-Sends', async () => {
@@ -287,10 +291,12 @@ describe('migrations', () => {
       ALTER TABLE pgp_own_keys DROP COLUMN origin;
       DROP TABLE smime_own_certs;
       DROP TABLE smime_peer_certs;
+      DROP INDEX IF EXISTS idx_cal_objects_alarm;
+      ALTER TABLE cal_objects DROP COLUMN has_alarm;
     `)
     db.pragma('user_version = 11')
     const { runMigrations } = await import('@main/db/migrate')
-    expect(runMigrations(db)).toEqual({ from: 11, to: 46 })
+    expect(runMigrations(db)).toEqual({ from: 11, to: 47 })
     expect(db.prepare('SELECT count(*) count FROM tasks').get()).toEqual({ count: 0 })
     expect(
       db
@@ -342,9 +348,11 @@ describe('migrations', () => {
       conn.exec(`ALTER TABLE messages DROP COLUMN body_attempts`)
       conn.exec(`ALTER TABLE pgp_own_keys DROP COLUMN expires_at`)
       conn.exec(`ALTER TABLE pgp_own_keys DROP COLUMN origin`)
+      conn.exec(`DROP INDEX IF EXISTS idx_cal_objects_alarm`)
+      conn.exec(`ALTER TABLE cal_objects DROP COLUMN has_alarm`)
       conn.pragma('user_version = 22')
 
-      expect(runMigrations(conn)).toEqual({ from: 22, to: 46 })
+      expect(runMigrations(conn)).toEqual({ from: 22, to: 47 })
       const backup = `${path}.bak-v22`
       expect(existsSync(backup)).toBe(true)
       const bak = new Database(backup)

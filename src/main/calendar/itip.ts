@@ -2,6 +2,7 @@ import ICAL from 'ical.js'
 import type { CalendarAttendee } from '@shared/calendar-types'
 import { makeTimeProp, updateIcs, defaultEditContext, type EditContext } from './edit'
 import {
+  cloneComp,
   eventTimes,
   mailtoAddress,
   parseCalendar,
@@ -11,6 +12,7 @@ import {
   recurrenceIdOf,
   serializeCalendar,
   splitComponents,
+  utcTime,
   vtimezonesOf,
   wallToDateString
 } from './ics'
@@ -170,14 +172,6 @@ export function findMyAttendee(
 
 // --- Small ICS building blocks -----------------------------------------------------------
 
-function cloneComp(comp: ICAL.Component): ICAL.Component {
-  return new ICAL.Component(JSON.parse(JSON.stringify(comp.toJSON())))
-}
-
-function utcValue(ms: number): ICAL.Time {
-  return ICAL.Time.fromJSDate(new Date(Math.floor(ms / 1000) * 1000), true)
-}
-
 function newCalendar(method: string | null): ICAL.Component {
   const root = new ICAL.Component(['vcalendar', [], []])
   root.addPropertyWithValue('version', '2.0')
@@ -239,7 +233,7 @@ export function buildReplyIcs(sourceIcs: string, opts: ReplyOptions): string {
   const root = newCalendar('REPLY')
   const ev = new ICAL.Component('vevent')
   ev.addPropertyWithValue('uid', String(comp.getFirstPropertyValue('uid')))
-  ev.addPropertyWithValue('dtstamp', utcValue(opts.now))
+  ev.addPropertyWithValue('dtstamp', utcTime(opts.now))
   const seq = Number(comp.getFirstPropertyValue('sequence') ?? 0)
   ev.addPropertyWithValue('sequence', Number.isFinite(seq) ? seq : 0)
   const srcOrg = comp.getFirstProperty('organizer')
@@ -449,7 +443,7 @@ export function buildRequestIcs(storedIcs: string, now: number): string {
   const root = sendRoot(storedIcs, 'REQUEST')
   for (const ev of root.getAllSubcomponents('vevent')) {
     stripForSending(ev)
-    ev.updatePropertyWithValue('dtstamp', utcValue(now))
+    ev.updatePropertyWithValue('dtstamp', utcTime(now))
   }
   return serializeCalendar(root)
 }
@@ -464,7 +458,7 @@ export function buildCancelIcs(storedIcs: string, now: number, only?: ReadonlySe
   for (const ev of root.getAllSubcomponents('vevent')) {
     stripForSending(ev)
     ev.updatePropertyWithValue('status', 'CANCELLED')
-    ev.updatePropertyWithValue('dtstamp', utcValue(now))
+    ev.updatePropertyWithValue('dtstamp', utcTime(now))
     const seq = Number(ev.getFirstPropertyValue('sequence') ?? 0)
     ev.updatePropertyWithValue('sequence', (Number.isFinite(seq) ? seq : 0) + 1)
     if (only) {
@@ -491,7 +485,7 @@ export function buildOccurrenceCancelIcs(
   const root = newCalendar('CANCEL')
   const ev = new ICAL.Component('vevent')
   ev.addPropertyWithValue('uid', String(base.getFirstPropertyValue('uid')))
-  ev.addPropertyWithValue('dtstamp', utcValue(now))
+  ev.addPropertyWithValue('dtstamp', utcTime(now))
   const seq = Number(base.getFirstPropertyValue('sequence') ?? 0)
   ev.addPropertyWithValue('sequence', (Number.isFinite(seq) ? seq : 0) + 1)
   ev.addPropertyWithValue('status', 'CANCELLED')
@@ -540,7 +534,7 @@ export function buildOccurrenceCancelIcs(
 
 // --- SEQUENCE after editing (organizer) ---------------------------------------------------------------------
 
-function propText(c: ICAL.Component, name: string): string {
+function canonicalPropValues(c: ICAL.Component, name: string): string {
   return c
     .getAllProperties(name)
     .map((p) => p.toICALString())
@@ -551,13 +545,13 @@ function propText(c: ICAL.Component, name: string): string {
 /** Schedule fields: a change reschedules the event (attendees must reply again). */
 function scheduleHash(c: ICAL.Component): string {
   return ['dtstart', 'dtend', 'duration', 'due', 'rrule', 'rdate', 'exdate']
-    .map((n) => propText(c, n))
+    .map((n) => canonicalPropValues(c, n))
     .join('\n')
 }
 
 /** "Significant" change per RFC 5546 §2.1.4: schedule, status, location. */
 function significantHash(c: ICAL.Component): string {
-  return `${scheduleHash(c)}\n${propText(c, 'status')}\n${propText(c, 'location')}`
+  return `${scheduleHash(c)}\n${canonicalPropValues(c, 'status')}\n${canonicalPropValues(c, 'location')}`
 }
 
 export interface SequenceResult {
@@ -733,9 +727,9 @@ export function buildFreeBusyRequest(opts: {
   const root = newCalendar('REQUEST')
   const fb = new ICAL.Component('vfreebusy')
   fb.addPropertyWithValue('uid', opts.uid)
-  fb.addPropertyWithValue('dtstamp', utcValue(opts.now))
-  fb.addPropertyWithValue('dtstart', utcValue(opts.rangeStart))
-  fb.addPropertyWithValue('dtend', utcValue(opts.rangeEnd))
+  fb.addPropertyWithValue('dtstamp', utcTime(opts.now))
+  fb.addPropertyWithValue('dtstart', utcTime(opts.rangeStart))
+  fb.addPropertyWithValue('dtend', utcTime(opts.rangeEnd))
   const org = new ICAL.Property('organizer')
   org.setValue(mailto(opts.organizer))
   fb.addProperty(org)

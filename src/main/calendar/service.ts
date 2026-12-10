@@ -16,6 +16,7 @@ import {
   exdatesOf,
   expandResource,
   parseCalendar,
+  propText,
   readFields,
   splitComponents,
   vtimezonesOf,
@@ -285,9 +286,9 @@ export function listEvents(
           allDay: occ.allDay,
           startDay: occ.startDay,
           endDay: occ.endDay,
-          summary: textOf(occ, 'summary') ?? '',
-          location: textOf(occ, 'location'),
-          status: textOf(occ, 'status')?.toUpperCase() ?? null,
+          summary: propText(occ.comp, 'summary') ?? '',
+          location: propText(occ.comp, 'location'),
+          status: propText(occ.comp, 'status')?.toUpperCase() ?? null,
           recurring: true,
           isOverride: occ.isOverride,
           pending: obj.pending_op !== null,
@@ -298,11 +299,6 @@ export function listEvents(
     out.sort((a, b) => a.startUtc - b.startUtc || a.endUtc - b.endUtc)
   }
   return out
-}
-
-function textOf(occ: Occurrence, name: string): string | null {
-  const v = occ.comp.getFirstPropertyValue(name)
-  return typeof v === 'string' && v !== '' ? v : null
 }
 
 function resolveZoneSafe(tz: string): boolean {
@@ -344,7 +340,7 @@ export function getEvent(
     )
     if (!occ) throw new Error('Termin der Serie nicht gefunden')
   } else {
-    const all = expandResource(root, { windowStart: 0, windowEnd: 0, all: true })
+    const all = expandResource(root, { windowStart: 0, windowEnd: 0, all: true, maxCount: 1 })
     occ = all[0]
     if (!occ) {
       // Series without occurrences in the counting range: show the master event itself

@@ -64,6 +64,7 @@ export interface CalObjectRow {
   tzid: string | null
   all_day: number
   has_rrule: number
+  has_alarm: number
   status: string | null
   organizer: string | null
   sequence: number
@@ -186,15 +187,15 @@ export function upsertObject(db: Database.Database, input: UpsertObjectInput): n
   const f = fieldsFromIcs(input.ics, input.href)
   db.prepare(
     `INSERT INTO cal_objects (calendar_id, href, etag, uid, component, ics, summary, location,
-       dtstart_utc, dtend_utc, tzid, all_day, has_rrule, status, organizer, sequence, last_modified, pending_op)
+       dtstart_utc, dtend_utc, tzid, all_day, has_rrule, has_alarm, status, organizer, sequence, last_modified, pending_op)
      VALUES (@calendarId, @href, @etag, @uid, @component, @ics, @summary, @location,
-       @dtstart, @dtend, @tzid, @allDay, @hasRrule, @status, @organizer, @sequence, @lastModified, @pendingOp)
+       @dtstart, @dtend, @tzid, @allDay, @hasRrule, @hasAlarm, @status, @organizer, @sequence, @lastModified, @pendingOp)
      ON CONFLICT(calendar_id, href) DO UPDATE SET
        etag = excluded.etag, uid = excluded.uid, component = excluded.component, ics = excluded.ics,
        summary = excluded.summary, location = excluded.location, dtstart_utc = excluded.dtstart_utc,
        dtend_utc = excluded.dtend_utc, tzid = excluded.tzid, all_day = excluded.all_day,
-       has_rrule = excluded.has_rrule, status = excluded.status, organizer = excluded.organizer,
-       sequence = excluded.sequence, last_modified = excluded.last_modified,
+       has_rrule = excluded.has_rrule, has_alarm = excluded.has_alarm, status = excluded.status,
+       organizer = excluded.organizer, sequence = excluded.sequence, last_modified = excluded.last_modified,
        pending_op = excluded.pending_op`
   ).run({
     calendarId: input.calendarId,
@@ -210,6 +211,7 @@ export function upsertObject(db: Database.Database, input: UpsertObjectInput): n
     tzid: f.tzid,
     allDay: f.allDay ? 1 : 0,
     hasRrule: f.hasRrule ? 1 : 0,
+    hasAlarm: input.ics.includes('BEGIN:VALARM') ? 1 : 0,
     status: f.status,
     organizer: f.organizer,
     sequence: f.sequence,

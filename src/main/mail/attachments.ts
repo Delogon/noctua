@@ -112,9 +112,31 @@ export async function resolveOutgoingAttachments(
   db: Database.Database,
   list: OutgoingAttachment[]
 ): Promise<ResolvedAttachment[]> {
-  const parsedByMessage = new Map<number, Awaited<ReturnType<typeof loadParsedAttachments>>>()
+  const attStmt = db.prepare(
+    'SELECT id, message_id, part_id, filename, mime_type, content_id FROM attachments WHERE id = ?'
+  )
+  const rowsByIndex = new Map<number, AttachmentRow>()
+  const uniqueMessageIds = new Set<number>()
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]
+    if (item.kind !== 'forwarded') continue
+    const row = attStmt.get(item.attachmentId) as AttachmentRow | undefined
+    if (!row) throw new Error('Attachment not found')
+    rowsByIndex.set(i, row)
+    uniqueMessageIds.add(row.message_id)
+  }
+
+  const parsedByMessage = new Map(
+    await Promise.all(
+      [...uniqueMessageIds].map(
+        async (messageId) => [messageId, await loadParsedAttachments(db, messageId)] as const
+      )
+    )
+  )
+
   const resolved: ResolvedAttachment[] = []
-  for (const item of list) {
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]
     if (item.kind === 'file') {
       resolved.push({
         filename: sanitizeFilename(item.filename),
@@ -123,17 +145,8 @@ export async function resolveOutgoingAttachments(
       })
       continue
     }
-    const row = db
-      .prepare(
-        'SELECT id, message_id, part_id, filename, mime_type, content_id FROM attachments WHERE id = ?'
-      )
-      .get(item.attachmentId) as AttachmentRow | undefined
-    if (!row) throw new Error('Attachment not found')
-    let parsed = parsedByMessage.get(row.message_id)
-    if (!parsed) {
-      parsed = await loadParsedAttachments(db, row.message_id)
-      parsedByMessage.set(row.message_id, parsed)
-    }
+    const row = rowsByIndex.get(i)!
+    const parsed = parsedByMessage.get(row.message_id)!
     const match = parsed[Number(row.part_id)] ?? parsed.find((p) => p.filename === row.filename)
     if (!match) throw new Error('Attachment not found in the original')
     resolved.push({

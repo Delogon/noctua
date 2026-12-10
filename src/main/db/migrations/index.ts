@@ -44,6 +44,7 @@ import m043 from './043_pgp_key_expiry.sql?raw'
 import m044 from './044_pgp_key_origin.sql?raw'
 import m045 from './045_smime_certs.sql?raw'
 import m046 from './046_smime_peer_certs.sql?raw'
+import m047 from './047_cal_has_alarm.sql?raw'
 
 /**
  * Migrations as ?raw imports so they get embedded into the main bundle
@@ -96,5 +97,6 @@ export const migrations: ReadonlyArray<{ version: number; name: string; sql: str
   { version: 43, name: '043_pgp_key_expiry', sql: m043 },
   { version: 44, name: '044_pgp_key_origin', sql: m044 },
   { version: 45, name: '045_smime_certs', sql: m045 },
-  { version: 46, name: '046_smime_peer_certs', sql: m046 }
+  { version: 46, name: '046_smime_peer_certs', sql: m046 },
+  { version: 47, name: '047_cal_has_alarm', sql: m047 }
 ]

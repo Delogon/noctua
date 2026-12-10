@@ -23,6 +23,11 @@ export function serializeCalendar(root: ICAL.Component): string {
   return `${root.toString()}\r\n`
 }
 
+/** Deep-clones an ICAL component so mutations never alias the source AST. */
+export function cloneComp(comp: ICAL.Component): ICAL.Component {
+  return new ICAL.Component(JSON.parse(JSON.stringify(comp.toJSON())))
+}
+
 export function vtimezonesOf(root: ICAL.Component): VTimezones {
   const map: VTimezones = new Map()
   for (const vtz of root.getAllSubcomponents('vtimezone')) {
@@ -56,6 +61,10 @@ export interface TimeInfo {
 
 function isUtcTime(t: ICAL.Time): boolean {
   return t.zone === ICAL.Timezone.utcTimezone || t.zone?.tzid === 'UTC'
+}
+
+export function utcTime(ms: number): ICAL.Time {
+  return ICAL.Time.fromJSDate(new Date(Math.floor(ms / 1000) * 1000), true)
 }
 
 export function timeInfoFrom(t: ICAL.Time, tzidParam: string | null, vtz: VTimezones): TimeInfo {
@@ -199,11 +208,6 @@ export interface ObjectFields {
   lastModified: number | null
 }
 
-function strProp(comp: ICAL.Component, name: string): string | null {
-  const v = comp.getFirstPropertyValue(name)
-  return typeof v === 'string' && v !== '' ? v : null
-}
-
 export function mailtoAddress(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const m = /^mailto:(.+)$/i.exec(value.trim())
@@ -218,7 +222,7 @@ export function extractObjectFields(root: ICAL.Component): ObjectFields {
   if (!kind) throw new Error('Weder VEVENT noch VTODO')
   const { master, overrides } = splitComponents(root, kind === 'vjournal' ? 'vevent' : kind)
   const primary = master ?? overrides[0] ?? root.getAllSubcomponents(kind)[0]
-  const uid = strProp(primary, 'uid')
+  const uid = propText(primary, 'uid')
   if (!uid) throw new Error('UID fehlt')
   const times = kind === 'vjournal' ? null : eventTimes(primary, vtz)
   const lm =
@@ -228,14 +232,14 @@ export function extractObjectFields(root: ICAL.Component): ObjectFields {
   return {
     uid,
     component: kind === 'vevent' ? 'VEVENT' : kind === 'vtodo' ? 'VTODO' : 'VJOURNAL',
-    summary: strProp(primary, 'summary'),
-    location: strProp(primary, 'location'),
+    summary: propText(primary, 'summary'),
+    location: propText(primary, 'location'),
     dtstartUtc: times?.start.utcMs ?? null,
     dtendUtc: times?.endUtc ?? null,
     tzid: times?.start.tzid ?? null,
     allDay: times?.start.allDay ?? false,
     hasRrule: !!master && (master.hasProperty('rrule') || master.hasProperty('rdate')),
-    status: strProp(primary, 'status')?.toUpperCase() ?? null,
+    status: propText(primary, 'status')?.toUpperCase() ?? null,
     organizer,
     sequence: Number.isFinite(seq) ? seq : 0,
     lastModified: lm instanceof ICAL.Time ? timeInfoFrom(lm, null, vtz).utcMs : null
@@ -264,6 +268,8 @@ export interface ExpandOptions {
   windowEnd: number
   /** Counts occurrences outside the window too (e.g. for the COUNT calculation) */
   all?: boolean
+  /** Stops generation after at most this many returned occurrences (ordered earliest first). */
+  maxCount?: number
 }
 
 /** UNTIL → UTC ms limit (inclusive), or the day for date values. */
@@ -363,6 +369,8 @@ export function expandResource(root: ICAL.Component, opts: ExpandOptions): Occur
     overrideByRid.set(rid, o)
   }
 
+  if (opts.maxCount !== undefined && opts.maxCount <= 0) return []
+
   if (master && masterTimes && !recurring) {
     const s = masterTimes.start
     if (inWindow(s.utcMs, masterTimes.endUtc)) {
@@ -391,6 +399,7 @@ export function expandResource(root: ICAL.Component, opts: ExpandOptions): Occur
         isDate: start.allDay
       })
       const iter = new ICAL.RecurIterator({ rule, dtstart })
+      let matchedRrule = 0
       for (let i = 0; i < MAX_ITERATIONS && generated.length < MAX_OCCURRENCES; i++) {
         const t = iter.next()
         if (!t) break
@@ -409,6 +418,19 @@ export function expandResource(root: ICAL.Component, opts: ExpandOptions): Occur
         }
         if (!opts.all && utc > opts.windowEnd + 2 * DAY_MS) break
         generated.push({ wall, utc })
+        if (opts.maxCount !== undefined) {
+          const rid = start.allDay
+            ? wallToDateString(wall)
+            : `${new Date(utc).toISOString().slice(0, 19)}Z`
+          if (
+            !exdates.has(rid) &&
+            !overrideByRid.has(rid) &&
+            inWindow(utc, utc + masterTimes.durationMs)
+          ) {
+            matchedRrule += 1
+            if (matchedRrule >= opts.maxCount + 1) break
+          }
+        }
       }
     } else {
       generated.push({ wall: start.wall, utc: start.utcMs })
@@ -451,12 +473,12 @@ export function expandResource(root: ICAL.Component, opts: ExpandOptions): Occur
   }
 
   out.sort((a, b) => a.startUtc - b.startUtc || a.endUtc - b.endUtc)
-  return out
+  return opts.maxCount !== undefined ? out.slice(0, opts.maxCount) : out
 }
 
 // --- Fields for the API --------------------------------------------------------------
 
-function propText(comp: ICAL.Component, name: string): string | null {
+export function propText(comp: ICAL.Component, name: string): string | null {
   const v = comp.getFirstPropertyValue(name)
   return typeof v === 'string' && v !== '' ? v : null
 }

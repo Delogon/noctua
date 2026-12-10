@@ -8,6 +8,7 @@ import type {
   CalendarEventPatch
 } from '@shared/calendar-types'
 import {
+  cloneComp,
   DAY_MS,
   eventTimes,
   expandResource,
@@ -20,6 +21,7 @@ import {
   splitComponents,
   timeInfoFrom,
   utcMsToDateString,
+  utcTime,
   vtimezonesOf,
   wallToDateString,
   type TimeInfo
@@ -44,10 +46,6 @@ export const defaultEditContext = (): EditContext => ({
 })
 
 // --- Building blocks -----------------------------------------------------------------
-
-function utcTime(ms: number): ICAL.Time {
-  return ICAL.Time.fromJSDate(new Date(Math.floor(ms / 1000) * 1000), true)
-}
 
 function timeValue(allDay: boolean, wall: Wall, tzid: string | null): ICAL.Time {
   if (allDay) {
@@ -251,11 +249,6 @@ export interface UpdateResult {
   created: { ics: string; uid: string } | null
 }
 
-function clone(comp: ICAL.Component): ICAL.Component {
-  // toJSON returns the internal structure — deep copy, otherwise clones share their properties
-  return new ICAL.Component(JSON.parse(JSON.stringify(comp.toJSON())))
-}
-
 function ridProp(name: string, rid: string, start: TimeInfo): ICAL.Property {
   if (start.allDay) {
     const [y, m, d] = rid.slice(0, 10).split('-').map(Number)
@@ -438,7 +431,7 @@ export function updateIcs(
       stampNow(existing, ctx, true)
       return { ics: serializeCalendar(root), created: null }
     }
-    const ov = clone(master)
+    const ov = cloneComp(master)
     ov.removeAllProperties('rrule')
     ov.removeAllProperties('rdate')
     ov.removeAllProperties('exdate')
@@ -476,8 +469,8 @@ export function updateIcs(
   let remaining: number | null = null
   if (origRule.count) {
     const tmp = new ICAL.Component(['vcalendar', [], []])
-    for (const v of root.getAllSubcomponents('vtimezone')) tmp.addSubcomponent(clone(v))
-    const m = clone(master)
+    for (const v of root.getAllSubcomponents('vtimezone')) tmp.addSubcomponent(cloneComp(v))
+    const m = cloneComp(master)
     m.removeAllProperties('exdate')
     tmp.addSubcomponent(m)
     const before = expandResource(tmp, { windowStart: 0, windowEnd: 0, all: true }).filter(
@@ -491,8 +484,8 @@ export function updateIcs(
   const newRoot = new ICAL.Component(['vcalendar', [], []])
   newRoot.addPropertyWithValue('version', '2.0')
   newRoot.addPropertyWithValue('prodid', PRODID)
-  for (const v of root.getAllSubcomponents('vtimezone')) newRoot.addSubcomponent(clone(v))
-  const fresh = clone(master)
+  for (const v of root.getAllSubcomponents('vtimezone')) newRoot.addSubcomponent(cloneComp(v))
+  const fresh = cloneComp(master)
   const newUid = ctx.newUid()
   fresh.updatePropertyWithValue('uid', newUid)
   fresh.removeAllProperties('recurrence-id')
@@ -538,7 +531,7 @@ export function updateIcs(
     if (ms < splitUtc) continue
     root.removeSubcomponent(o)
     if (!shifts) {
-      const moved = clone(o)
+      const moved = cloneComp(o)
       moved.updatePropertyWithValue('uid', newUid)
       newRoot.addSubcomponent(moved)
     }

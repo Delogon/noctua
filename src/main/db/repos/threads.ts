@@ -611,6 +611,43 @@ export function imagesAllowKey(addr: string): string {
   return `images.allow.${addr.toLowerCase()}`
 }
 
+interface ThreadMessageRow {
+  id: number
+  account_id: number
+  folder_id: number
+  subject: string | null
+  from_name: string | null
+  from_addr: string | null
+  to_json: string | null
+  cc_json: string | null
+  reply_to: string | null
+  date: number | null
+  seen: number
+  flagged: number
+  has_attachments: number
+  body_state: 'none' | 'full' | null
+  list_unsubscribe: number
+  text_plain: string | null
+  html_raw: string | null
+  raw_headers: string | null
+  raw_headers_truncated: number
+  sec_format: 'pgp-mime' | 'inline' | 'smime' | null
+  sec_encrypted: number | null
+  sec_decryption: 'none' | 'ok' | 'failed' | null
+  sec_signature: 'none' | 'valid' | 'invalid' | 'unknown_key' | 'mismatch' | null
+  sec_signer_fpr: string | null
+  sec_signer_addr: string | null
+}
+
+interface ThreadAttachmentRow {
+  message_id: number
+  id: number
+  filename: string | null
+  mime_type: string | null
+  size: number | null
+  content_id: string | null
+}
+
 export function getThreadMessages(db: Database.Database, threadKey: string): MessageDetail[] {
   const rows = db
     .prepare(
@@ -628,58 +665,74 @@ export function getThreadMessages(db: Database.Database, threadKey: string): Mes
        WHERE m.thread_key = ?
        ORDER BY coalesce(m.date, m.internal_date, 0) ASC`
     )
-    .all(threadKey) as Array<Record<string, unknown>>
+    .all(threadKey) as ThreadMessageRow[]
+  if (rows.length === 0) return []
 
-  const attStmt = db.prepare(
-    `SELECT id, filename, mime_type, size, content_id
-     FROM attachments
-     WHERE message_id = ?
-     ORDER BY CAST(part_id AS INTEGER), id`
-  )
-  const allowStmt = db.prepare('SELECT value FROM settings WHERE key = ?')
+  const attachmentsByMessage = new Map<number, ThreadAttachmentRow[]>()
+  const attachmentRows = db
+    .prepare(
+      `SELECT message_id, id, filename, mime_type, size, content_id
+       FROM attachments
+       WHERE message_id IN (SELECT value FROM json_each(?))
+       ORDER BY message_id, CAST(part_id AS INTEGER), id`
+    )
+    .all(JSON.stringify(rows.map((r) => r.id))) as ThreadAttachmentRow[]
+  for (const att of attachmentRows) {
+    let list = attachmentsByMessage.get(att.message_id)
+    if (!list) {
+      list = []
+      attachmentsByMessage.set(att.message_id, list)
+    }
+    list.push(att)
+  }
+
+  const settingKeys = new Set<string>([
+    'privacy.localOnly',
+    'mail.remoteImagesDefault',
+    REMOTE_IMAGES_VERIFIED_ONLY_KEY
+  ])
+  for (const r of rows) settingKeys.add(imagesAllowKey(r.from_addr ?? ''))
+  const settingsMap = new Map<string, string>()
+  const settingRows = db
+    .prepare('SELECT key, value FROM settings WHERE key IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify([...settingKeys])) as Array<{ key: string; value: string }>
+  for (const s of settingRows) settingsMap.set(s.key, s.value)
+
   // Local only: no automatic remote images — neither sender approval nor
   // the global default apply; "show images" per message stays possible.
-  const localOnly =
-    (allowStmt.get('privacy.localOnly') as { value: string } | undefined)?.value === '1'
-  const remoteDefault =
-    (allowStmt.get('mail.remoteImagesDefault') as { value: string } | undefined)?.value === '1'
+  const localOnly = settingsMap.get('privacy.localOnly') === '1'
+  const remoteDefault = settingsMap.get('mail.remoteImagesDefault') === '1'
   // SEC-9: the per-sender approval only applies when the receiving server
   // authenticated the From domain (DMARC, or aligned DKIM) — otherwise anyone
   // could spoof an allowed sender to load tracking images. On by default;
   // only an explicit '0' falls back to the plain From address.
-  const verifiedOnly =
-    (allowStmt.get(REMOTE_IMAGES_VERIFIED_ONLY_KEY) as { value: string } | undefined)?.value !== '0'
-  const senderAllowed = (r: Record<string, unknown>): boolean => {
-    const fromAddr = (r.from_addr as string) ?? ''
-    const listed =
-      (allowStmt.get(imagesAllowKey(fromAddr)) as { value: string } | undefined)?.value === '1'
-    if (!listed) return false
+  const verifiedOnly = settingsMap.get(REMOTE_IMAGES_VERIFIED_ONLY_KEY) !== '0'
+  const senderAllowed = (r: ThreadMessageRow): boolean => {
+    const fromAddr = r.from_addr ?? ''
+    if (settingsMap.get(imagesAllowKey(fromAddr)) !== '1') return false
     if (!verifiedOnly) return true
-    return isSenderDomainVerified(
-      (r.raw_headers as string) ?? null,
-      r.raw_headers_truncated === 1,
-      fromAddr
-    )
+    return isSenderDomainVerified(r.raw_headers ?? null, r.raw_headers_truncated === 1, fromAddr)
   }
+
   return rows.map((r) => {
-    const bodyState = (r.body_state as 'none' | 'full') ?? 'none'
-    const html = (r.html_raw as string) ?? null
-    const attachments = (attStmt.all(r.id) as Array<Record<string, unknown>>)
+    const bodyState = r.body_state ?? 'none'
+    const html = r.html_raw ?? null
+    const attachments = (attachmentsByMessage.get(r.id) ?? [])
       .filter((attachment) =>
         isVisibleMailAttachment(
           {
-            mimeType: (attachment.mime_type as string) ?? null,
-            filename: (attachment.filename as string) ?? null,
-            contentId: (attachment.content_id as string) ?? null
+            mimeType: attachment.mime_type ?? null,
+            filename: attachment.filename ?? null,
+            contentId: attachment.content_id ?? null
           },
           html
         )
       )
       .map((a) => ({
-        id: a.id as number,
-        filename: (a.filename as string) ?? null,
-        mimeType: (a.mime_type as string) ?? null,
-        size: (a.size as number) ?? null
+        id: a.id,
+        filename: a.filename ?? null,
+        mimeType: a.mime_type ?? null,
+        size: a.size ?? null
       }))
 
     return {
@@ -693,28 +746,28 @@ export function getThreadMessages(db: Database.Database, threadKey: string): Mes
         !localOnly && r.sec_encrypted !== 1 && (remoteDefault || senderAllowed(r)),
       security: r.sec_format
         ? {
-            format: r.sec_format as 'pgp-mime' | 'inline' | 'smime',
+            format: r.sec_format,
             encrypted: r.sec_encrypted === 1,
-            decryption: r.sec_decryption as 'none' | 'ok' | 'failed',
-            signature: r.sec_signature as 'none' | 'valid' | 'invalid' | 'unknown_key' | 'mismatch',
-            signerFingerprint: (r.sec_signer_fpr as string) ?? null,
-            signerAddress: (r.sec_signer_addr as string) ?? null
+            decryption: r.sec_decryption ?? 'none',
+            signature: r.sec_signature ?? 'none',
+            signerFingerprint: r.sec_signer_fpr ?? null,
+            signerAddress: r.sec_signer_addr ?? null
           }
         : null,
-      id: r.id as number,
-      accountId: r.account_id as number,
-      folderId: r.folder_id as number,
-      subject: (r.subject as string) ?? null,
-      fromName: (r.from_name as string) ?? null,
-      fromAddr: (r.from_addr as string) ?? null,
-      to: parseRecipients(r.to_json as string | null),
-      cc: parseRecipients(r.cc_json as string | null),
-      replyTo: parseRecipients(r.reply_to as string | null),
-      date: (r.date as number) ?? null,
+      id: r.id,
+      accountId: r.account_id,
+      folderId: r.folder_id,
+      subject: r.subject ?? null,
+      fromName: r.from_name ?? null,
+      fromAddr: r.from_addr ?? null,
+      to: parseRecipients(r.to_json),
+      cc: parseRecipients(r.cc_json),
+      replyTo: parseRecipients(r.reply_to),
+      date: r.date ?? null,
       seen: r.seen === 1,
       flagged: r.flagged === 1,
       hasAttachments: bodyState === 'full' ? attachments.length > 0 : r.has_attachments === 1,
-      bodyText: (r.text_plain as string) ?? null,
+      bodyText: r.text_plain ?? null,
       bodyHtml: html,
       bodyState,
       attachments
