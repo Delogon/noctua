@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { MessageDetail } from '@shared/types'
 import { foregroundPerf } from '@renderer/lib/foreground-perf'
 import { probeRender } from '@renderer/lib/render-probe'
@@ -9,6 +9,7 @@ import { SheetEmpty } from '@renderer/components/paper/SheetEmpty'
 import { useI18n, useT, rowTime, formatGap } from '@renderer/lib/i18n'
 import { OverrideMenu } from '@renderer/features/inbox/OverrideMenu'
 import { useUiStore } from '@renderer/stores/ui'
+import type { MailComposerHandle } from '@renderer/features/composer/MailComposerSurface'
 import { MessageBox, ReplyArrow } from './email/MessageBox'
 import { ReplyComposerCard } from './email/ReplyComposerCard'
 import { useReplyComposer } from './email/useReplyComposer'
@@ -24,6 +25,10 @@ export function EmailSheet(): React.JSX.Element {
   const overrideMenuOpen = useUiStore((s) => s.overrideMenuOpen)
   const threads = useThreads(filter, mbox, folderId)
   const accounts = useAccounts()
+  const composerRef = useRef<MailComposerHandle>(null)
+  const focusComposer = useCallback((): void => {
+    requestAnimationFrame(() => composerRef.current?.focus())
+  }, [])
 
   // Search/notifications can open threads outside the current list —
   // then do NOT fall back to the first list entry (wrong thread!),
@@ -67,7 +72,8 @@ export function EmailSheet(): React.JSX.Element {
     account,
     accountId,
     ownEmails,
-    messages: messages.data
+    messages: messages.data,
+    onFocusComposer: focusComposer
   })
 
   const actions = useThreadActions({
@@ -179,7 +185,7 @@ export function EmailSheet(): React.JSX.Element {
 
       {/* Writing space (audit B1/B2): opens above the conversation while keeping it readable below */}
       {mbox === 'inbox' && reply.replyOpen && (
-        <ReplyComposerCard reply={reply} account={account} toastNow={toastNow} />
+        <ReplyComposerCard ref={composerRef} reply={reply} account={account} toastNow={toastNow} />
       )}
 
       {reply.replyOpen && newestFirst.length > 0 && (

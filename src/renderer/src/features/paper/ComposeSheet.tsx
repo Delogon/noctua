@@ -43,10 +43,13 @@ import { toast } from '@renderer/stores/toast'
 type ComposeMode = 'idle' | 'listening' | 'transcribing' | 'drafting'
 type FailureKind = 'transcription' | 'generation' | 'send' | 'attachment'
 
-interface CompositionResult {
-  originalBody: string
-  originalSubject: string
-  originalHtml: string
+interface CompositionOriginal {
+  body: string
+  subject: string
+  html: string
+}
+
+interface CompositionResult extends CompositionOriginal {
   resultKind: ComposerResultKind | null
 }
 
@@ -90,13 +93,6 @@ export function ComposeSheet(): React.JSX.Element {
   const [autoNote, setAutoNote] = useState<{ name: string; addr: string } | null>(null)
 
   const surfaceRef = useRef<MailComposerHandle>(null)
-  const draftIdRef = useRef<string | null>(null)
-  const generationStartedRef = useRef(false)
-  const activeOriginalRef = useRef<{
-    body: string
-    subject: string
-    html: string
-  } | null>(null)
   const bodyValueRef = useRef('')
   const bodyHtmlRef = useRef('')
   const fromManuallySelectedRef = useRef(false)
@@ -126,27 +122,6 @@ export function ComposeSheet(): React.JSX.Element {
     setBodyHtml(html)
   }, [])
 
-  const resetGenerationState = useCallback((): void => {
-    draftIdRef.current = null
-    activeOriginalRef.current = null
-    generationStartedRef.current = false
-  }, [])
-
-  const restoreFailedGeneration = useCallback(
-    (message: string): void => {
-      const original = activeOriginalRef.current
-      if (original) {
-        replaceBody(original.body, original.html)
-        setSubject(original.subject)
-      }
-      resetGenerationState()
-      setCompositionResult(null)
-      setFailure({ kind: 'generation', message, retryable: true })
-      setMode('idle')
-    },
-    [replaceBody, resetGenerationState]
-  )
-
   const {
     bars,
     thinkingDraftId,
@@ -157,20 +132,9 @@ export function ComposeSheet(): React.JSX.Element {
     clearRecording,
     cancelActive,
     invalidateAll
-  } = useMailComposerSession<'compose'>({
-    listening: mode === 'listening',
-    composerRef: surfaceRef,
+  } = useMailComposerSession<'compose', CompositionOriginal | undefined>(mode === 'listening', {
     onListeningSeconds: (seconds) => setListeningSeconds(seconds),
-    readDraftState: () => ({
-      draftId: draftIdRef.current,
-      generationStarted: generationStartedRef.current,
-      text: bodyValueRef.current
-    }),
     isScopeActive: () => true,
-    readListeningTarget: () =>
-      mode === 'listening'
-        ? { scope: 'compose' as const, seconds: Math.max(1, listeningSeconds) }
-        : null,
     onBeginTranscribe: (_scope, seconds) => {
       setProcessingSeconds(seconds)
       setFailure(null)
@@ -190,34 +154,29 @@ export function ComposeSheet(): React.JSX.Element {
         setMode('idle')
         return false
       }
-      const originalBody = bodyValueRef.current
-      const originalHtml = bodyHtmlRef.current
-      const doc = appendTranscriptDocument(originalBody, originalHtml, transcript, true)
+      const doc = appendTranscriptDocument(body, bodyHtml, transcript, true)
       replaceBody(doc.text, doc.html)
       setCompositionResult({
-        originalBody,
-        originalSubject: subject,
-        originalHtml,
+        body,
+        subject,
+        html: bodyHtml,
         resultKind: 'transcribed'
       })
       setMode('idle')
+      requestAnimationFrame(() => surfaceRef.current?.focus())
       return true
     },
     onTranscriptionError: (_scope, message) => {
       setFailure({ kind: 'transcription', message, retryable: true })
       setMode('idle')
     },
-    onDraftId: (_scope, draftId) => {
-      draftIdRef.current = draftId
-    },
-    onDraftProgress: ({ text, generationStarted, subject: nextSubject, compositionMode }) => {
+    onDraftProgress: ({ text, subject: nextSubject, compositionMode }) => {
       if (compositionMode) {
         setCompositionResult((current) =>
           current ? { ...current, resultKind: compositionMode } : current
         )
       }
       if (nextSubject) setSubject((current) => (current.trim() ? current : nextSubject))
-      generationStartedRef.current = generationStarted
       if (text !== null) replaceBody(text)
     },
     onDraftDone: ({ text, subject: nextSubject, compositionMode }) => {
@@ -228,11 +187,18 @@ export function ComposeSheet(): React.JSX.Element {
       }
       if (nextSubject) setSubject((current) => (current.trim() ? current : nextSubject))
       if (text !== null) replaceBody(text)
-      resetGenerationState()
       setMode('idle')
+      requestAnimationFrame(() => surfaceRef.current?.focus())
     },
-    onDraftError: restoreFailedGeneration,
-    onGenerationStartError: (_scope, message) => restoreFailedGeneration(message)
+    onDraftError: (message, _scope, original) => {
+      if (original) {
+        replaceBody(original.body, original.html)
+        setSubject(original.subject)
+      }
+      setCompositionResult(null)
+      setFailure({ kind: 'generation', message, retryable: true })
+      setMode('idle')
+    }
   })
 
   const accs = accounts.data ?? []
@@ -424,24 +390,19 @@ export function ComposeSheet(): React.JSX.Element {
       return
     }
 
-    const original = {
+    const original: CompositionOriginal = {
       body: bodyValueRef.current,
       subject,
       html: bodyHtmlRef.current
     }
-    draftIdRef.current = null
-    activeOriginalRef.current = original
-    generationStartedRef.current = false
     setCompositionResult({
-      originalBody: original.body,
-      originalSubject: original.subject,
-      originalHtml: original.html,
+      ...original,
       resultKind: null
     })
     setFailure(null)
     setMode('drafting')
 
-    startGeneration('compose', () =>
+    startGeneration('compose', original, () =>
       invoke('ai:draftNew', {
         accountId: account.id,
         to: toList,
@@ -458,24 +419,27 @@ export function ComposeSheet(): React.JSX.Element {
     setMode('listening')
   }, [clearRecording])
 
+  const stopDictation = useCallback((): void => {
+    if (mode !== 'listening') return
+    finishListening('compose', Math.max(1, listeningSeconds))
+  }, [finishListening, listeningSeconds, mode])
+
   const cancelTransient = useCallback((): void => {
-    cancelActive(mode === 'listening')
+    const original = cancelActive(mode === 'listening')
     if (mode === 'drafting') {
-      const original = activeOriginalRef.current
       if (original) {
         replaceBody(original.body, original.html)
         setSubject(original.subject)
       }
-      resetGenerationState()
       setCompositionResult(null)
     }
     setMode('idle')
-  }, [cancelActive, mode, replaceBody, resetGenerationState])
+  }, [cancelActive, mode, replaceBody])
 
   const restoreOriginal = useCallback((): void => {
     if (!compositionResult) return
-    replaceBody(compositionResult.originalBody, compositionResult.originalHtml)
-    setSubject(compositionResult.originalSubject)
+    replaceBody(compositionResult.body, compositionResult.html)
+    setSubject(compositionResult.subject)
     setCompositionResult(null)
     requestAnimationFrame(() => surfaceRef.current?.focus())
   }, [compositionResult, replaceBody])
@@ -792,7 +756,7 @@ export function ComposeSheet(): React.JSX.Element {
           if (compositionResult?.resultKind) setCompositionResult(null)
         }}
         onStartDictation={startDictation}
-        onStopDictation={finishListening}
+        onStopDictation={stopDictation}
         onCancelTransient={cancelTransient}
         onGenerate={draftFromIdea}
         onSend={() => send()}

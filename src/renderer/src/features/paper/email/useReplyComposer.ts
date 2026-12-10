@@ -9,8 +9,7 @@ import { useSendState } from '@renderer/stores/send'
 import { useVoiceTag } from '@renderer/features/paper/useVoiceTag'
 import type {
   ComposerDocument,
-  ComposerError,
-  MailComposerHandle
+  ComposerError
 } from '@renderer/features/composer/MailComposerSurface'
 import { composerHtmlForSend } from '@renderer/features/composer/composer-html'
 import {
@@ -41,7 +40,6 @@ import {
 export type ReplyExtraField = 'to' | 'cc' | 'bcc'
 
 export interface ReplyComposerController {
-  composerRef: React.RefObject<MailComposerHandle | null>
   comp: CompState
   compHere: boolean
   isReplyAll: boolean
@@ -96,7 +94,8 @@ export function useReplyComposer({
   account,
   accountId,
   ownEmails,
-  messages
+  messages,
+  onFocusComposer
 }: {
   threadKey: string | null
   mbox: Mbox
@@ -104,6 +103,7 @@ export function useReplyComposer({
   accountId: number | null
   ownEmails: string[]
   messages: MessageDetail[] | undefined
+  onFocusComposer: () => void
 }): ReplyComposerController {
   const t = useT()
   const comp = usePaper((s) => s.comp)
@@ -114,7 +114,6 @@ export function useReplyComposer({
 
   const voiceTag = useVoiceTag(accountId, account?.accountName ?? null)
   const signature = useAccountSignature(account)
-  const composerRef = useRef<MailComposerHandle>(null)
 
   // Extra reply recipients (M90): opened via the + button in the reply-to
   // row; applied on send on top of the computed reply/reply-all set.
@@ -198,26 +197,11 @@ export function useReplyComposer({
     clearRecording,
     cancelActive,
     invalidateAll
-  } = useMailComposerSession<string>({
-    listening: comp.mode === 'listening' && comp.threadKey === threadKey,
-    composerRef,
+  } = useMailComposerSession<string>(comp.mode === 'listening' && comp.threadKey === threadKey, {
     onListeningSeconds: (seconds) => {
       if (usePaper.getState().comp.mode === 'listening') setComp({ secs: seconds })
     },
-    readDraftState: () => {
-      const c = usePaper.getState().comp
-      return {
-        draftId: c.draftId,
-        generationStarted: c.generationStarted,
-        text: c.text
-      }
-    },
     isScopeActive: (scope) => usePaper.getState().comp.threadKey === scope,
-    readListeningTarget: () => {
-      const c = usePaper.getState().comp
-      if (c.mode !== 'listening' || !c.threadKey) return null
-      return { scope: c.threadKey, seconds: Math.max(1, c.secs) }
-    },
     onBeginTranscribe: (_scope, seconds) => {
       const c = usePaper.getState().comp
       setComp({
@@ -262,6 +246,7 @@ export function useReplyComposer({
         manual: true,
         elaborated: false
       })
+      onFocusComposer()
       return true
     },
     onTranscriptionError: (_scope, message, retryable) => {
@@ -273,14 +258,8 @@ export function useReplyComposer({
         ...(retryable ? { resultKind: null } : {})
       })
     },
-    onDraftId: (scope, draftId) => {
-      const current = usePaper.getState().comp
-      if (current.threadKey === scope && current.mode === 'drafting') {
-        setComp({ draftId })
-      }
-    },
-    onDraftProgress: ({ text }) => {
-      if (text === null) return
+    onDraftProgress: ({ text }, scope) => {
+      if (text === null || usePaper.getState().comp.threadKey !== scope) return
       setComp({
         text,
         html: '',
@@ -288,7 +267,8 @@ export function useReplyComposer({
         generationStarted: true
       })
     },
-    onDraftDone: ({ text }) => {
+    onDraftDone: ({ text }, scope) => {
+      if (usePaper.getState().comp.threadKey !== scope) return
       setComp({
         mode: 'ready',
         ...(text !== null ? { text, html: '' } : {}),
@@ -300,21 +280,9 @@ export function useReplyComposer({
         manual: false,
         elaborated: true
       })
+      onFocusComposer()
     },
-    onDraftError: (message) => {
-      const current = usePaper.getState().comp
-      setComp({
-        mode: current.originalText.trim() ? 'ready' : 'idle',
-        text: current.originalText,
-        html: current.originalHtml,
-        resultKind: null,
-        error: message,
-        errorKind: 'generation',
-        generationStarted: false,
-        draftId: null
-      })
-    },
-    onGenerationStartError: (scope, message) => {
+    onDraftError: (message, scope) => {
       const current = usePaper.getState().comp
       if (current.threadKey !== scope) return
       setComp({
@@ -325,9 +293,7 @@ export function useReplyComposer({
         error: message,
         errorKind: 'generation',
         generationStarted: false,
-        draftId: null,
-        manual: true,
-        elaborated: false
+        draftId: null
       })
     }
   })
@@ -405,8 +371,14 @@ export function useReplyComposer({
       generationStarted: false,
       reviseBase: null
     })
-    requestAnimationFrame(() => composerRef.current?.focus())
-  }, [clearRecording, setComp, threadKey])
+    onFocusComposer()
+  }, [clearRecording, onFocusComposer, setComp, threadKey])
+
+  const stopDictation = useCallback((): void => {
+    const c = usePaper.getState().comp
+    if (c.mode !== 'listening' || !c.threadKey) return
+    finishListening(c.threadKey, Math.max(1, c.secs))
+  }, [finishListening])
 
   // The content of the shared editor is at once the message, the dictation
   // target and the starting point for a rewrite by the owl.
@@ -439,7 +411,7 @@ export function useReplyComposer({
       elaborated: true,
       editing: false
     })
-    startGeneration(scope, () => invoke('ai:draftReply', { threadKey: scope, idea }))
+    startGeneration(scope, undefined, () => invoke('ai:draftReply', { threadKey: scope, idea }))
   }, [setComp, startGeneration, threadKey])
 
   const redraft = useCallback((): void => {
@@ -456,8 +428,8 @@ export function useReplyComposer({
       // r switches an open reply-all back to the sender
       setComp({ replyAll: false })
     }
-    requestAnimationFrame(() => composerRef.current?.focus())
-  }, [threadKey, resetComp, setComp])
+    onFocusComposer()
+  }, [onFocusComposer, resetComp, setComp, threadKey])
 
   // Reply all (M80): like r, but with CC to the remaining original
   // recipients. Without further recipients it stays a normal reply + hint.
@@ -476,8 +448,18 @@ export function useReplyComposer({
     } else if (!c.replyAll) {
       setComp({ replyAll: true })
     }
-    requestAnimationFrame(() => composerRef.current?.focus())
-  }, [threadKey, messages, ownEmails, toastNow, t, manualReply, resetComp, setComp])
+    onFocusComposer()
+  }, [
+    threadKey,
+    messages,
+    ownEmails,
+    toastNow,
+    t,
+    manualReply,
+    resetComp,
+    setComp,
+    onFocusComposer
+  ])
 
   const sendDraft = useCallback(
     (force = false): void => {
@@ -638,8 +620,8 @@ export function useReplyComposer({
       manual: true,
       elaborated: false
     })
-    requestAnimationFrame(() => composerRef.current?.focus())
-  }, [setComp, threadKey])
+    onFocusComposer()
+  }, [onFocusComposer, setComp, threadKey])
 
   const cancelTransient = useCallback((): void => {
     const c = usePaper.getState().comp
@@ -674,8 +656,8 @@ export function useReplyComposer({
       useComposerAttachments.getState().clear(threadKey)
     }
     resetComp()
-    requestAnimationFrame(() => composerRef.current?.focus())
-  }, [invalidateAll, resetComp, threadKey])
+    onFocusComposer()
+  }, [invalidateAll, onFocusComposer, resetComp, threadKey])
 
   const dismissError = useCallback((): void => {
     if (usePaper.getState().comp.threadKey === threadKey) {
@@ -734,7 +716,6 @@ export function useReplyComposer({
       : null
 
   return {
-    composerRef,
     comp,
     compHere,
     isReplyAll,
@@ -766,7 +747,7 @@ export function useReplyComposer({
     replyEncrypt,
     setEncryptChoice,
     startDictation,
-    finishListening,
+    finishListening: stopDictation,
     cancelTransient,
     elaborate,
     redraft,
