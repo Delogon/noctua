@@ -60,6 +60,13 @@ export class DavTransportError extends DavError {
   }
 }
 
+export class DavResponseTooLargeError extends DavTransportError {
+  constructor(message = 'Antwort zu groß') {
+    super(message)
+    this.name = 'DavResponseTooLargeError'
+  }
+}
+
 export interface DavClientOptions {
   username: string
   password: string
@@ -293,7 +300,7 @@ async function readLimited(response: Response, maxBytes: number): Promise<string
   const declared = Number(response.headers.get('content-length'))
   if (Number.isFinite(declared) && declared > maxBytes) {
     await response.body?.cancel().catch(() => {})
-    throw new DavTransportError('Antwort zu groß')
+    throw new DavResponseTooLargeError()
   }
   if (!response.body) return ''
   const reader = response.body.getReader()
@@ -310,7 +317,7 @@ async function readLimited(response: Response, maxBytes: number): Promise<string
     total += step.value.byteLength
     if (total > maxBytes) {
       await reader.cancel().catch(() => {})
-      throw new DavTransportError('Antwort zu groß')
+      throw new DavResponseTooLargeError()
     }
     chunks.push(step.value)
   }

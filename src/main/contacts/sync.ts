@@ -1,13 +1,13 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import {
+  collectCollectionChanges,
   DavAuthError,
   DavClient,
-  DavHttpError,
+  isCollectionUnchanged,
+  lastUrlSegment,
   listAddressBooks,
   multigetCards,
   queryCardEtags,
-  syncCollection,
-  SyncTokenInvalidError,
   type DavAddressBookInfo
 } from '../dav'
 import type { CalAccountRow } from '../calendar/repo'
@@ -33,21 +33,8 @@ export interface ContactsSyncContext {
   onChanged: (accountId: number) => void
 }
 
-const MAX_SYNC_PAGES = 50
 /** Upper limit per address book; anything beyond is cut off so the DB doesn't explode */
 export const MAX_CONTACTS_PER_BOOK = 50_000
-
-interface Collected {
-  mode: 'full' | 'delta'
-  entries: Map<string, string | null>
-  removed: Set<string>
-  syncToken: string | null
-}
-
-function lastSegment(url: string): string {
-  const parts = new URL(url).pathname.split('/').filter(Boolean)
-  return decodeURIComponent(parts[parts.length - 1] ?? 'Kontakte')
-}
 
 /** Reconcile the server's address book list (new → enabled, vanished → removed). */
 export async function refreshAddressBooks(
@@ -63,7 +50,7 @@ export async function refreshAddressBooks(
   const byUrl = new Map(existing.map((b) => [b.url, b]))
   db.transaction(() => {
     for (const info of infos) {
-      const name = info.displayName ?? lastSegment(info.url)
+      const name = info.displayName ?? lastUrlSegment(info.url, 'Kontakte')
       const current = byUrl.get(info.url)
       if (!current) {
         db.prepare(
@@ -94,57 +81,6 @@ export async function refreshAddressBooks(
   }))
 }
 
-async function collectChanges(
-  ctx: ContactsSyncContext,
-  book: AddressBookRow,
-  info: DavAddressBookInfo
-): Promise<Collected> {
-  if (info.supportsSyncCollection || book.supports_sync === 1) {
-    let token = book.sync_token
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const entries = new Map<string, string | null>()
-      const removed = new Set<string>()
-      const mode: 'full' | 'delta' = token ? 'delta' : 'full'
-      try {
-        for (let page = 0; page < MAX_SYNC_PAGES; page++) {
-          const res = await syncCollection(ctx.client, book.url, token)
-          for (const e of res.changed) {
-            entries.set(e.href, e.etag)
-            removed.delete(e.href)
-          }
-          for (const href of res.removed) {
-            removed.add(href)
-            entries.delete(href)
-          }
-          if (res.syncToken) token = res.syncToken
-          if (!res.truncated) return { mode, entries, removed, syncToken: token }
-        }
-        break
-      } catch (error) {
-        if (error instanceof SyncTokenInvalidError && book.sync_token && attempt === 0) {
-          token = null
-          continue
-        }
-        if (
-          error instanceof DavHttpError &&
-          [400, 403, 404, 405, 415, 501].includes(error.status)
-        ) {
-          ctx.db.prepare('UPDATE addressbooks SET supports_sync = 0 WHERE id = ?').run(book.id)
-          break
-        }
-        throw error
-      }
-    }
-  }
-  const list = await queryCardEtags(ctx.client, book.url)
-  return {
-    mode: 'full',
-    entries: new Map(list.map((e) => [e.href, e.etag])),
-    removed: new Set(),
-    syncToken: null
-  }
-}
-
 /** Reconciles an address book. Returns: true if local data changed. */
 export async function syncAddressBook(
   ctx: ContactsSyncContext,
@@ -153,12 +89,18 @@ export async function syncAddressBook(
   opts: { force?: boolean } = {}
 ): Promise<boolean> {
   const { db } = ctx
-  const unchanged =
-    (info.ctag !== null && info.ctag === book.ctag) ||
-    (info.ctag === null && info.syncToken !== null && info.syncToken === book.sync_token)
-  if (unchanged && !opts.force) return false
+  if (isCollectionUnchanged(info, book) && !opts.force) return false
 
-  const collected = await collectChanges(ctx, book, info)
+  const collected = await collectCollectionChanges({
+    client: ctx.client,
+    collectionUrl: book.url,
+    supportsSync: info.supportsSyncCollection || book.supports_sync === 1,
+    syncToken: book.sync_token,
+    onSyncUnsupported: () => {
+      db.prepare('UPDATE addressbooks SET supports_sync = 0 WHERE id = ?').run(book.id)
+    },
+    queryEtagsFallback: () => queryCardEtags(ctx.client, book.url)
+  })
   const local = new Map(
     (
       db
@@ -167,11 +109,20 @@ export async function syncAddressBook(
     ).map((c) => [c.href, c.etag])
   )
 
-  const toFetch: string[] = []
-  for (const [href, etag] of collected.entries) {
-    if (!local.has(href) || etag === null || local.get(href) !== etag) toFetch.push(href)
-  }
   const budget = Math.max(0, MAX_CONTACTS_PER_BOOK - local.size)
+  const toFetch: string[] = []
+  let newPlanned = 0
+  for (const [href, etag] of collected.entries) {
+    const isNew = !local.has(href)
+    if (isNew) {
+      if (newPlanned < budget) {
+        toFetch.push(href)
+        newPlanned += 1
+      }
+    } else if (etag === null || local.get(href) !== etag) {
+      toFetch.push(href)
+    }
+  }
   const fetched = toFetch.length > 0 ? await multigetCards(ctx.client, book.url, toFetch) : []
 
   let changed = false

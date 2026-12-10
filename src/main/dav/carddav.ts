@@ -1,30 +1,27 @@
+import { DavClient, type DavClientOptions } from './client'
 import {
-  DavAuthError,
-  DavClient,
-  DavError,
-  DavHttpError,
-  DavTransportError,
-  type DavClientOptions
-} from './client'
-import {
-  candidateUrlsForDomain,
+  buildDiscoveryCandidates,
   collectionUrl,
-  looksLikeBareDomain,
-  looksLikeEmail,
+  extractEtagEntries,
+  multigetResources,
+  probeDiscoveryStart,
+  PROPFIND_ETAG,
   propEtag,
+  runDiscoveryLoop,
   sameCollection,
+  supportsSyncCollectionReport,
+  XML_HEAD,
   type DnsResolver,
   type EtagEntry
-} from './caldav'
-import { childNames, okProp, okPropText, okPropUrl } from './multistatus'
+} from './discovery'
+import { okProp, okPropText, okPropUrl } from './multistatus'
+import { isRelatedHost } from './url'
 import { escapeXml, NS } from './xml'
-import { isRelatedHost, parseServerInput } from './url'
 
 /**
  * CardDAV layer (RFC 6352) on top of the DavClient: discovery (.well-known/carddav,
  * `_carddavs._tcp` SRV only within the domain), address book list, reports
- * (addressbook-multiget; sync-collection and ETag lists share the
- * functions from caldav.ts, they are not CalDAV-specific).
+ * (addressbook-multiget; sync-collection lives in sync-collection.ts).
  */
 
 export interface DavAddressBookInfo {
@@ -43,14 +40,12 @@ export interface CardDavDiscovery {
   addressBooks: DavAddressBookInfo[]
 }
 
-const XML_HEAD = '<?xml version="1.0" encoding="utf-8"?>'
 const NS_ATTRS =
   'xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav" xmlns:cs="http://calendarserver.org/ns/"'
 
 const PROPFIND_PRINCIPAL = `${XML_HEAD}<d:propfind ${NS_ATTRS}><d:prop><d:current-user-principal/><d:resourcetype/><card:addressbook-home-set/></d:prop></d:propfind>`
 const PROPFIND_PRINCIPAL_HOME = `${XML_HEAD}<d:propfind ${NS_ATTRS}><d:prop><card:addressbook-home-set/></d:prop></d:propfind>`
 const PROPFIND_BOOKS = `${XML_HEAD}<d:propfind ${NS_ATTRS}><d:prop><d:resourcetype/><d:displayname/><cs:getctag/><d:sync-token/><d:supported-report-set/></d:prop></d:propfind>`
-const PROPFIND_ETAGS = `${XML_HEAD}<d:propfind ${NS_ATTRS}><d:prop><d:getetag/></d:prop></d:propfind>`
 
 function multigetBody(hrefs: string[]): string {
   const list = hrefs.map((h) => `<d:href>${escapeXml(h)}</d:href>`).join('')
@@ -88,36 +83,11 @@ export async function discoverCardDav(
   password: string,
   options: CardDavDiscoverOptions = {}
 ): Promise<CardDavDiscovery> {
-  const trimmed = input.trim()
-  const candidates: string[] = []
-  if (looksLikeEmail(trimmed)) {
-    candidates.push(
-      ...(await candidateUrlsForDomain(
-        trimmed.split('@')[1],
-        options.dns,
-        'carddav',
-        KNOWN_CARDDAV_PROVIDERS
-      ))
-    )
-  } else if (looksLikeBareDomain(trimmed)) {
-    candidates.push(
-      ...(await candidateUrlsForDomain(trimmed, options.dns, 'carddav', KNOWN_CARDDAV_PROVIDERS))
-    )
-  } else {
-    const url = parseServerInput(trimmed)
-    const path = url.pathname.replace(/\/+$/, '')
-    if (path !== '') candidates.push(url.toString())
-    candidates.push(`${url.origin}/.well-known/carddav`)
-    candidates.push(`${url.origin}/remote.php/dav/`, `${url.origin}/dav.php/`)
-    candidates.push(`${url.origin}/`)
-  }
-  const hints = (options.hints ?? []).filter((h) => {
-    try {
-      parseServerInput(h)
-      return true
-    } catch {
-      return false
-    }
+  const candidates = await buildDiscoveryCandidates(input, {
+    service: 'carddav',
+    providers: KNOWN_CARDDAV_PROVIDERS,
+    dns: options.dns,
+    hints: options.hints
   })
 
   const client = new DavClient({
@@ -128,51 +98,19 @@ export async function discoverCardDav(
     followCrossOrigin: true
   })
 
-  let lastError: unknown = null
-  for (const candidate of [...new Set([...hints, ...candidates])]) {
-    try {
-      const result = await discoverFrom(client, candidate)
-      if (result) return result
-    } catch (error) {
-      if (error instanceof DavAuthError) throw error
-      lastError = error
-    }
-  }
-  if (lastError instanceof DavTransportError) throw lastError
-  throw new DavError(
+  return runDiscoveryLoop(
+    candidates,
+    client,
+    discoverFrom,
     'Keinen CardDAV-Dienst gefunden — der Server bietet für dieses Konto keine Kontakte an'
   )
 }
 
 async function discoverFrom(client: DavClient, startUrl: string): Promise<CardDavDiscovery | null> {
-  const first = await client.propfind(startUrl, PROPFIND_PRINCIPAL, '0').catch((error) => {
-    if (
-      error instanceof DavHttpError &&
-      [404, 405, 403, 400, 501, 502, 503].includes(error.status)
-    ) {
-      return null
-    }
-    throw error
-  })
-  if (!first) return null
-  const base = first.baseUrl
-  const self = first.responses[0]
-  if (!self) return null
+  const start = await probeDiscoveryStart(client, startUrl, PROPFIND_PRINCIPAL)
+  if (!start) return null
+  const { base, self, principalUrl, trusted } = start
 
-  const anchor = new URL(base)
-  const trusted = (url: string | null): string | null => {
-    if (!url) return null
-    try {
-      return isRelatedHost(anchor, new URL(url)) ? collectionUrl(url) : null
-    } catch {
-      return null
-    }
-  }
-
-  let principalUrl = trusted(okPropUrl(self, NS.dav, 'current-user-principal', base))
-  if (!principalUrl && childNames(okProp(self, NS.dav, 'resourcetype')).has('principal')) {
-    principalUrl = trusted(self.url)
-  }
   let homeUrl = trusted(okPropUrl(self, NS.carddav, 'addressbook-home-set', base))
   if (!homeUrl && principalUrl) {
     const pms = await client.propfind(principalUrl, PROPFIND_PRINCIPAL_HOME, '0').catch(() => null)
@@ -201,18 +139,12 @@ export async function listAddressBooks(
     const url = collectionUrl(r.url)
     if (sameCollection(url, homeUrl)) continue
     if (!isRelatedHost(new URL(homeUrl), new URL(url))) continue
-    const reports = okProp(r, NS.dav, 'supported-report-set')
-    const supportsSync = (reports ? reports.children : []).some((sr) =>
-      sr.children.some((rep) =>
-        rep.children.some((x) => x.ns === NS.dav && x.name === 'sync-collection')
-      )
-    )
     out.push({
       url,
       displayName: okPropText(r, NS.dav, 'displayname'),
       ctag: okPropText(r, NS.cs, 'getctag'),
       syncToken: okPropText(r, NS.dav, 'sync-token'),
-      supportsSyncCollection: supportsSync
+      supportsSyncCollection: supportsSyncCollectionReport(r)
     })
   }
   return out
@@ -220,16 +152,8 @@ export async function listAddressBooks(
 
 /** All cards of an address book with ETag (PROPFIND Depth 1; collections have no ETag). */
 export async function queryCardEtags(client: DavClient, bookUrl: string): Promise<EtagEntry[]> {
-  const ms = await client.propfind(bookUrl, PROPFIND_ETAGS, '1')
-  const out: EtagEntry[] = []
-  for (const r of ms.responses) {
-    if (r.status !== null && r.status >= 400) continue
-    if (sameCollection(r.url, bookUrl)) continue
-    const etag = propEtag(r)
-    if (!etag) continue
-    out.push({ href: r.href, etag })
-  }
-  return out
+  const ms = await client.propfind(bookUrl, PROPFIND_ETAG, '1')
+  return extractEtagEntries(ms.responses, bookUrl)
 }
 
 export interface FetchedCard {
@@ -240,7 +164,7 @@ export interface FetchedCard {
 
 /**
  * addressbook-multiget in chunks. Full cards (photos are embedded
- * inline) can bloat responses: on "response too large" the chunk is
+ * inline) can bloat responses: on DavResponseTooLargeError the chunk is
  * halved, a single oversized card is skipped.
  */
 export async function multigetCards(
@@ -249,26 +173,16 @@ export async function multigetCards(
   hrefs: string[],
   batchSize = 25
 ): Promise<FetchedCard[]> {
-  const out: FetchedCard[] = []
-  const fetchBatch = async (batch: string[]): Promise<void> => {
-    try {
-      const ms = await client.report(bookUrl, multigetBody(batch), '1')
-      for (const r of ms.responses) {
-        if (r.status !== null && r.status >= 400) continue
-        const data = okPropText(r, NS.carddav, 'address-data')
-        if (data) out.push({ href: r.href, etag: propEtag(r), vcard: data })
-      }
-    } catch (error) {
-      if (error instanceof DavTransportError && /zu groß/.test(error.message)) {
-        if (batch.length === 1) return
-        const mid = Math.ceil(batch.length / 2)
-        await fetchBatch(batch.slice(0, mid))
-        await fetchBatch(batch.slice(mid))
-        return
-      }
-      throw error
-    }
-  }
-  for (let i = 0; i < hrefs.length; i += batchSize) await fetchBatch(hrefs.slice(i, i + batchSize))
-  return out
+  return multigetResources({
+    client,
+    collectionUrl: bookUrl,
+    hrefs,
+    batchSize,
+    buildBody: multigetBody,
+    parseResponse: (r) => {
+      const data = okPropText(r, NS.carddav, 'address-data')
+      return data ? { href: r.href, etag: propEtag(r), vcard: data } : null
+    },
+    splitOnTooLarge: true
+  })
 }
