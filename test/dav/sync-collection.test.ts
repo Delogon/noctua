@@ -14,7 +14,7 @@ import { closeTestDb, createTestDb } from '../helpers/db'
 import { createMockFetch, multistatus, respEtag, respGone, XML_CT } from '../helpers/dav-mock'
 
 const cardResponse = (href: string, etag: string, vcard: string): string =>
-  `<d:response><d:href>${href}</d:href><d:propstat><d:prop><d:getetag>${etag}</d:getetag><card:address-data><![CDATA[${vcard}]]></card:address-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`
+  `<d:response><d:href>${href}</d:href><d:propstat><d:prop><d:getetag>${etag}</d:getetag><card:address-data xmlns:card="urn:ietf:params:xml:ns:carddav"><![CDATA[${vcard}]]></card:address-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`
 
 const vcard = (uid: string, name: string, email: string): string =>
   ['BEGIN:VCARD', 'VERSION:3.0', `UID:${uid}`, `FN:${name}`, `EMAIL:${email}`, 'END:VCARD'].join(
@@ -25,15 +25,14 @@ describe('DavResponseTooLargeError & multigetCards', () => {
   const bookUrl = 'https://dav.example/books/main/'
 
   it('teilt zu große Batches rekursiv auf und überspringt eine einzelne übergroße Karte', async () => {
-    const oversizedHref = `${bookUrl}huge.vcf`
+    const oversizedHref = '/books/main/huge.vcf'
     const hugeBody = 'X'.repeat(2000)
     const { fetch, calls } = createMockFetch((req) => {
       const requested = [...req.body.matchAll(/<d:href>([^<]+)<\/d:href>/g)].map((m) => m[1])
-      if (requested.includes(oversizedHref) && (requested.length > 1 || hugeBody.length > 400)) {
-        const payload =
-          requested.length === 1
-            ? multistatus(cardResponse(oversizedHref, '"big"', hugeBody)).body
-            : multistatus(requested.map((h) => cardResponse(h, '"ok"', hugeBody)).join('')).body
+      if (requested.includes(oversizedHref)) {
+        const payload = multistatus(
+          requested.map((h) => cardResponse(h, '"big"', hugeBody)).join('')
+        ).body
         return { status: 207, headers: XML_CT, body: payload }
       }
       return multistatus(
@@ -43,11 +42,11 @@ describe('DavResponseTooLargeError & multigetCards', () => {
       )
     })
 
-    const client = new DavClient({ username: 'u', password: 'p', fetch, maxResponseBytes: 400 })
+    const client = new DavClient({ username: 'u', password: 'p', fetch, maxResponseBytes: 1500 })
     await expect(
       client.report(
         bookUrl,
-        '<card:addressbook-multiget xmlns:card="urn:ietf:params:xml:ns:carddav"/>'
+        `<card:addressbook-multiget xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav"><d:href>${oversizedHref}</d:href></card:addressbook-multiget>`
       )
     ).rejects.toBeInstanceOf(DavResponseTooLargeError)
 
@@ -55,12 +54,12 @@ describe('DavResponseTooLargeError & multigetCards', () => {
     expect(new DavResponseTooLargeError()).toBeInstanceOf(DavTransportError)
 
     calls.length = 0
-    const hrefs = [`${bookUrl}a.vcf`, oversizedHref, `${bookUrl}b.vcf`, `${bookUrl}c.vcf`]
+    const hrefs = ['/books/main/a.vcf', oversizedHref, '/books/main/b.vcf', '/books/main/c.vcf']
     const cards = await multigetCards(client, bookUrl, hrefs, 4)
     expect(cards.map((c) => c.href)).toEqual([
-      `${bookUrl}a.vcf`,
-      `${bookUrl}b.vcf`,
-      `${bookUrl}c.vcf`
+      '/books/main/a.vcf',
+      '/books/main/b.vcf',
+      '/books/main/c.vcf'
     ])
     // Initial batch of 4 failed, split into 2+2, then first half split into 1+1
     expect(calls.length).toBeGreaterThan(1)
@@ -76,13 +75,13 @@ describe('collectCollectionChanges', () => {
       step += 1
       if (step === 1) {
         return multistatus(
-          respEtag(`${colUrl}a.vcf`, '"1"') +
+          respEtag('/col/a.vcf', '"1"') +
             `<d:response><d:href>/col/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>tok-1</d:sync-token>`
         )
       }
       return multistatus(
-        respEtag(`${colUrl}b.vcf`, '"2"') +
-          respGone(`${colUrl}a.vcf`) +
+        respEtag('/col/b.vcf', '"2"') +
+          respGone('/col/a.vcf') +
           '<d:sync-token>tok-2</d:sync-token>'
       )
     })
@@ -101,8 +100,8 @@ describe('collectCollectionChanges', () => {
     })
 
     expect(res.mode).toBe('delta')
-    expect([...res.entries.entries()]).toEqual([[`${colUrl}b.vcf`, '"2"']])
-    expect([...res.removed]).toEqual([`${colUrl}a.vcf`])
+    expect([...res.entries.entries()]).toEqual([['/col/b.vcf', '"2"']])
+    expect([...res.removed]).toEqual(['/col/a.vcf'])
     expect(res.syncToken).toBe('tok-2')
     expect(onSyncUnsupported).not.toHaveBeenCalled()
     expect(queryEtagsFallback).not.toHaveBeenCalled()
@@ -120,7 +119,7 @@ describe('collectCollectionChanges', () => {
           body: '<d:error xmlns:d="DAV:"><d:valid-sync-token/></d:error>'
         }
       }
-      return multistatus(respEtag(`${colUrl}a.vcf`, '"1"') + '<d:sync-token>fresh</d:sync-token>')
+      return multistatus(respEtag('/col/a.vcf', '"1"') + '<d:sync-token>fresh</d:sync-token>')
     })
 
     const client = new DavClient({ username: 'u', password: 'p', fetch })
@@ -136,14 +135,14 @@ describe('collectCollectionChanges', () => {
     expect(tokensSeen).toEqual(['stale', ''])
     expect(res.mode).toBe('full')
     expect(res.syncToken).toBe('fresh')
-    expect([...res.entries.entries()]).toEqual([[`${colUrl}a.vcf`, '"1"']])
+    expect([...res.entries.entries()]).toEqual([['/col/a.vcf', '"1"']])
   })
 
   it('schaltet bei 501/405 auf ETag-Fallback um und ruft onSyncUnsupported auf', async () => {
     const { fetch } = createMockFetch(() => ({ status: 501 }))
     const client = new DavClient({ username: 'u', password: 'p', fetch })
     const onSyncUnsupported = vi.fn()
-    const queryEtagsFallback = vi.fn(async () => [{ href: `${colUrl}x.vcf`, etag: '"x"' }])
+    const queryEtagsFallback = vi.fn(async () => [{ href: '/col/x.vcf', etag: '"x"' }])
 
     const res = await collectCollectionChanges({
       client,
@@ -158,18 +157,18 @@ describe('collectCollectionChanges', () => {
     expect(queryEtagsFallback).toHaveBeenCalledOnce()
     expect(res.mode).toBe('full')
     expect(res.syncToken).toBeNull()
-    expect([...res.entries.entries()]).toEqual([[`${colUrl}x.vcf`, '"x"']])
+    expect([...res.entries.entries()]).toEqual([['/col/x.vcf', '"x"']])
   })
 
   it('fällt bei Überschreitung von maxPages auf ETag-Fallback zurück', async () => {
     const { fetch } = createMockFetch(() =>
       multistatus(
-        respEtag(`${colUrl}a.vcf`, '"1"') +
+        respEtag('/col/a.vcf', '"1"') +
           `<d:response><d:href>/col/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:sync-token>next</d:sync-token>`
       )
     )
     const client = new DavClient({ username: 'u', password: 'p', fetch })
-    const queryEtagsFallback = vi.fn(async () => [{ href: `${colUrl}fallback.vcf`, etag: '"f"' }])
+    const queryEtagsFallback = vi.fn(async () => [{ href: '/col/fallback.vcf', etag: '"f"' }])
 
     const res = await collectCollectionChanges({
       client,
@@ -183,7 +182,7 @@ describe('collectCollectionChanges', () => {
 
     expect(queryEtagsFallback).toHaveBeenCalledOnce()
     expect(res.mode).toBe('full')
-    expect([...res.entries.entries()]).toEqual([[`${colUrl}fallback.vcf`, '"f"']])
+    expect([...res.entries.entries()]).toEqual([['/col/fallback.vcf', '"f"']])
   })
 })
 
@@ -224,7 +223,7 @@ describe('syncAddressBook budget before multiget', () => {
     )
     database.transaction(() => {
       for (let i = 0; i < existingCount; i += 1) {
-        const href = i === 0 ? `${bookUrl}upd.vcf` : `${bookUrl}existing-${i}.vcf`
+        const href = i === 0 ? '/books/main/upd.vcf' : `/books/main/existing-${i}.vcf`
         insertContact.run(bookId, href, `"old-${i}"`, `uid-${i}`)
       }
     })()
@@ -236,10 +235,10 @@ describe('syncAddressBook budget before multiget', () => {
     const { fetch } = createMockFetch((req) => {
       if (req.body.includes('sync-collection')) {
         return multistatus(
-          respEtag(`${bookUrl}upd.vcf`, '"new-upd"') +
-            respEtag(`${bookUrl}new-1.vcf`, '"n1"') +
-            respEtag(`${bookUrl}new-2.vcf`, '"n2"') +
-            respEtag(`${bookUrl}new-3.vcf`, '"n3"') +
+          respEtag('/books/main/upd.vcf', '"new-upd"') +
+            respEtag('/books/main/new-1.vcf', '"n1"') +
+            respEtag('/books/main/new-2.vcf', '"n2"') +
+            respEtag('/books/main/new-3.vcf', '"n3"') +
             '<d:sync-token>tok-final</d:sync-token>'
         )
       }
@@ -272,7 +271,7 @@ describe('syncAddressBook budget before multiget', () => {
 
     expect(changed).toBe(true)
     // Budget = 1 remaining new slot, plus 1 update to existing upd.vcf
-    expect(requestedHrefs).toEqual([`${bookUrl}upd.vcf`, `${bookUrl}new-1.vcf`])
+    expect(requestedHrefs).toEqual(['/books/main/upd.vcf', '/books/main/new-1.vcf'])
     expect(
       database.prepare('SELECT count(*) n FROM dav_contacts WHERE addressbook_id = ?').get(bookId)
     ).toEqual({
