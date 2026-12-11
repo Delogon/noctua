@@ -1,0 +1,12 @@
+{
+  "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
+  "include": ["**/*.ts", "../test/helpers/fake-caldav.ts", "../test/helpers/loopback-certs.ts"],
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@shared/*": ["../src/shared/*"],
+      "@main/*": ["../src/main/*"]
+    }
+  }
+}
