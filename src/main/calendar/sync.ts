@@ -1,17 +1,17 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import {
+  collectCollectionChanges,
   DavAuthError,
   DavClient,
   DavHttpError,
   DavTransportError,
   fetchEtag,
+  isCollectionUnchanged,
+  lastUrlSegment,
   listCalendars,
   multiget,
   queryEtags,
-  syncCollection,
-  SyncTokenInvalidError,
   type DavCalendarInfo,
-  type EtagEntry,
   type FetchLike
 } from '../dav'
 import { getSecret } from '../auth/secrets'
@@ -68,8 +68,6 @@ export interface SyncContext {
   events: SyncEvents
 }
 
-const MAX_SYNC_PAGES = 50
-
 // --- Calendar list -------------------------------------------------------------------------
 
 /** Reconcile the server's calendar list. Returns the rows along with the server state. */
@@ -97,7 +95,7 @@ export async function refreshCalendarList(
         ).run(
           account.id,
           info.url,
-          info.displayName ?? lastSegment(info.url),
+          info.displayName ?? lastUrlSegment(info.url, 'Kalender'),
           info.color,
           components,
           info.readOnly ? 1 : 0,
@@ -106,7 +104,7 @@ export async function refreshCalendarList(
         )
         listChanged = true
       } else {
-        const name = info.displayName ?? lastSegment(info.url)
+        const name = info.displayName ?? lastUrlSegment(info.url, 'Kalender')
         const color = current.color_user_set ? current.color : info.color
         if (
           current.display_name !== name ||
@@ -152,70 +150,7 @@ export async function refreshCalendarList(
   return { rows, listChanged }
 }
 
-function lastSegment(url: string): string {
-  const parts = new URL(url).pathname.split('/').filter(Boolean)
-  return decodeURIComponent(parts[parts.length - 1] ?? 'Kalender')
-}
-
 // --- Reconcile calendar ------------------------------------------------------------------------
-
-interface Collected {
-  mode: 'full' | 'delta'
-  entries: Map<string, string | null>
-  removed: Set<string>
-  syncToken: string | null
-}
-
-async function collectChanges(
-  ctx: SyncContext,
-  cal: CalendarRow,
-  info: DavCalendarInfo
-): Promise<Collected> {
-  const useSync = info.supportsSyncCollection || cal.supports_sync === 1
-  if (useSync) {
-    let token = cal.sync_token
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const entries = new Map<string, string | null>()
-      const removed = new Set<string>()
-      const mode: 'full' | 'delta' = token ? 'delta' : 'full'
-      try {
-        for (let page = 0; page < MAX_SYNC_PAGES; page++) {
-          const res = await syncCollection(ctx.client, cal.url, token)
-          for (const e of res.changed) {
-            entries.set(e.href, e.etag)
-            removed.delete(e.href)
-          }
-          for (const href of res.removed) {
-            removed.add(href)
-            entries.delete(href)
-          }
-          if (res.syncToken) token = res.syncToken
-          if (!res.truncated) return { mode, entries, removed, syncToken: token }
-        }
-        // too many pages: better reconcile cleanly via ETag
-        break
-      } catch (error) {
-        if (error instanceof SyncTokenInvalidError && cal.sync_token && attempt === 0) {
-          token = null // Token invalid → full resync
-          continue
-        }
-        if (
-          error instanceof DavHttpError &&
-          [400, 403, 404, 405, 415, 501].includes(error.status)
-        ) {
-          // Server can't do sync-collection: switch to ETag reconciliation permanently
-          ctx.db.prepare('UPDATE calendars SET supports_sync = 0 WHERE id = ?').run(cal.id)
-          break
-        }
-        throw error
-      }
-    }
-  }
-  // Fallback: ctag + ETag comparison
-  const list = await queryEtags(ctx.client, cal.url)
-  const entries = new Map<string, string | null>(list.map((e: EtagEntry) => [e.href, e.etag]))
-  return { mode: 'full', entries, removed: new Set(), syncToken: null }
-}
 
 /** Reconciles a calendar. Returns: true if local data changed. */
 export async function syncCalendar(
@@ -225,12 +160,18 @@ export async function syncCalendar(
   opts: { force?: boolean } = {}
 ): Promise<boolean> {
   const { db } = ctx
-  const unchanged =
-    (info.ctag !== null && info.ctag === cal.ctag) ||
-    (info.ctag === null && info.syncToken !== null && info.syncToken === cal.sync_token)
-  if (unchanged && !opts.force) return false
+  if (isCollectionUnchanged(info, cal) && !opts.force) return false
 
-  const collected = await collectChanges(ctx, cal, info)
+  const collected = await collectCollectionChanges({
+    client: ctx.client,
+    collectionUrl: cal.url,
+    supportsSync: info.supportsSyncCollection || cal.supports_sync === 1,
+    syncToken: cal.sync_token,
+    onSyncUnsupported: () => {
+      db.prepare('UPDATE calendars SET supports_sync = 0 WHERE id = ?').run(cal.id)
+    },
+    queryEtagsFallback: () => queryEtags(ctx.client, cal.url)
+  })
 
   const local = new Map(
     (

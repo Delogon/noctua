@@ -461,11 +461,14 @@ describe('Responses-Adapter', () => {
       temperature: 0.1,
       max_output_tokens: 50,
       text: { format: { type: 'json_object' } },
+      reasoning: { effort: 'none' },
       store: false
     })
     expect(result).toEqual({
       text: '{"a":1}',
-      usage: { inputTokens: 12, outputTokens: 4, costUsd: 0 }
+      usage: { inputTokens: 12, outputTokens: 4, costUsd: 0 },
+      finishReason: null,
+      reasoningChars: 0
     })
     expect(chatCreate).not.toHaveBeenCalled()
   })
@@ -473,7 +476,7 @@ describe('Responses-Adapter', () => {
   it('complete: ohne json und ohne output_text → Text aus den Output-Items', async () => {
     responsesCreate.mockResolvedValueOnce({
       output: [
-        { type: 'reasoning' },
+        { type: 'reasoning', summary: [{ text: 'thinking' }] },
         {
           type: 'message',
           content: [
@@ -486,31 +489,96 @@ describe('Responses-Adapter', () => {
     const client = createResponsesClient({ profile: custom('responses'), apiKey: null })
     const result = await client.complete(req)
     expect(result.text).toBe('Hallo')
+    expect(result.reasoningChars).toBe(8)
     expect(result.usage).toEqual({ inputTokens: 0, outputTokens: 0, costUsd: 0 })
     expect(responsesCreate.mock.calls[0][0].text).toBeUndefined()
   })
 
-  it('stream: output_text.delta-Events, Usage aus response.completed', async () => {
+  it('complete: entfernt reasoning einmalig bei HTTP 400 und wiederholt bei Denken ohne Antwort', async () => {
+    responsesCreate
+      .mockRejectedValueOnce(
+        Object.assign(new Error('unknown parameter reasoning'), { status: 400 })
+      )
+      .mockResolvedValueOnce({
+        status: 'completed',
+        output_text: 'Funktioniert',
+        usage: { input_tokens: 5, output_tokens: 2 }
+      })
+    const client = createResponsesClient({ profile: custom('responses'), apiKey: null })
+    const fallback = await client.complete(req)
+    expect(fallback.text).toBe('Funktioniert')
+    expect(fallback.finishReason).toBe('stop')
+    expect(responsesCreate.mock.calls[1][0].reasoning).toBeUndefined()
+
+    responsesCreate.mockReset()
+    responsesCreate
+      .mockResolvedValueOnce({
+        status: 'incomplete',
+        incomplete_details: { reason: 'max_output_tokens' },
+        output: [{ type: 'reasoning', summary: [{ text: 'long thinking' }] }],
+        usage: { input_tokens: 10, output_tokens: 20 }
+      })
+      .mockResolvedValueOnce({
+        status: 'completed',
+        output_text: 'Antwort',
+        usage: { input_tokens: 8, output_tokens: 3 }
+      })
+    const retried = await client.complete({ ...req, reasoningEffort: null })
+    expect(responsesCreate).toHaveBeenCalledTimes(2)
+    expect(responsesCreate.mock.calls[1][0].reasoning).toEqual({ effort: 'none' })
+    expect(retried).toEqual({
+      text: 'Antwort',
+      usage: { inputTokens: 18, outputTokens: 23, costUsd: 0 },
+      finishReason: 'stop',
+      reasoningChars: 0
+    })
+  })
+
+  it('stream: output_text.delta, onReasoning, incomplete/length und response.completed Usage', async () => {
     responsesCreate.mockResolvedValueOnce(
       chunks(
         { type: 'response.created' },
+        { type: 'response.reasoning_summary_text.delta', delta: 'abc' },
         { type: 'response.output_text.delta', delta: 'Gu' },
         { type: 'response.output_text.delta', delta: 'ten Tag' },
         {
           type: 'response.completed',
-          response: { usage: { input_tokens: 9, output_tokens: 3 } }
+          response: { status: 'completed', usage: { input_tokens: 9, output_tokens: 3 } }
         }
       )
     )
     const deltas: string[] = []
+    const reasoningTicks: number[] = []
     const client = createResponsesClient({ profile: custom('responses'), apiKey: null })
-    const result = await client.stream(req, (d) => deltas.push(d))
+    const result = await client.stream(req, (d) => deltas.push(d), {
+      onReasoning: (chars) => reasoningTicks.push(chars)
+    })
     expect(deltas).toEqual(['Gu', 'ten Tag'])
+    expect(reasoningTicks).toEqual([3])
     expect(result).toEqual({
       text: 'Guten Tag',
-      usage: { inputTokens: 9, outputTokens: 3, costUsd: 0 }
+      usage: { inputTokens: 9, outputTokens: 3, costUsd: 0 },
+      finishReason: 'stop',
+      reasoningChars: 3
     })
     expect(responsesCreate.mock.calls[0][0].stream).toBe(true)
+
+    responsesCreate.mockResolvedValueOnce(
+      chunks(
+        { type: 'response.reasoning_text.delta', delta: '12345' },
+        {
+          type: 'response.incomplete',
+          response: {
+            status: 'incomplete',
+            incomplete_details: { reason: 'max_output_tokens' },
+            usage: { input_tokens: 4, output_tokens: 6 }
+          }
+        }
+      )
+    )
+    const truncated = await client.stream({ ...req, reasoningEffort: 'none' }, () => {})
+    expect(truncated.finishReason).toBe('length')
+    expect(truncated.reasoningChars).toBe(5)
   })
 
   it('stream: fehlgeschlagene Antwort wirft; fehlende Usage wird geschätzt', async () => {

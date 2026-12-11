@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
-import { DAY_MS, expandResource, parseCalendar, readAlarms, type Occurrence } from './ics'
+import { getSetting } from '../db'
+import { DAY_MS, expandResource, parseCalendar, propText, readAlarms, type Occurrence } from './ics'
 import { resolveZone, systemTimeZone } from './tz'
 
 /**
@@ -34,13 +35,8 @@ interface ObjectRow {
   has_rrule: number
 }
 
-function textProp(occ: Occurrence, name: string): string | null {
-  const v = occ.comp.getFirstPropertyValue(name)
-  return typeof v === 'string' && v !== '' ? v : null
-}
-
 export function formatReminderBody(occ: Occurrence, now: number, tz = systemTimeZone()): string {
-  const location = textProp(occ, 'location')
+  const location = propText(occ.comp, 'location')
   const dayFmt = new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
     day: 'numeric',
@@ -94,9 +90,7 @@ export class ReminderScheduler {
   }
 
   private enabled(db: Database.Database): boolean {
-    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(SETTING_KEY) as
-      { value: string } | undefined
-    return row?.value !== '0'
+    return getSetting(SETTING_KEY, db) !== '0'
   }
 
   /** One pass. Returns: number of notifications fired. */
@@ -121,7 +115,7 @@ export class ReminderScheduler {
            FROM cal_objects o JOIN calendars c ON c.id = o.calendar_id
            WHERE c.visible = 1 AND o.component = 'VEVENT'
              AND o.pending_op IS NOT 'delete'
-             AND o.ics LIKE '%BEGIN:VALARM%'
+             AND o.has_alarm = 1
              AND (o.has_rrule = 1
                   OR (o.dtstart_utc <= ? AND coalesce(o.dtend_utc, o.dtstart_utc) >= ?))`
         )
@@ -152,7 +146,7 @@ export class ReminderScheduler {
     let fired = 0
     for (const occ of occurrences) {
       if (occ.endUtc < now - CATCH_UP_MS && occ.startUtc < now - CATCH_UP_MS) continue
-      const status = textProp(occ, 'status')?.toUpperCase()
+      const status = propText(occ.comp, 'status')?.toUpperCase()
       if (status === 'CANCELLED') continue
       for (const alarm of readAlarms(occ.comp)) {
         if (alarm.action === 'EMAIL') continue
@@ -177,7 +171,7 @@ export class ReminderScheduler {
         this.notify({
           objectId: row.id,
           recurrenceId: occ.recurrenceId,
-          title: textProp(occ, 'summary') ?? 'Termin',
+          title: propText(occ.comp, 'summary') ?? 'Termin',
           body: formatReminderBody(occ, now),
           startUtc: occ.startUtc,
           allDay: occ.allDay

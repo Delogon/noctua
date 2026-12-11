@@ -1,8 +1,6 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import type { QueuedOp } from './account-syncer'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 export const MAX_OP_ATTEMPTS = 10
 // Dead ops stay around for diagnosis, but are cleaned up eventually

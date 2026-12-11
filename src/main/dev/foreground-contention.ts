@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import { app, type BrowserWindow } from 'electron'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import type { BudgetReport } from '@shared/diagnostics-metrics'
 import type { TimingSummary } from '@shared/histogram'
 import { getDb } from '../db'
@@ -58,8 +58,6 @@ import { DEMO_EMAIL } from './demo-seed'
 // - Mock backends validate the app-side path only (scheduling, SQLCipher/WAL
 //   writes, IPC pushes, renderer invalidation); their numbers are never
 //   inference evidence. Every result carries explicit mock/real/idle/load labels.
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 export const CONTENTION_SCENARIOS = ['idle', 'triage', 'embed', 'ai', 'sync_ai'] as const
 export type ContentionScenario = (typeof CONTENTION_SCENARIOS)[number]
@@ -162,7 +160,8 @@ export function contentionConfigFromEnv(env: Record<string, string | undefined>)
     ingestMs: clampInt(env.NOCTUA_PERF_SMOKE_CONTENTION_INGEST_MS, 2000, 500, 60_000),
     ingestBatch: clampInt(env.NOCTUA_PERF_SMOKE_CONTENTION_INGEST_BATCH, 3, 1, 50),
     settleMs: clampInt(env.NOCTUA_PERF_SMOKE_CONTENTION_SETTLE_MS, 1500, 0, 10_000),
-    realModel: env.NOCTUA_PERF_SMOKE_CONTENTION_REAL === 'production_onnx' ? 'production_onnx' : 'none',
+    realModel:
+      env.NOCTUA_PERF_SMOKE_CONTENTION_REAL === 'production_onnx' ? 'production_onnx' : 'none',
     modelCacheDir: env.NOCTUA_PERF_SMOKE_CONTENTION_MODEL_CACHE_DIR?.trim() || null
   }
 }
@@ -275,11 +274,7 @@ export interface ProgressPoint {
 }
 
 export type ModelResourceKind =
-  | 'none'
-  | 'loopback_chat_mock'
-  | 'stub_embedding'
-  | 'production_onnx_worker_thread'
-  | 'mixed_mock'
+  'none' | 'loopback_chat_mock' | 'stub_embedding' | 'production_onnx_worker_thread' | 'mixed_mock'
 
 export interface ContentionLaunchReport {
   format: 'noctua-foreground-contention/1'
@@ -326,7 +321,12 @@ export interface ContentionLaunchReport {
   /** React renders per measured subtree during the window */
   renders: Record<string, number>
   frames: DistStats
-  longTasks: { count: number; totalMs: number; maxMs: number; recent: Array<{ at: number; ms: number }> }
+  longTasks: {
+    count: number
+    totalMs: number
+    maxMs: number
+    recent: Array<{ at: number; ms: number }>
+  }
   mainLoop: {
     resolutionMs: number
     windowMs: number
@@ -355,7 +355,9 @@ export interface ContentionLaunchReport {
   }
   jobProgress: {
     triage: (SubsystemProgressSummary & { started: number; pendingAtEnd: number }) | null
-    embeddings: (SubsystemProgressSummary & { indexed: number; messages: number; pendingAtEnd: number }) | null
+    embeddings:
+      | (SubsystemProgressSummary & { indexed: number; messages: number; pendingAtEnd: number })
+      | null
     ingest: { replayedMessages: number; batches: number } | null
     aiAnnotatedPushes: number
     messagesChangedPushes: number
@@ -466,7 +468,9 @@ function ingestSyntheticMessage(
   return { threadKey: res.threadKey }
 }
 
-function demoInbox(db: ReturnType<typeof getDb>): { accountId: number; inboxFolderId: number } | null {
+function demoInbox(
+  db: ReturnType<typeof getDb>
+): { accountId: number; inboxFolderId: number } | null {
   const row = db
     .prepare(
       `SELECT a.id AS account_id, f.id AS folder_id
@@ -479,12 +483,17 @@ function demoInbox(db: ReturnType<typeof getDb>): { accountId: number; inboxFold
 
 function countTriagePending(db: ReturnType<typeof getDb>): number {
   const row = db
-    .prepare(`SELECT count(*) AS n FROM ai_jobs WHERE kind IN ('triage', 'events') AND status = 'pending'`)
+    .prepare(
+      `SELECT count(*) AS n FROM ai_jobs WHERE kind IN ('triage', 'events') AND status = 'pending'`
+    )
     .get() as { n: number }
   return row.n
 }
 
-function subEndpoint(after: LoopbackEndpointStats, before: LoopbackEndpointStats): LoopbackEndpointStats {
+function subEndpoint(
+  after: LoopbackEndpointStats,
+  before: LoopbackEndpointStats
+): LoopbackEndpointStats {
   return {
     requests: after.requests - before.requests,
     ok: after.ok - before.ok,
@@ -498,7 +507,10 @@ function subEndpoint(after: LoopbackEndpointStats, before: LoopbackEndpointStats
 }
 
 /** Loopback counters of the measurement window only (the setup phase is subtracted). */
-export function loopbackDelta(after: LoopbackServerStats, before: LoopbackServerStats): LoopbackServerStats {
+export function loopbackDelta(
+  after: LoopbackServerStats,
+  before: LoopbackServerStats
+): LoopbackServerStats {
   const requests = after.requestsReceived - before.requestsReceived
   return {
     requestsReceived: requests,
@@ -506,7 +518,8 @@ export function loopbackDelta(after: LoopbackServerStats, before: LoopbackServer
     responsesError: after.responsesError - before.responsesError,
     inFlightPeak: Math.max(0, after.inFlightPeak - before.inFlightPeak),
     totalServerMs: round2(after.totalServerMs - before.totalServerMs),
-    meanServerMs: requests > 0 ? round2((after.totalServerMs - before.totalServerMs) / requests) : 0,
+    meanServerMs:
+      requests > 0 ? round2((after.totalServerMs - before.totalServerMs) / requests) : 0,
     systemOne: subEndpoint(after.systemOne, before.systemOne),
     chatCompletions: subEndpoint(after.chatCompletions, before.chatCompletions),
     // No foreground probes are sent in this harness; the cumulative values are
@@ -532,7 +545,8 @@ export function summarizeResources(samples: readonly ResourceSample[]): Resource
     const v = values(pick)
     return v.length ? round1(Math.max(...v)) : null
   }
-  const sum = (pick: (s: ResourceSample) => number): number => samples.reduce((a, s) => a + pick(s), 0)
+  const sum = (pick: (s: ResourceSample) => number): number =>
+    samples.reduce((a, s) => a + pick(s), 0)
   return {
     mainCpuMeanPct: mean((s) => s.mainCpuPct) ?? 0,
     mainCpuMaxPct: max((s) => s.mainCpuPct) ?? 0,
@@ -614,7 +628,11 @@ function emptyReport(
       p99MedianMs: null,
       maxMs: null
     },
-    appResources: { sampleIntervalMs: RESOURCE_SAMPLE_MS, samples: [], summary: summarizeResources([]) },
+    appResources: {
+      sampleIntervalMs: RESOURCE_SAMPLE_MS,
+      samples: [],
+      summary: summarizeResources([])
+    },
     modelResource: {
       kind: 'none',
       cpuSeparable: false,
@@ -711,7 +729,9 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       // Launch contract, verified in-process before anything touches a model:
       // Local only (no download possible) and the mock keychain on macOS.
       if (!isLocalOnly()) {
-        throw new Error('contention run requires Local only (launch via scripts/perf-smoke.mjs --scenario)')
+        throw new Error(
+          'contention run requires Local only (launch via scripts/perf-smoke.mjs --scenario)'
+        )
       }
       if (process.platform === 'darwin' && !app.commandLine.hasSwitch('use-mock-keychain')) {
         throw new Error('contention run on macOS requires --use-mock-keychain')
@@ -781,9 +801,9 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       // The demo's own mails never create load (they share the account with the
       // synthetic inbox, so they are told apart by id).
       if (firstSyntheticId !== null) {
-        db.prepare(`UPDATE ai_jobs SET status = 'done' WHERE status = 'pending' AND message_id < ?`).run(
-          firstSyntheticId
-        )
+        db.prepare(
+          `UPDATE ai_jobs SET status = 'done' WHERE status = 'pending' AND message_id < ?`
+        ).run(firstSyntheticId)
       }
       if (!spec.triage) {
         db.prepare(
@@ -795,7 +815,12 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       // of the scratch profile before any queue or follow-up-radar request.
       const loopback = await createLoopbackTriageServer({ latencyMs: config.triageMs, seed: 7 })
       const stubProfile = createProfile(
-        { name: 'Synthetic Loopback Triage', baseUrl: loopback.baseUrl, apiStyle: 'chat', isLocal: true },
+        {
+          name: 'Synthetic Loopback Triage',
+          baseUrl: loopback.baseUrl,
+          apiStyle: 'chat',
+          isLocal: true
+        },
         db
       )
       setTaskAssignment('triage', stubProfile.id, 'synthetic-triage-v1')
@@ -826,7 +851,10 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       let workerFallback = false
       const originalWarn = console.warn
       console.warn = (...args: unknown[]): void => {
-        if (typeof args[0] === 'string' && /^\[embeddings\] worker (failed|unavailable)/.test(args[0])) {
+        if (
+          typeof args[0] === 'string' &&
+          /^\[embeddings\] worker (failed|unavailable)/.test(args[0])
+        ) {
           workerFallback = true
         }
         originalWarn(...args)
@@ -951,7 +979,11 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
             push('sync:state', { accountId: target.accountId, state: 'syncing', detail: null })
             db.transaction(() => {
               for (let i = 0; i < config.ingestBatch; i++) {
-                const res = ingestSyntheticMessage(target.accountId, target.inboxFolderId, Date.now())
+                const res = ingestSyntheticMessage(
+                  target.accountId,
+                  target.inboxFolderId,
+                  Date.now()
+                )
                 if (res) keys.push(res.threadKey)
               }
             })()
@@ -1011,8 +1043,12 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
             if (!(await ui.clickSelector('.mailbox-tab', tabIndex))) {
               throw new Error(`Failed to click .mailbox-tab[${tabIndex}]`)
             }
-            await ui.waitFor(`mailbox tab ${tabIndex} to be selected by the click`, async () =>
-              (await ui.js<boolean>(`document.querySelectorAll('.mailbox-tab')[${tabIndex}]?.getAttribute('aria-pressed') === 'true'`)) === true
+            await ui.waitFor(
+              `mailbox tab ${tabIndex} to be selected by the click`,
+              async () =>
+                (await ui.js<boolean>(
+                  `document.querySelectorAll('.mailbox-tab')[${tabIndex}]?.getAttribute('aria-pressed') === 'true'`
+                )) === true
             )
             await wait(250)
           }
@@ -1113,7 +1149,8 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       let backendUsed: ContentionLaunchReport['modelResource']['backendUsed'] = 'not_used'
       if (workerFallback) backendUsed = 'in_process_fallback'
       else if (embedIndexed > 0) {
-        backendUsed = embeddingRoute === 'production_onnx_worker' ? 'worker_thread' : 'in_process_stub'
+        backendUsed =
+          embeddingRoute === 'production_onnx_worker' ? 'worker_thread' : 'in_process_stub'
       }
       const embedBatch = finalSnap.timings.find((t) => t.name === 'ai.embed.batch') ?? null
       const kind: ModelResourceKind =
@@ -1135,7 +1172,12 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
         labels: labelsFor(spec, embeddingRoute),
         config: configBlock(config),
         isolation,
-        dataset: { syntheticMessages: config.messages, seededMs, initialTriagePending, initialEmbedPending },
+        dataset: {
+          syntheticMessages: config.messages,
+          seededMs,
+          initialTriagePending,
+          initialEmbedPending
+        },
         window: { wallMs, rounds: config.rounds, actionOrder, wheelFallback },
         interactions: {},
         interactionSamples,
@@ -1146,8 +1188,15 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
           resolutionMs: 1,
           windowMs: LOOP_WINDOW_MS,
           windows: loopWindows,
-          p99MaxMs: loopWindows.length ? round2(Math.max(...loopWindows.map((w) => w.p99Ms))) : null,
-          p99MedianMs: loopWindows.length ? percentileOf(loopWindows.map((w) => w.p99Ms), 0.5) : null,
+          p99MaxMs: loopWindows.length
+            ? round2(Math.max(...loopWindows.map((w) => w.p99Ms)))
+            : null,
+          p99MedianMs: loopWindows.length
+            ? percentileOf(
+                loopWindows.map((w) => w.p99Ms),
+                0.5
+              )
+            : null,
           maxMs: loopWindows.length ? round2(Math.max(...loopWindows.map((w) => w.maxMs))) : null
         },
         appResources: {
@@ -1219,7 +1268,7 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
           'Mock scenarios (labels.model = mock) measure the app-side path only: scheduling, SQLCipher/WAL writes, IPC pushes and renderer invalidation. They are not inference evidence and contain no model CPU/GPU cost.',
           'Interaction percentiles are exact nearest-rank values over the kept samples of this launch; across launches use the aggregated report (scripts/perf-contention.mjs).',
           `Main-loop p99/max come from a 1 ms event-loop histogram read every ${LOOP_WINDOW_MS} ms during the window.`,
-          'The sync part of sync_ai is an ingest replay (production ingest + production push path with the engine callback\'s coalesced kicks); no IMAP connection or network sync is exercised.',
+          "The sync part of sync_ai is an ingest replay (production ingest + production push path with the engine callback's coalesced kicks); no IMAP connection or network sync is exercised.",
           'The follow-up radar scan and the setup phase run before the window; counters, loopback and stub stats start at the window start.',
           'Idle and embed-only launches use the identical inbox with no pending triage work (the discovery of the setup phase is pre-completed), so the production queue kick that follows a read-marking click has nothing to do; triage launches leave the synthetic backlog pending.'
         ]
@@ -1236,7 +1285,8 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
       // Evidence that the triage path stayed on the mock: every text-model
       // response comes from the mock; the last request may still be in transit.
       const textRequests =
-        (c['ai.provider.request.chat.background'] ?? 0) + (c['ai.provider.request.chat.foreground'] ?? 0)
+        (c['ai.provider.request.chat.background'] ?? 0) +
+        (c['ai.provider.request.chat.foreground'] ?? 0)
       const loopbackSeen = report.modelResource.loopback?.requestsReceived ?? 0
       const missing = [
         (interactionSamples['probe.folderSwitch.pointer']?.length ?? 0) !== config.rounds * 5
@@ -1245,14 +1295,19 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
         (interactionSamples['probe.threadOpen.pointer']?.length ?? 0) !== config.rounds * 8
           ? 'missing observed thread row input'
           : null,
-        (interactionSamples['probe.keyboard.key']?.length ?? 0) !== Math.min(config.rounds * 40, MAX_RAW_SAMPLES)
+        (interactionSamples['probe.keyboard.key']?.length ?? 0) !==
+        Math.min(config.rounds * 40, MAX_RAW_SAMPLES)
           ? 'missing observed keyboard input'
           : null,
-        ['ipc.threads:list', 'ipc.threads:get'].some((name) => !finalSnap.timings.some((t) => t.name === name && t.count > 0))
+        ['ipc.threads:list', 'ipc.threads:get'].some(
+          (name) => !finalSnap.timings.some((t) => t.name === name && t.count > 0)
+        )
           ? 'missing expected mail IPC timings'
           : null,
         report.appResources.summary.sqlCalls === 0 ? 'missing native SQL samples' : null,
-        spec.triage && (!triageCompleted || !loopbackSeen) ? 'triage made no progress through loopback' : null,
+        spec.triage && (!triageCompleted || !loopbackSeen)
+          ? 'triage made no progress through loopback'
+          : null,
         spec.embed && !embedIndexed ? 'embedding indexer made no progress' : null,
         spec.ingest && !ingestReplayed ? 'sync replay ingested no messages' : null,
         !spec.triage && triageCompleted ? 'unexpected triage replay' : null,
@@ -1262,7 +1317,9 @@ export function runForegroundContention(getWin: () => BrowserWindow | null, push
           : null
       ].filter(Boolean)
       if (textRequests > loopbackSeen) {
-        report.caveats.push(`At capture the app had admitted ${textRequests} chat requests and the mock had received ${loopbackSeen}.`)
+        report.caveats.push(
+          `At capture the app had admitted ${textRequests} chat requests and the mock had received ${loopbackSeen}.`
+        )
       }
       if (missing.length > 0) {
         report.status = 'failed'

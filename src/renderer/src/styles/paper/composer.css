@@ -1,0 +1,942 @@
+/* Shared writing surface for new messages and replies. */
+.mail-composer {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  color: var(--ink);
+}
+
+.mail-composer[data-variant='new'] {
+  min-height: 0;
+  flex: 1;
+}
+
+.mail-composer__frame {
+  container-name: composer-frame;
+  container-type: inline-size;
+  display: flex;
+  min-width: 0;
+  box-sizing: border-box;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  background: var(--sheet);
+  transition: box-shadow 160ms ease;
+}
+
+.mail-composer[data-variant='new'] .mail-composer__frame {
+  min-height: 0;
+  flex: 1;
+}
+
+.mail-composer__frame:focus-within {
+  box-shadow: inset 3px 0 0 var(--ac);
+}
+
+.mail-composer__editor-shell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  /* Room to write a real reply; drag the corner for more */
+  min-height: clamp(240px, 36vh, 520px);
+  overflow: auto;
+  resize: vertical;
+  background: transparent;
+}
+
+.mail-composer[data-variant='new'] .mail-composer__editor-shell {
+  min-height: clamp(280px, 38vh, 560px);
+  flex: 1;
+}
+
+.mail-composer__editor {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  flex: 1;
+  padding: 17px 18px 22px;
+  outline: none;
+  background: transparent;
+  color: var(--body-text);
+  font:
+    400 var(--fs-base)/1.7 Arial,
+    Helvetica,
+    sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mail-composer__editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--faint);
+  font-style: italic;
+  pointer-events: none;
+}
+
+.mail-composer__editor a,
+.mail-composer__existing-copy a {
+  color: var(--ac);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mail-composer__editor-shell[data-processing='true'] .mail-composer__editor {
+  visibility: hidden;
+}
+
+.mail-composer__processing-copy {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 17px 18px 22px;
+  color: var(--body-text);
+  font:
+    400 var(--fs-base)/1.7 Arial,
+    Helvetica,
+    sans-serif;
+  pointer-events: none;
+}
+
+.mail-composer__existing-copy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mail-composer__skeleton {
+  display: flex;
+  width: min(100%, 690px);
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 17px;
+}
+
+.mail-composer__skeleton-line {
+  display: block;
+  height: 10px;
+  max-width: 100%;
+  background: var(--hairline);
+  animation: mail-composer-skeleton-breathe 1.45s ease-in-out infinite alternate;
+}
+
+.mail-composer__skeleton-line:nth-child(2n) {
+  animation-delay: 120ms;
+}
+
+.mail-composer__skeleton-line:nth-child(3n) {
+  animation-delay: 240ms;
+}
+
+@keyframes mail-composer-skeleton-breathe {
+  from {
+    opacity: 0.48;
+  }
+  to {
+    opacity: 0.86;
+  }
+}
+
+.mail-composer__formatbar {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--card-tint);
+}
+
+.mail-composer__formatbar button,
+.mail-composer__link-field input {
+  box-sizing: border-box;
+  min-height: 38px;
+  border: 1px solid var(--hairline);
+  background: var(--sheet);
+  color: var(--ink);
+  font: 500 var(--fs-xs) var(--mono);
+}
+
+.mail-composer__formatbar button {
+  min-width: 38px;
+  padding: 7px 11px;
+  cursor: pointer;
+}
+
+.mail-composer__formatbar button:hover {
+  border-color: var(--ink);
+  background: var(--highlight);
+}
+
+.mail-composer__formatbar button:focus-visible,
+.mail-composer__link-field input:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.mail-composer__formatbar button:active {
+  transform: translateY(1px);
+}
+
+.mail-composer__size-control {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.mail-composer__formatbar .mail-composer__size-option {
+  min-width: 36px;
+  padding: 7px 8px;
+  border-right-width: 0;
+}
+
+.mail-composer__formatbar .mail-composer__size-option:last-child {
+  border-right-width: 1px;
+}
+
+.mail-composer__formatbar .mail-composer__size-option[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--sheet);
+}
+
+.mail-composer__formatbar .mail-composer__size-option:active {
+  transform: none;
+}
+
+.mail-composer__size-option--small span {
+  font-size: var(--fs-xs);
+}
+
+.mail-composer__size-option--normal span {
+  font-size: var(--fs-md);
+}
+
+.mail-composer__size-option--large span {
+  font-size: var(--fs-lg);
+}
+
+.mail-composer__formatbar .ml-auto {
+  margin-left: auto;
+}
+
+.mail-composer__link-field {
+  display: flex;
+  min-width: min(100%, 270px);
+  flex: 1 1 270px;
+  align-items: center;
+  gap: 6px;
+}
+
+.mail-composer__link-field input {
+  width: 100%;
+  min-width: 120px;
+  padding: 7px 10px;
+  outline: none;
+}
+
+.mail-composer__link-apply svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.mail-composer__status,
+.mail-composer__error,
+.mail-composer__result {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 13px;
+  margin: 0;
+  padding: 9px 12px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  background: var(--card-tint);
+}
+
+.mail-composer__status-label,
+.mail-composer__result > span:first-child {
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+}
+
+.mail-composer__status-note {
+  color: var(--muted);
+  font: italic 400 var(--fs-sm)/1.4 var(--serif);
+}
+
+.mail-composer__status--recording {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.mail-composer__live-dot,
+.mail-composer .composer-action__record-mark {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50% !important;
+  background: var(--ac);
+}
+
+.mail-composer__live-dot {
+  animation: mail-composer-recording-pulse 1.15s ease-in-out infinite;
+}
+
+@keyframes mail-composer-recording-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.38;
+  }
+}
+
+.mail-composer__meter {
+  display: inline-flex;
+  min-width: 70px;
+  height: 24px;
+  flex: 1 1 100px;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.mail-composer__meter-bar {
+  width: 3px;
+  min-height: 2px;
+  max-height: 22px;
+  background: var(--ac);
+  transition: height 80ms linear;
+}
+
+.mail-composer__status-action,
+.mail-composer__error button,
+.mail-composer__result button {
+  min-height: 38px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  padding: 7px 12px;
+}
+
+.mail-composer__status-action {
+  margin-left: auto;
+  color: var(--paper);
+}
+
+.mail-composer__status-action:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.mail-composer__error {
+  border-color: var(--ac);
+  background: color-mix(in srgb, var(--ac) 10%, var(--sheet));
+  color: var(--body-text);
+  font: 400 var(--fs-md)/1.5 var(--serif);
+}
+
+.mail-composer__error > span:first-child {
+  flex: 1 1 260px;
+}
+
+.mail-composer__error-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.mail-composer__error button:hover,
+.mail-composer__result button:hover {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.mail-composer__status-action:focus-visible,
+.mail-composer__error button:focus-visible,
+.mail-composer__result button:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.mail-composer__result {
+  color: var(--ac);
+}
+
+.mail-composer__result button {
+  margin-left: auto;
+}
+
+.mail-composer__signature {
+  min-width: 0;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--hairline);
+  background: var(--sheet);
+  overflow: hidden;
+}
+
+.mail-composer__signature-text {
+  color: var(--secondary);
+  font: 400 var(--fs-sm)/1.55 var(--serif);
+  white-space: pre-wrap;
+}
+
+.mail-composer__actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--ink);
+  background: var(--card-tint);
+}
+
+.mail-composer .composer-action {
+  display: inline-flex;
+  min-height: 38px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 1px solid var(--hairline);
+  background: var(--sheet);
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  padding: 8px 12px;
+  user-select: none;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease,
+    transform 80ms ease;
+}
+
+/* Dictate, attach, format: one compact group next to the owl (audit B4) */
+.mail-composer__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mail-composer .composer-action--tool {
+  min-height: 34px;
+  gap: 6px;
+  padding: 6px 9px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--secondary);
+}
+
+.mail-composer .composer-action--tool:hover:not(:disabled) {
+  border-color: var(--hairline);
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.mail-composer .composer-action__glyph {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mail-composer .composer-action:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--highlight);
+}
+
+.mail-composer .composer-action:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.mail-composer .composer-action:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.mail-composer .composer-action--primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.mail-composer .composer-action--primary:hover:not(:disabled) {
+  border-color: var(--ac);
+  background: var(--ac);
+  color: var(--paper);
+}
+
+.mail-composer .composer-action--ai {
+  border-color: var(--ink);
+}
+
+.mail-composer .composer-action[data-active='true'] {
+  border-color: var(--ac);
+  color: var(--ac);
+  box-shadow: inset 0 -2px 0 var(--ac);
+}
+
+.mail-composer .composer-action--quiet {
+  display: flex;
+  width: max-content;
+  min-height: 28px;
+  margin-left: auto;
+  padding: 4px 2px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.mail-composer .composer-action--quiet:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Onboarding scrolls when a step is taller than the window (AI setup on a
+   laptop screen, larger text). The action row stays pinned to the bottom edge,
+   so the continue button is always visible; the fade hides the text under it. */
+.ob-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ob-actions {
+  position: sticky;
+  z-index: 1;
+  /* sticky offsets count from inside the scroller's 24px padding: reach past it */
+  bottom: -24px;
+  margin-inline: -44px;
+  margin-bottom: -20px;
+  padding: 14px 44px 20px;
+  background: var(--sheet);
+}
+
+.ob-actions > button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ob-actions::before {
+  position: absolute;
+  top: -18px;
+  right: 0;
+  left: 0;
+  height: 18px;
+  background: linear-gradient(to bottom, transparent, var(--sheet));
+  content: '';
+  pointer-events: none;
+}
+
+/* First-sync indicator in onboarding: pulsing accent dot next to the
+   live-counting mail counter (reuses the recording's pulse keyframe). */
+.ob-sync-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: var(--ac);
+  animation: mail-composer-recording-pulse 1.15s ease-in-out infinite;
+}
+
+/* Reply scope as a toggle in the recipient row (Turn 9, rules pattern):
+   label + track (26×14, square knob) + ⌘⇧A chip, the whole group is
+   the click area. On = track ink-filled, knob right, counter in accent. */
+.reply-scope-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.reply-scope-toggle:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.reply-scope-toggle__label {
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.reply-scope-toggle__count {
+  color: var(--faint);
+}
+
+.reply-scope-toggle__track {
+  width: 26px;
+  height: 14px;
+  border: 1.5px solid var(--ink);
+  background: var(--sheet);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px;
+  flex: none;
+}
+
+.reply-scope-toggle__knob {
+  width: 8px;
+  height: 8px;
+  background: var(--ink);
+}
+
+.reply-scope-toggle__kbd {
+  font: 500 var(--fs-xs) var(--mono);
+  border: 1px solid var(--hairline);
+  color: var(--faint);
+  padding: 1px 4px;
+  white-space: nowrap;
+}
+
+.reply-scope-toggle[aria-pressed='true'] .reply-scope-toggle__label {
+  color: var(--ink);
+}
+
+.reply-scope-toggle[aria-pressed='true'] .reply-scope-toggle__count {
+  color: var(--ac);
+}
+
+.reply-scope-toggle[aria-pressed='true'] .reply-scope-toggle__track {
+  background: var(--ink);
+  justify-content: flex-end;
+}
+
+.reply-scope-toggle[aria-pressed='true'] .reply-scope-toggle__knob {
+  background: var(--paper);
+}
+
+/* No-subject hint next to Send (Design 3a, shown while the subject is empty) */
+.mail-composer__send-note {
+  border: 1px solid var(--hairline);
+  padding: 2px 6px;
+  color: var(--muted);
+  font: 500 var(--fs-xs)/1.4 var(--mono);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* Encryption band above the send actions: always says whether the email is
+   encrypted. Unencrypted is in the accent colour so it is hard to miss, but
+   it is only a line, never a dialog. */
+.mail-composer__security {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--hairline);
+  border-left: 3px solid var(--hairline);
+  color: var(--muted);
+  font: 500 var(--fs-xs)/1.4 var(--mono);
+  letter-spacing: 0;
+}
+
+.mail-composer__security[data-encryption='encrypted'] {
+  border-left-color: var(--ink);
+  color: var(--ink);
+}
+
+.mail-composer__security[data-encryption='plain'],
+.mail-composer__security[data-encryption='off'],
+.mail-composer__security[data-encryption='blocked'] {
+  border-left-color: var(--ac);
+  color: var(--ac);
+}
+
+.mail-composer__security[data-encryption='blocked'] {
+  background: var(--highlight);
+}
+
+.mail-composer__security-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.mail-composer__security-reason {
+  min-width: 0;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+
+.mail-composer__security-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-left: auto;
+}
+
+.mail-composer__security-action {
+  border: none;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 var(--fs-xs) var(--mono);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mail-composer__security-action--quiet {
+  color: var(--muted);
+}
+
+.mail-composer__security-action:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.mail-composer__security-panel {
+  padding: 8px 12px 10px 15px;
+  border-top: 1px dashed var(--hairline);
+  font: 400 var(--fs-xs)/1.4 var(--mono);
+  color: var(--secondary);
+}
+
+.mail-composer__security-panel .armored-key-input {
+  max-width: none;
+}
+
+.mail-composer__security-panel-note {
+  margin-top: 4px;
+  color: var(--ac);
+}
+
+.armored-key-input {
+  display: grid;
+  max-width: 520px;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.armored-key-input__link {
+  justify-self: start;
+  color: var(--ink);
+  font: 500 var(--fs-xs) var(--mono);
+  text-decoration: underline;
+}
+
+.armored-key-input__link:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.mail-composer .composer-action:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+
+.mail-composer .composer-action__icon {
+  display: inline-flex;
+  min-width: 18px;
+  min-height: 18px;
+  align-items: center;
+  justify-content: center;
+  font: 600 var(--fs-xl)/1 var(--serif);
+}
+
+.mail-composer .composer-action__icon--format {
+  font:
+    600 var(--fs-base)/1 Arial,
+    Helvetica,
+    sans-serif;
+  letter-spacing: -1px;
+}
+
+.mail-composer .composer-action kbd {
+  min-width: 0;
+  margin-left: auto;
+  border: 0;
+  border-left: 1px solid currentColor;
+  padding: 0 0 0 8px;
+  background: transparent;
+  color: inherit;
+  font-size: var(--fs-xs);
+  opacity: 0.68;
+}
+
+/* Narrow frames: dictate and attach keep their icon, the name moves to the tooltip */
+@container composer-frame (max-width: 760px) {
+  .mail-composer .composer-action--tool .composer-action__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container composer-frame (max-width: 430px) {
+  .mail-composer .composer-action--primary,
+  .mail-composer .composer-action--ai {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  .mail-composer__formatbar .ml-auto {
+    margin-left: 0;
+  }
+
+  .mail-composer__status-action,
+  .mail-composer__result button,
+  .mail-composer__error-actions {
+    margin-left: 0;
+  }
+
+  .mail-composer__editor-shell {
+    min-height: 200px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mail-composer__skeleton-line,
+  .mail-composer__live-dot {
+    animation: none !important;
+  }
+
+  .mail-composer__skeleton-line {
+    opacity: 0.7;
+  }
+}
+.recipient-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 4px 1px 8px;
+  border: 1px solid var(--hairline);
+  background: var(--card-tint);
+  color: var(--ink);
+  font: 400 var(--fs-xs) var(--mono);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.recipient-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+  line-height: 1;
+}
+.recipient-chip-x:hover {
+  color: var(--ac);
+}
+
+/* Doubtful address (@ without a dot in the domain) — chip stays, but in
+   accent and with an explanatory title (Design 3a). */
+.recipient-chip[data-doubtful='true'] {
+  border-color: var(--ac);
+  color: var(--ac);
+}
+
+.recipient-chip[data-doubtful='true'] .recipient-chip-x {
+  color: var(--ac);
+}
+.suggest-pop {
+  border: 1px solid var(--ink);
+  background: var(--sheet);
+  box-shadow: 4px 4px 0 rgba(23, 21, 15, 0.12);
+}
+.anim-pop {
+  animation: none;
+}
+
+/* ── Spell checking (ComposerSpellcheck) ─────────────────────────────── */
+
+/* Squiggles via the CSS Custom Highlight API — the ranges come from
+   ComposerSpellcheck and move along while typing in the contentEditable. */
+::highlight(spell-miss) {
+  text-decoration: underline wavy var(--ac);
+  text-decoration-thickness: 1px;
+  text-decoration-skip-ink: none;
+}
+
+.spell-tip {
+  position: absolute;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  max-width: 240px;
+  padding: 3px 0;
+}
+
+.spell-tip-item {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  padding: 4px 12px;
+  font: 400 var(--fs-md) var(--serif);
+  color: var(--ink);
+}
+
+.spell-tip-item:hover {
+  background: var(--highlight);
+}
+
+.spell-tip-empty {
+  padding: 4px 12px;
+  font: 400 var(--fs-sm) var(--serif);
+  font-style: italic;
+  color: var(--faint);
+}
+
+.spell-tip-ignore {
+  border: none;
+  border-top: 1px solid var(--hairline-light);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  margin-top: 3px;
+  padding: 5px 12px 4px;
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.spell-tip-ignore:hover {
+  color: var(--ac);
+}
+

@@ -10,6 +10,7 @@ import * as asn1js from 'asn1js'
 import * as pkijs from 'pkijs'
 import { ensureSmimeEngine } from './verify'
 import { x963Kdf } from './decrypt'
+import { OID_DATA, OID_RSA_ENCRYPTION, toArrayBuffer } from './asn1-util'
 
 /**
  * S/MIME encryption (RFC 8551 EnvelopedData) with the algorithms every
@@ -18,8 +19,6 @@ import { x963Kdf } from './decrypt'
  * and AES-256 key wrap for EC certificates. The counterpart of decrypt.ts.
  */
 
-const OID_DATA = '1.2.840.113549.1.7.1'
-const OID_RSA = '1.2.840.113549.1.1.1'
 const OID_AES256_CBC = '2.16.840.1.101.3.4.1.42'
 const OID_AES256_WRAP = '2.16.840.1.101.3.4.1.45'
 const OID_ECDH_SHA256 = '1.3.132.1.11.1'
@@ -28,10 +27,6 @@ const CURVE_OIDS: Record<string, string> = {
   prime256v1: '1.2.840.10045.3.1.7',
   secp384r1: '1.3.132.0.34',
   secp521r1: '1.3.132.0.35'
-}
-
-function ab(buf: Buffer | Uint8Array): ArrayBuffer {
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
 }
 
 function issuerAndSerial(cert: pkijs.Certificate): pkijs.IssuerAndSerialNumber {
@@ -49,10 +44,10 @@ function rsaRecipient(der: Buffer, cert: pkijs.Certificate, cek: Buffer): pkijs.
       version: 0,
       rid: issuerAndSerial(cert),
       keyEncryptionAlgorithm: new pkijs.AlgorithmIdentifier({
-        algorithmId: OID_RSA,
+        algorithmId: OID_RSA_ENCRYPTION,
         algorithmParams: new asn1js.Null()
       }),
-      encryptedKey: new asn1js.OctetString({ valueHex: ab(encryptedKey) })
+      encryptedKey: new asn1js.OctetString({ valueHex: toArrayBuffer(encryptedKey) })
     })
   })
 }
@@ -80,7 +75,7 @@ function ecRecipient(der: Buffer, cert: pkijs.Certificate, cek: Buffer): pkijs.R
       new pkijs.AlgorithmIdentifier({ algorithmId: OID_AES256_WRAP }).toSchema(),
       new asn1js.Constructed({
         idBlock: { tagClass: 3, tagNumber: 2 },
-        value: [new asn1js.OctetString({ valueHex: ab(bits) })]
+        value: [new asn1js.OctetString({ valueHex: toArrayBuffer(bits) })]
       })
     ]
   })
@@ -98,7 +93,7 @@ function ecRecipient(der: Buffer, cert: pkijs.Certificate, cek: Buffer): pkijs.R
             algorithmId: OID_EC_PUBLIC_KEY,
             algorithmParams: new asn1js.ObjectIdentifier({ value: CURVE_OIDS[curve] })
           }),
-          publicKey: new asn1js.BitString({ valueHex: ab(ephemeralPoint) })
+          publicKey: new asn1js.BitString({ valueHex: toArrayBuffer(ephemeralPoint) })
         })
       }),
       keyEncryptionAlgorithm: new pkijs.AlgorithmIdentifier({
@@ -112,7 +107,7 @@ function ecRecipient(der: Buffer, cert: pkijs.Certificate, cek: Buffer): pkijs.R
               variant: 1,
               value: issuerAndSerial(cert)
             }),
-            encryptedKey: new asn1js.OctetString({ valueHex: ab(wrapped) })
+            encryptedKey: new asn1js.OctetString({ valueHex: toArrayBuffer(wrapped) })
           })
         ]
       })
@@ -128,7 +123,7 @@ export function envelopeSmime(content: Buffer, certificates: Buffer[]): Buffer {
   const cipher = createCipheriv('aes-256-cbc', cek, iv)
   const encrypted = Buffer.concat([cipher.update(content), cipher.final()])
   const recipientInfos = certificates.map((der) => {
-    const cert = pkijs.Certificate.fromBER(ab(der))
+    const cert = pkijs.Certificate.fromBER(toArrayBuffer(der))
     const type = new X509Certificate(der).publicKey.asymmetricKeyType
     if (type === 'rsa') return rsaRecipient(der, cert, cek)
     if (type === 'ec') return ecRecipient(der, cert, cek)
@@ -142,9 +137,9 @@ export function envelopeSmime(content: Buffer, certificates: Buffer[]): Buffer {
       contentType: OID_DATA,
       contentEncryptionAlgorithm: new pkijs.AlgorithmIdentifier({
         algorithmId: OID_AES256_CBC,
-        algorithmParams: new asn1js.OctetString({ valueHex: ab(iv) })
+        algorithmParams: new asn1js.OctetString({ valueHex: toArrayBuffer(iv) })
       }),
-      encryptedContent: new asn1js.OctetString({ valueHex: ab(encrypted) })
+      encryptedContent: new asn1js.OctetString({ valueHex: toArrayBuffer(encrypted) })
     })
   })
   const info = new pkijs.ContentInfo({

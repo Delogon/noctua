@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { getSetting } from '../db'
 import { sendMail, type OutgoingMail } from './sender'
 import { syncEngine } from '../sync/engine'
 import { recordSentContacts } from '../db/repos/contacts'
 import type { ResolvedAttachment } from '@shared/outgoing-attachments'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 export interface OutboxPayload {
   to: string[]

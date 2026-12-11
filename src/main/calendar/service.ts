@@ -16,6 +16,7 @@ import {
   exdatesOf,
   expandResource,
   parseCalendar,
+  propText,
   readFields,
   splitComponents,
   vtimezonesOf,
@@ -285,9 +286,9 @@ export function listEvents(
           allDay: occ.allDay,
           startDay: occ.startDay,
           endDay: occ.endDay,
-          summary: textOf(occ, 'summary') ?? '',
-          location: textOf(occ, 'location'),
-          status: textOf(occ, 'status')?.toUpperCase() ?? null,
+          summary: propText(occ.comp, 'summary') ?? '',
+          location: propText(occ.comp, 'location'),
+          status: propText(occ.comp, 'status')?.toUpperCase() ?? null,
           recurring: true,
           isOverride: occ.isOverride,
           pending: obj.pending_op !== null,
@@ -298,11 +299,6 @@ export function listEvents(
     out.sort((a, b) => a.startUtc - b.startUtc || a.endUtc - b.endUtc)
   }
   return out
-}
-
-function textOf(occ: Occurrence, name: string): string | null {
-  const v = occ.comp.getFirstPropertyValue(name)
-  return typeof v === 'string' && v !== '' ? v : null
 }
 
 function resolveZoneSafe(tz: string): boolean {
@@ -344,7 +340,7 @@ export function getEvent(
     )
     if (!occ) throw new Error('Termin der Serie nicht gefunden')
   } else {
-    const all = expandResource(root, { windowStart: 0, windowEnd: 0, all: true })
+    const all = expandResource(root, { windowStart: 0, windowEnd: 0, all: true, maxCount: 1 })
     occ = all[0]
     if (!occ) {
       // Series without occurrences in the counting range: show the master event itself
@@ -474,6 +470,52 @@ export function updateEvent(
   return { objectId, createdObjectId }
 }
 
+/** Executes event deletion DB writes inside an active transaction and returns the affected calendar. */
+export function deleteEventInTx(
+  objectId: number,
+  scope: CalendarEditScope,
+  recurrenceId: string | null,
+  db: Database.Database = getDb(),
+  ctx?: EditContext,
+  scheduling: SchedulingOptions = {}
+): CalendarRow {
+  const obj = getObject(db, objectId)
+  if (!obj || obj.pending_op === 'delete') throw new Error('Termin nicht gefunden')
+  const cal = writableCalendar(db, obj.calendar_id)
+  const account = getCalAccount(db, cal.account_id)
+  const result = deleteFromIcs(obj.ics, { scope, recurrenceId }, ctx)
+  if (result.kind === 'delete') {
+    if (account) {
+      if (obj.pending_op === 'create') {
+        // Never uploaded, never invited: discard the pending invitation, cancel nothing
+        dropQueuedItip(db, account.id, obj.uid)
+      } else {
+        queueForDelete(db, account, obj.uid, obj.ics, { range: 'all' }, scheduling, ctx?.now)
+      }
+    }
+    enqueueDelete(db, obj, cal)
+  } else {
+    if (account && recurrenceId !== null && scope !== 'all') {
+      queueForDelete(
+        db,
+        account,
+        obj.uid,
+        obj.ics,
+        { range: scope, recurrenceId },
+        scheduling,
+        ctx?.now
+      )
+    }
+    enqueueUpdate(db, obj, cal, result.ics)
+  }
+  return cal
+}
+
+/** Notifies UI and kicks background CalDAV sync after a committed calendar write. */
+export function notifyCalendarWrite(cal: CalendarRow): void {
+  afterWrite(cal)
+}
+
 /** Delete an event (or an occurrence / the rest of a series). Scopes as for updateEvent. */
 export function deleteEvent(
   objectId: number,
@@ -483,37 +525,9 @@ export function deleteEvent(
   ctx?: EditContext,
   scheduling: SchedulingOptions = {}
 ): void {
-  const obj = getObject(db, objectId)
-  if (!obj || obj.pending_op === 'delete') throw new Error('Termin nicht gefunden')
-  const cal = writableCalendar(db, obj.calendar_id)
-  const account = getCalAccount(db, cal.account_id)
-  const result = deleteFromIcs(obj.ics, { scope, recurrenceId }, ctx)
-  db.transaction(() => {
-    if (result.kind === 'delete') {
-      if (account) {
-        if (obj.pending_op === 'create') {
-          // Never uploaded, never invited: discard the pending invitation, cancel nothing
-          dropQueuedItip(db, account.id, obj.uid)
-        } else {
-          queueForDelete(db, account, obj.uid, obj.ics, { range: 'all' }, scheduling, ctx?.now)
-        }
-      }
-      enqueueDelete(db, obj, cal)
-    } else {
-      if (account && recurrenceId !== null && scope !== 'all') {
-        queueForDelete(
-          db,
-          account,
-          obj.uid,
-          obj.ics,
-          { range: scope, recurrenceId },
-          scheduling,
-          ctx?.now
-        )
-      }
-      enqueueUpdate(db, obj, cal, result.ics)
-    }
-  })()
+  const cal = db.transaction(() =>
+    deleteEventInTx(objectId, scope, recurrenceId, db, ctx, scheduling)
+  )()
   afterWrite(cal)
 }
 

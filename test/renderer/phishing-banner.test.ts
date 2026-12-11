@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { THREAT_SIGNAL_NAMES } from '@main/mail/threat-signals'
 import { bannerKind, parseSignal } from '@renderer/features/paper/phishing-signals'
 import { isHighPhishing } from '@shared/decision-thresholds'
 import { STRINGS } from '@renderer/i18n/strings'
@@ -16,13 +17,9 @@ describe('Spam-/Phishing-Banner', () => {
     expect(parseSignal('unbekannt')).toBeNull()
   })
 
-  it('jeder Signal-Code des Main-Prozesses hat einen Text', async () => {
-    const src = await import('node:fs').then((fs) =>
-      fs.readFileSync('src/main/mail/threat-signals.ts', 'utf8')
-    )
-    const names = [...src.matchAll(/add\(\s*'([a-z_]+)'/g)].map((m) => m[1])
-    expect(names.length).toBeGreaterThan(20)
-    for (const name of names) expect(parseSignal(name), name).not.toBeNull()
+  it('jeder Signal-Code des Main-Prozesses hat einen Text', () => {
+    expect(THREAT_SIGNAL_NAMES.length).toBeGreaterThan(20)
+    for (const name of THREAT_SIGNAL_NAMES) expect(parseSignal(name), name).not.toBeNull()
   })
 
   it('Phishing geht vor Spam; im Spam-Ordner keine Spam-Meldung', () => {

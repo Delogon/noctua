@@ -164,17 +164,19 @@ export function davNamesForEmails(db: Database.Database, emails: string[]): Map<
   const out = new Map<string, string>()
   const wanted = [...new Set(emails.map(normalizeEmail).filter((e): e is string => !!e))]
   if (wanted.length === 0) return out
-  const stmt = db.prepare(
-    `SELECT c.full_name AS name
-     FROM dav_contact_emails e
-     JOIN dav_contacts c ON c.id = e.contact_id
-     JOIN addressbooks b ON b.id = c.addressbook_id
-     WHERE b.enabled = 1 AND e.email = ? AND c.full_name <> '' AND c.full_name <> e.email
-     ORDER BY c.updated_at DESC LIMIT 1`
-  )
-  for (const email of wanted) {
-    const row = stmt.get(email) as { name: string } | undefined
-    if (row) out.set(email, row.name)
+  const rows = db
+    .prepare(
+      `SELECT e.email AS email, c.full_name AS name
+       FROM json_each(?) w
+       JOIN dav_contact_emails e ON e.email = w.value
+       JOIN dav_contacts c ON c.id = e.contact_id
+       JOIN addressbooks b ON b.id = c.addressbook_id
+       WHERE b.enabled = 1 AND c.full_name <> '' AND c.full_name <> e.email
+       ORDER BY c.updated_at DESC`
+    )
+    .all(JSON.stringify(wanted)) as Array<{ email: string; name: string }>
+  for (const row of rows) {
+    if (!out.has(row.email)) out.set(row.email, row.name)
   }
   return out
 }

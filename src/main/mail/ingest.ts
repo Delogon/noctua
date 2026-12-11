@@ -1,6 +1,7 @@
 import { foldSharpS } from '../search/fold'
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { getSetting, setSetting } from '../db'
 import { htmlToText, type ParsedMail } from './parser'
 import { computeThreadKey } from './threading'
 import { isVisibleMailAttachment } from './attachment-visibility'
@@ -156,26 +157,27 @@ export interface SearchOrphanCleanup {
  */
 export function reindexHtmlOnlyMessages(db: Database.Database): number {
   const FLAG = 'search.htmlReindex021Done'
-  const done = db.prepare('SELECT value FROM settings WHERE key = ?').get(FLAG) as
-    { value: string } | undefined
-  if (done?.value === '1') return 0
+  if (getSetting(FLAG, db) === '1') return 0
 
-  const candidates = (
-    db
-      .prepare(
-        `SELECT b.message_id AS id FROM message_bodies b
-         WHERE (b.text_plain IS NULL OR trim(b.text_plain) = '')
-           AND b.html_raw IS NOT NULL AND length(b.html_raw) > 50`
-      )
-      .all() as Array<{ id: number }>
-  ).map((row) => row.id)
-  for (const id of candidates) refreshMessageSearchIndex(db, id)
+  const count = db.transaction(() => {
+    const candidates = (
+      db
+        .prepare(
+          `SELECT b.message_id AS id FROM message_bodies b
+           WHERE (b.text_plain IS NULL OR trim(b.text_plain) = '')
+             AND b.html_raw IS NOT NULL AND length(b.html_raw) > 50`
+        )
+        .all() as Array<{ id: number }>
+    ).map((row) => row.id)
+    for (const id of candidates) refreshMessageSearchIndex(db, id)
+    setSetting(FLAG, '1', db)
+    return candidates.length
+  })()
 
-  db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(FLAG, '1')
-  if (candidates.length > 0) {
-    console.log(`[search] FTS-Reindex für ${candidates.length} HTML-only-Mails abgeschlossen`)
+  if (count > 0) {
+    console.log(`[search] FTS-Reindex für ${count} HTML-only-Mails abgeschlossen`)
   }
-  return candidates.length
+  return count
 }
 
 export function cleanupSearchOrphans(db: Database.Database): SearchOrphanCleanup {
@@ -329,47 +331,38 @@ export function upsertEnvelope(
 
 /** Body phase: stores text/HTML, attachment metadata and the FTS entry. */
 export function storeBody(db: Database.Database, messageId: number, parsed: ParsedMail): void {
-  const row = db
-    .prepare(
-      'SELECT body_state, subject, from_addr, from_name, to_json, cc_json FROM messages WHERE id = ?'
+  db.transaction(() => {
+    const row = db.prepare('SELECT body_state FROM messages WHERE id = ?').get(messageId) as
+      { body_state: string } | undefined
+    if (!row) return
+
+    db.prepare(
+      `INSERT INTO message_bodies (message_id, text_plain, html_raw) VALUES (?, ?, ?)
+       ON CONFLICT(message_id) DO UPDATE SET text_plain = excluded.text_plain, html_raw = excluded.html_raw`
+    ).run(messageId, parsed.text, parsed.html)
+
+    db.prepare('DELETE FROM attachments WHERE message_id = ?').run(messageId)
+    const insertAtt = db.prepare(
+      'INSERT INTO attachments (message_id, part_id, filename, mime_type, size, content_id) VALUES (?, ?, ?, ?, ?, ?)'
     )
-    .get(messageId) as
-    | {
-        body_state: string
-        subject: string | null
-        from_addr: string | null
-        from_name: string | null
-        to_json: string | null
-        cc_json: string | null
-      }
-    | undefined
-  if (!row) return
-  db.prepare(
-    `INSERT INTO message_bodies (message_id, text_plain, html_raw) VALUES (?, ?, ?)
-     ON CONFLICT(message_id) DO UPDATE SET text_plain = excluded.text_plain, html_raw = excluded.html_raw`
-  ).run(messageId, parsed.text, parsed.html)
+    parsed.attachments.forEach((att, index) => {
+      insertAtt.run(messageId, String(index), att.filename, att.mimeType, att.size, att.contentId)
+    })
 
-  db.prepare('DELETE FROM attachments WHERE message_id = ?').run(messageId)
-  const insertAtt = db.prepare(
-    'INSERT INTO attachments (message_id, part_id, filename, mime_type, size, content_id) VALUES (?, ?, ?, ?, ?, ?)'
-  )
-  parsed.attachments.forEach((att, index) => {
-    insertAtt.run(messageId, String(index), att.filename, att.mimeType, att.size, att.contentId)
-  })
+    const hasVisibleAttachments = parsed.attachments.some((attachment) =>
+      isVisibleMailAttachment(attachment, parsed.html)
+    )
+    db.prepare(
+      `UPDATE messages SET body_state = 'full', snippet = ?, has_attachments = ? WHERE id = ?`
+    ).run(parsed.snippet, hasVisibleAttachments ? 1 : 0, messageId)
 
-  const hasVisibleAttachments = parsed.attachments.some((attachment) =>
-    isVisibleMailAttachment(attachment, parsed.html)
-  )
-  db.prepare(
-    `UPDATE messages SET body_state = 'full', snippet = ?, has_attachments = ? WHERE id = ?`
-  ).run(parsed.snippet, hasVisibleAttachments ? 1 : 0, messageId)
+    // Always replace: repeated fetches can contain corrected bodies or
+    // attachment metadata and must then invalidate FTS + vector.
+    refreshMessageSearchIndex(db, messageId)
 
-  // Always replace: repeated fetches can contain corrected bodies or
-  // attachment metadata and must then invalidate FTS + vector.
-  refreshMessageSearchIndex(db, messageId)
-
-  // Invitations (text/calendar): store the parsed summary; never throws
-  storeInvitations(db, messageId, parsed.calendarParts)
+    // Invitations (text/calendar): store the parsed summary; never throws
+    storeInvitations(db, messageId, parsed.calendarParts)
+  })()
 }
 
 /**

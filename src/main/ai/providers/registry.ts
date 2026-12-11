@@ -41,7 +41,7 @@ export function profileSecretKey(profile: Pick<AiProfile, 'id' | 'preset'>): str
   return profile.preset === 'openrouter' ? 'openrouter.apiKey' : `ai.profile.${profile.id}.apiKey`
 }
 
-function toProfile(row: ProfileRow): AiProfile {
+function toProfile(row: ProfileRow, db: Database.Database = getDb()): AiProfile {
   const base = { id: row.id, preset: row.preset }
   return {
     id: row.id,
@@ -51,7 +51,7 @@ function toProfile(row: ProfileRow): AiProfile {
     isLocal: row.is_local === 1,
     preset: row.preset,
     managed: row.managed === 1,
-    hasKey: hasSecret(profileSecretKey(base))
+    hasKey: hasSecret(profileSecretKey(base), db)
   }
 }
 
@@ -60,12 +60,12 @@ export function listProfiles(db: Database.Database = getDb()): AiProfile[] {
     db
       .prepare('SELECT * FROM ai_profiles ORDER BY sort_order, created_at, id')
       .all() as ProfileRow[]
-  ).map(toProfile)
+  ).map((row) => toProfile(row, db))
 }
 
 export function getProfile(id: string, db: Database.Database = getDb()): AiProfile | null {
   const row = db.prepare('SELECT * FROM ai_profiles WHERE id = ?').get(id) as ProfileRow | undefined
-  return row ? toProfile(row) : null
+  return row ? toProfile(row, db) : null
 }
 
 export interface ProfileInput {
@@ -144,13 +144,14 @@ export function updateProfile(
   // main process toward another endpoint (protection against renderer-driven
   // redirection of a profiled endpoint to an attacker host).
   const nextUrl = next.baseUrl !== current.baseUrl
-  if (nextUrl && current.hasKey) {
-    deleteSecret(profileSecretKey(current))
-    clientCache.delete(id)
-  }
-  db.prepare(
-    'UPDATE ai_profiles SET name = ?, base_url = ?, api_style = ?, is_local = ? WHERE id = ?'
-  ).run(next.name, next.baseUrl, next.apiStyle, next.isLocal ? 1 : 0, id)
+  db.transaction(() => {
+    if (nextUrl && current.hasKey) {
+      deleteSecret(profileSecretKey(current), db)
+    }
+    db.prepare(
+      'UPDATE ai_profiles SET name = ?, base_url = ?, api_style = ?, is_local = ? WHERE id = ?'
+    ).run(next.name, next.baseUrl, next.apiStyle, next.isLocal ? 1 : 0, id)
+  })()
   clientCache.delete(id)
   return getProfile(id, db)!
 }
@@ -165,7 +166,7 @@ export function deleteProfile(id: string, db: Database.Database = getDb()): void
     throw new Error('Ein von der Organisation bereitgestellter Anbieter kann nicht gelöscht werden')
   db.transaction(() => {
     for (const task of TASKS) {
-      if (getTaskProfileId(task) === id) {
+      if (getTaskProfileId(task, db) === id) {
         if (task === 'decision') {
           // Decisions are optional: without a profile simply off
           db.prepare('DELETE FROM settings WHERE key IN (?, ?)').run(
@@ -174,14 +175,14 @@ export function deleteProfile(id: string, db: Database.Database = getDb()): void
           )
           continue
         }
-        setSetting(profileKey(task), OPENROUTER_PROFILE_ID)
+        setSetting(profileKey(task), OPENROUTER_PROFILE_ID, db)
         // Model belonged to the deleted profile — OpenRouter default applies again
         db.prepare('DELETE FROM settings WHERE key = ?').run(modelKey(task))
       }
     }
     db.prepare('DELETE FROM ai_profiles WHERE id = ?').run(id)
+    deleteSecret(profileSecretKey(current), db)
   })()
-  deleteSecret(profileSecretKey(current))
   clientCache.delete(id)
 }
 
@@ -216,11 +217,11 @@ function modelKey(task: AiTask): string {
  * to stt. resolveTask() doesn't return such pseudo profiles — the callers
  * handle them themselves beforehand.
  */
-export function getTaskProfileId(task: AiTask): string {
+export function getTaskProfileId(task: AiTask, db: Database.Database = getDb()): string {
   // Decisions are optional: not set = empty ID (no default profile)
-  if (task === 'decision') return getSetting(profileKey(task))?.trim() ?? ''
-  if (task === 'triage' && getSetting('ai.triageProvider') === 'apple') return 'apple'
-  const id = getSetting(profileKey(task))?.trim() || OPENROUTER_PROFILE_ID
+  if (task === 'decision') return getSetting(profileKey(task), db)?.trim() ?? ''
+  if (task === 'triage' && getSetting('ai.triageProvider', db) === 'apple') return 'apple'
+  const id = getSetting(profileKey(task), db)?.trim() || OPENROUTER_PROFILE_ID
   // stt: Apple speech recognition as pseudo profile (ai.sttProfile = 'apple')
   return task === 'stt' && id === 'apple' ? 'apple' : id
 }

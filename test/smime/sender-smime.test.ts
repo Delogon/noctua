@@ -99,6 +99,7 @@ describe('sendMail encrypts with S/MIME when everyone has a certificate', () => 
     const { raw } = transportSendMail.mock.calls[0][0] as unknown as { raw: Buffer }
     const text = raw.toString('latin1')
     expect(text).toMatch(/smime-type=enveloped-data/)
+    expect(text).not.toMatch(/^Autocrypt:/im)
     expect(text).not.toContain('Geheim')
     const { parseSecureMail } = await import('@main/pgp/process')
     const { setSmimeTrustForTests } = await import('@main/smime/verify')
@@ -110,6 +111,30 @@ describe('sendMail encrypts with S/MIME when everyone has a certificate', () => 
     } finally {
       setSmimeTrustForTests(null)
     }
+  })
+
+  it('omits Autocrypt on S/MIME encrypted mail even when pgp.autocrypt is enabled', async () => {
+    setSetting('pgp.autocrypt', '1')
+    await importP12(db, { data: fixture('tim-rsa.p12'), password: 'test123' })
+    const { X509Certificate } = await import('node:crypto')
+    const { rememberPeerCert } = await import('@main/smime/peers')
+    const { listOwnKeys } = await import('@main/pgp/keystore')
+    const peerCert = new X509Certificate(fixture('enc-only.pem'))
+    expect(rememberPeerCert(db, 'anna@example.org', peerCert.raw)).toBe(true)
+    await sendMail(db, {
+      accountId,
+      to: ['anna@example.org'],
+      cc: [],
+      subject: 'S/MIME ohne Autocrypt',
+      textBody: 'Vertraulich',
+      messageId: '<s2b@me.example>'
+    })
+    expect(listOwnKeys(db).length).toBeGreaterThan(0)
+    const { raw } = transportSendMail.mock.calls[0][0] as unknown as { raw: Buffer }
+    const text = raw.toString('latin1')
+    expect(text).toMatch(/smime-type=enveloped-data/)
+    const headerBlock = text.split(/\r?\n\r?\n/, 1)[0]
+    expect(headerBlock).not.toMatch(/^Autocrypt:/im)
   })
 
   it('an explicit "send unencrypted" stays unencrypted (signed only)', async () => {

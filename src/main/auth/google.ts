@@ -1,4 +1,3 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createHash, randomBytes } from 'node:crypto'
 import { shell } from 'electron'
 import { getSetting } from '../db'
@@ -6,6 +5,7 @@ import { getOrgConfig } from '../org-config'
 import type { OrgConfig } from '@shared/org-config'
 import { deleteSecret, getSecret, setSecret } from './secrets'
 import { isGoogleReauthCode, ReauthRequiredError } from './reauth'
+import { CancelableLoopbackClient, OAUTH_ERROR_HTML, OAUTH_SUCCESS_HTML } from './loopback'
 
 /**
  * Google OAuth for Gmail accounts (loopback flow with PKCE, as with the
@@ -29,7 +29,6 @@ const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token'
 // signed-in address in the id_token without needing another API call.
 export const GOOGLE_MAIL_SCOPE = 'https://mail.google.com/ openid email'
 
-const LOGIN_TIMEOUT_MS = 5 * 60 * 1000
 const EXPIRY_MARGIN_MS = 60_000
 
 /**
@@ -149,7 +148,8 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(
       Object.entries(params).filter(([key, value]) => key !== 'client_secret' || value !== '')
-    ).toString()
+    ).toString(),
+    signal: AbortSignal.timeout(30_000)
   })
   const body = (await response.json().catch(() => null)) as TokenResponse | null
   // Google reports errors (e.g. invalid_grant) as HTTP 400 with a JSON body —
@@ -162,20 +162,21 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
   return body
 }
 
-const HTML_HEAD = '<html><body style="font-family:sans-serif;padding:2rem">'
-const SUCCESS_HTML = `${HTML_HEAD}<h3>Angemeldet.</h3>Du kannst dieses Fenster schließen und zu Noctua zurückkehren.</body></html>`
-const ERROR_HTML = `${HTML_HEAD}<h3>Anmeldung fehlgeschlagen.</h3>Bitte in Noctua erneut versuchen.</body></html>`
-
 /** In-memory cache for access tokens (live ~1 h) per address. */
 const accessTokens = new Map<string, { token: string; expiresAt: number }>()
+/** Concurrent callers share one refresh request instead of racing refresh tokens. */
+const inflightRefresh = new Map<string, Promise<string>>()
+const accountGeneration = new Map<string, number>()
 
-/** Aborts the currently waiting login — target of the CANCEL button (Design 3b). */
-let activeCancel: (() => void) | null = null
+/** The currently waiting loopback client — target of the CANCEL button (Design 3b). */
+let activeLoopback: CancelableLoopbackClient | null = null
 
 /** Aborts a waiting Google login; false if none is running. */
 export function cancelGoogleLogin(): boolean {
-  if (!activeCancel) return false
-  activeCancel()
+  if (!activeLoopback) return false
+  const target = activeLoopback
+  activeLoopback = null
+  target.cancel('Google-Anmeldung abgebrochen')
   return true
 }
 
@@ -188,99 +189,67 @@ export async function googleInteractiveLogin(): Promise<{ email: string }> {
   const { verifier, challenge } = pkcePair()
   const state = base64url(randomBytes(16))
 
-  return new Promise((resolve, reject) => {
-    let settled = false
-    const finish = (error: Error | null, email?: string): void => {
-      if (settled) return
-      settled = true
-      if (activeCancel === cancelThis) activeCancel = null
-      clearTimeout(timeout)
-      server.close()
-      server.closeAllConnections()
-      if (error) reject(error)
-      else resolve({ email: email! })
-    }
-    const cancelThis = (): void => finish(new Error('Google-Anmeldung abgebrochen'))
-    activeCancel = cancelThis
+  activeLoopback?.cancel('Google-Anmeldung abgebrochen')
+  const loopback = new CancelableLoopbackClient({
+    host: '127.0.0.1',
+    callbackPath: '/callback',
+    timeoutMessage: 'Die Google-Anmeldung hat zu lange gedauert – bitte versuche es erneut'
+  })
+  activeLoopback = loopback
+  const listener = loopback.listenForAuthCode(OAUTH_SUCCESS_HTML, OAUTH_ERROR_HTML)
+  listener.catch(() => undefined)
 
-    const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-      if (url.pathname !== '/callback') {
-        res.writeHead(404).end()
-        return
-      }
-      const fail = (message: string): void => {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(ERROR_HTML)
-        finish(new Error(message))
-      }
-      if (url.searchParams.get('state') !== state) {
-        fail('Google-Anmeldung: state stimmt nicht überein')
-        return
-      }
-      const oauthError = url.searchParams.get('error')
-      if (oauthError) {
-        fail(`Google-Anmeldung abgebrochen (${oauthError})`)
-        return
-      }
-      const code = url.searchParams.get('code')
-      if (!code) {
-        fail('Google-Anmeldung lieferte keinen Code')
-        return
-      }
-      const address = server.address()
-      const port = typeof address === 'object' && address ? address.port : 0
-      void tokenRequest({
+  try {
+    const redirectUri = await loopback.waitForRedirectUri()
+    const url = googleAuthUrl({
+      clientId: clientId(),
+      redirectUri,
+      challenge,
+      state
+    })
+    await shell.openExternal(url)
+    const response = await listener
+    if (response.state !== state) {
+      throw new Error('Google-Anmeldung: state stimmt nicht überein')
+    }
+    if (response.error) {
+      throw new Error(`Google-Anmeldung abgebrochen (${response.error})`)
+    }
+    if (!response.code) {
+      throw new Error('Google-Anmeldung lieferte keinen Code')
+    }
+    let tokens: TokenResponse
+    try {
+      tokens = await tokenRequest({
         client_id: clientId(),
         client_secret: clientSecret(),
-        code,
+        code: response.code,
         code_verifier: verifier,
         grant_type: 'authorization_code',
-        redirect_uri: `http://127.0.0.1:${port}/callback`
+        redirect_uri: redirectUri
       })
-        .then((tokens) => {
-          if (!tokens.access_token || !tokens.refresh_token || !tokens.id_token) {
-            fail(
-              `Google-Anmeldung fehlgeschlagen: ${tokens.error_description ?? tokens.error ?? 'keine Tokens erhalten'}`
-            )
-            return
-          }
-          const email = emailFromIdToken(tokens.id_token)
-          if (!email) {
-            fail('Google-Anmeldung lieferte keine E-Mail-Adresse')
-            return
-          }
-          setSecret(refreshSecretKey(email), tokens.refresh_token)
-          accessTokens.set(email, {
-            token: tokens.access_token,
-            expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000
-          })
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(SUCCESS_HTML)
-          finish(null, email)
-        })
-        .catch((error: unknown) =>
-          fail(error instanceof Error ? error.message : 'Token-Tausch fehlgeschlagen')
-        )
+    } catch (error: unknown) {
+      throw error instanceof Error ? error : new Error('Token-Tausch fehlgeschlagen')
+    }
+    if (!tokens.access_token || !tokens.refresh_token || !tokens.id_token) {
+      throw new Error(
+        `Google-Anmeldung fehlgeschlagen: ${tokens.error_description ?? tokens.error ?? 'keine Tokens erhalten'}`
+      )
+    }
+    const email = emailFromIdToken(tokens.id_token)
+    if (!email) {
+      throw new Error('Google-Anmeldung lieferte keine E-Mail-Adresse')
+    }
+    setSecret(refreshSecretKey(email), tokens.refresh_token)
+    accessTokens.set(email, {
+      token: tokens.access_token,
+      expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000
     })
-
-    const timeout = setTimeout(
-      () =>
-        finish(new Error('Die Google-Anmeldung hat zu lange gedauert – bitte versuche es erneut')),
-      LOGIN_TIMEOUT_MS
-    )
-
-    server.on('error', (error) => finish(error))
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      const port = typeof address === 'object' && address ? address.port : 0
-      const url = googleAuthUrl({
-        clientId: clientId(),
-        redirectUri: `http://127.0.0.1:${port}/callback`,
-        challenge,
-        state
-      })
-      void shell.openExternal(url)
-    })
-  })
+    return { email }
+  } finally {
+    if (activeLoopback === loopback) activeLoopback = null
+    loopback.closeServer()
+  }
 }
 
 /** Fresh access token (with refresh); throws if a re-login is needed. */
@@ -289,37 +258,54 @@ export async function googleAccessToken(email: string): Promise<string> {
   const cached = accessTokens.get(key)
   if (cached && cached.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return cached.token
 
+  const existing = inflightRefresh.get(key)
+  if (existing) return existing
+
   const refreshToken = getSecret(refreshSecretKey(key))
   if (!refreshToken)
     throw new ReauthRequiredError('Google-Konto nicht angemeldet — bitte erneut anmelden')
 
-  const tokens = await tokenRequest({
-    client_id: clientId(),
-    client_secret: clientSecret(),
-    refresh_token: refreshToken,
-    grant_type: 'refresh_token'
-  })
-  if (!tokens.access_token) {
-    if (isGoogleReauthCode(tokens.error)) {
-      // Access revoked or token expired — clean up the rest, re-login needed
-      deleteSecret(refreshSecretKey(key))
-      accessTokens.delete(key)
-      throw new ReauthRequiredError('Google-Zugriff widerrufen — bitte erneut anmelden')
+  const generation = accountGeneration.get(key) ?? 0
+  const pending = (async (): Promise<string> => {
+    try {
+      const tokens = await tokenRequest({
+        client_id: clientId(),
+        client_secret: clientSecret(),
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token'
+      })
+      if (!tokens.access_token) {
+        if (isGoogleReauthCode(tokens.error)) {
+          // Access revoked or token expired — clean up the rest, re-login needed
+          deleteSecret(refreshSecretKey(key))
+          accessTokens.delete(key)
+          throw new ReauthRequiredError('Google-Zugriff widerrufen — bitte erneut anmelden')
+        }
+        throw new Error(
+          `Google-Token-Refresh fehlgeschlagen: ${tokens.error_description ?? tokens.error ?? 'unbekannt'}`
+        )
+      }
+      if ((accountGeneration.get(key) ?? 0) === generation) {
+        accessTokens.set(key, {
+          token: tokens.access_token,
+          expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000
+        })
+      }
+      return tokens.access_token
+    } finally {
+      if ((accountGeneration.get(key) ?? 0) === generation) inflightRefresh.delete(key)
     }
-    throw new Error(
-      `Google-Token-Refresh fehlgeschlagen: ${tokens.error_description ?? tokens.error ?? 'unbekannt'}`
-    )
-  }
-  accessTokens.set(key, {
-    token: tokens.access_token,
-    expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000
-  })
-  return tokens.access_token
+  })()
+
+  inflightRefresh.set(key, pending)
+  return pending
 }
 
 /** Removes the stored refresh token and cached access token for a Google address. */
 export function forgetGoogleAccount(email: string): void {
   const key = email.toLowerCase()
+  accountGeneration.set(key, (accountGeneration.get(key) ?? 0) + 1)
+  inflightRefresh.delete(key)
   deleteSecret(refreshSecretKey(key))
   accessTokens.delete(key)
 }

@@ -76,7 +76,12 @@ function PanelIcon({
 export function Masthead(): React.JSX.Element {
   const t = useT()
   const lang = useI18n((s) => s.lang)
-  const { view, setView, setSetSel, showList, toggleList, toggleRail } = usePaper()
+  const view = usePaper((s) => s.view)
+  const setView = usePaper((s) => s.setView)
+  const setSetSel = usePaper((s) => s.setSetSel)
+  const showList = usePaper((s) => s.showList)
+  const toggleList = usePaper((s) => s.toggleList)
+  const toggleRail = usePaper((s) => s.toggleRail)
   const showRail = usePaper(railOpen)
   const localOnly = useLocalOnly().data === true
   const counts = useMboxCounts(null)

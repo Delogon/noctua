@@ -1,0 +1,328 @@
+/* ── Inputs ──────────────────────────────────────────────────────────── */
+
+.paper-input {
+  border: 1px solid var(--hairline);
+  background: var(--sheet);
+  padding: 7px 10px;
+  font: 400 var(--fs-xs) var(--mono);
+  color: var(--ink);
+  outline: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.draft-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 150px;
+  background: var(--sheet);
+  border: 1px solid var(--ac);
+  padding: 10px 12px;
+  font: 400 var(--fs-base)/1.7 var(--serif);
+  color: var(--ink);
+  outline: none;
+  resize: vertical;
+}
+
+/* Hidden dictation textarea in the listening strip: mono on ink */
+.dict-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  font: 400 var(--fs-sm)/1.6 var(--mono);
+  color: var(--on-ink-muted);
+  caret-color: var(--on-ink);
+  min-height: 34px;
+}
+
+/* ── Miscellaneous ───────────────────────────────────────────────────── */
+
+.mark-underline {
+  border-bottom: 2px solid var(--ac);
+}
+
+.toggle-track {
+  width: 26px;
+  height: 14px;
+  border: 1.5px solid var(--ink);
+  display: inline-flex;
+  align-items: center;
+  padding: 1px;
+  box-sizing: border-box;
+  transition: background 0.15s ease;
+}
+.toggle-dot {
+  width: 8px;
+  height: 8px;
+  transition: margin 0.15s ease;
+}
+
+.checkbox-square {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  flex: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Bare button: interactive spans become real buttons, look unchanged */
+.btn-bare {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+/* Enlarge the hit area to ≥24px without shifting the layout */
+.hit-target {
+  padding: 8px;
+  margin: -8px;
+}
+
+/* Focus visible, but paper-like */
+:focus-visible {
+  outline: 1px solid var(--ac);
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--hairline);
+  border: 3px solid var(--paper);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Legacy bridge: classes of the remaining old dialogs, paper-colored ─── */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 21, 15, 0.28);
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.panel {
+  background: var(--sheet);
+  border: 1px solid var(--ink);
+  box-shadow: 8px 8px 0 rgba(23, 21, 15, 0.18);
+}
+
+.input {
+  border: 1px solid var(--hairline);
+  background: var(--sheet);
+  color: var(--ink);
+  font: 400 var(--fs-xs) var(--mono);
+  padding: 7px 10px;
+  outline: none;
+}
+
+.btn,
+.btn-primary,
+.btn-ghost,
+.btn-accent-outline {
+  cursor: pointer;
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  padding: 4px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+  border: 1px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+}
+.btn-primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+.btn-ghost {
+  border-color: var(--hairline);
+  color: var(--muted);
+}
+.btn-accent-outline {
+  border-color: var(--ac);
+  color: var(--ac);
+}
+.btn:disabled,
+.btn-primary:disabled,
+.btn-ghost:disabled,
+.btn-accent-outline:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.chip {
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  border: 1px solid var(--hairline);
+  color: var(--muted);
+  padding: 1px 6px;
+}
+
+.anim-rise,
+.anim-pop,
+.anim-blink,
+.stagger > * {
+  animation: none;
+}
+
+/* Color aliases of old Tailwind tokens (border-border, text-text, bg-surface…) */
+@theme inline {
+  --color-border: var(--hairline);
+  --color-border-strong: var(--ink);
+  --color-surface: var(--sheet);
+  --color-surface-2: var(--card-tint);
+  --color-surface-3: var(--rail);
+  --color-text: var(--ink);
+  --color-text-muted: var(--secondary);
+  --color-text-faint: var(--faint);
+  --color-accent: var(--ac);
+  --color-accent-soft: var(--highlight);
+  --color-accent-contrast: var(--paper);
+  --color-danger: #a03426;
+  --color-danger-soft: #f3ded9;
+  --color-success: #3f6b4f;
+  --color-warning: #8a5a2a;
+  --color-bg: var(--paper);
+}
+
+/* Recipient chips (RecipientInput) in Letterpress style */
+.composer-field {
+  padding: 0;
+  border: none;
+}
+.composer-reveal-btn {
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  padding: 2px 3px;
+  transition: color 160ms ease;
+}
+.composer-reveal-btn:hover,
+.composer-reveal-btn:focus-visible {
+  color: var(--ac);
+  outline: none;
+}
+
+.composer-rich-body {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px 0 20px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font:
+    400 var(--fs-base)/1.65 Arial,
+    Helvetica,
+    sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.composer-rich-body:empty::before {
+  content: attr(data-placeholder);
+  color: var(--faint);
+  font-style: italic;
+  pointer-events: none;
+}
+.composer-rich-body a {
+  color: var(--ac);
+  text-decoration: underline;
+}
+.composer-rich-body:focus-visible {
+  box-shadow: inset 2px 0 0 var(--hairline);
+  padding-left: 10px;
+}
+
+.composer-formatbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 31px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--hairline-light);
+}
+.composer-formatbar button,
+.composer-formatbar select {
+  min-width: 28px;
+  height: 25px;
+  box-sizing: border-box;
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: 500 var(--fs-xs) var(--mono);
+  padding: 2px 7px;
+  transition:
+    color 160ms ease,
+    border-color 160ms ease,
+    background 160ms ease;
+}
+.composer-formatbar button:hover,
+.composer-formatbar button:focus-visible,
+.composer-formatbar select:hover,
+.composer-formatbar select:focus-visible {
+  border-color: var(--ink);
+  background: var(--card-tint);
+  color: var(--ink);
+  outline: none;
+}
+.composer-formatbar button:active {
+  transform: translateY(1px);
+}
+.composer-link-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 230px;
+}
+.composer-link-field input {
+  min-width: 0;
+  height: 25px;
+  flex: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--hairline);
+  background: var(--sheet);
+  color: var(--ink);
+  font: 400 var(--fs-xs) var(--mono);
+  outline: none;
+  padding: 3px 7px;
+}
+.composer-link-field input:focus {
+  border-color: var(--ac);
+}
+

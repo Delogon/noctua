@@ -533,4 +533,60 @@ describe('search optimization parity, plans, and concurrency', () => {
     expect(fuzzySenderMatches(db, ['zora']).map((m) => m.addr)).toEqual(['anna@firma.example'])
     expect(fuzzySenderMatches(db, ['mueller']).map((m) => m.addr)).toEqual(['anna@firma.example'])
   })
+
+  it('caches semantic index status separately per account and all-accounts without thrashing', async () => {
+    db = createTestDb()
+    const acc1 = seedAccount(db, { email: 'one@example.org' })
+    const acc2 = seedAccount(db, { email: 'two@example.org' })
+    const inbox1 = seedFolder(db, acc1, '\\Inbox', 'INBOX')
+    const inbox2 = seedFolder(db, acc2, '\\Inbox', 'INBOX')
+    insertMail(db, {
+      accountId: acc1,
+      folderId: inbox1,
+      uid: 1,
+      threadKey: 'c1',
+      subject: 'Cache Alpha',
+      body: 'Cache Alpha Body'
+    })
+    insertMail(db, {
+      accountId: acc2,
+      folderId: inbox2,
+      uid: 1,
+      threadKey: 'c2',
+      subject: 'Cache Beta',
+      body: 'Cache Beta Body'
+    })
+
+    const allWarm = await searchSemantic(
+      db,
+      { q: 'cache', limit: 5 },
+      { embedQuery: async () => [] }
+    )
+    expect(allWarm.index.totalMessages).toBe(2)
+
+    const acc1Warm = await searchSemantic(
+      db,
+      { q: 'cache', limit: 5, accountId: acc1 },
+      { embedQuery: async () => [] }
+    )
+    expect(acc1Warm.index.totalMessages).toBe(1)
+
+    insertMail(db, {
+      accountId: acc2,
+      folderId: inbox2,
+      uid: 2,
+      threadKey: 'c3',
+      subject: 'Cache Gamma',
+      body: 'Cache Gamma Body'
+    })
+    const allStillCached = await searchSemantic(
+      db,
+      { q: 'cache', limit: 5 },
+      { embedQuery: async () => [] }
+    )
+    expect(allStillCached.index.totalMessages).toBe(2)
+
+    expect(semanticIndexStatus(db).totalMessages).toBe(3)
+    expect(semanticIndexStatus(db, acc1).totalMessages).toBe(1)
+  })
 })

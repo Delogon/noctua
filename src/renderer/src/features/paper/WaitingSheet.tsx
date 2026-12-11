@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { invoke, onPush } from '@renderer/lib/ipc'
+import { useCallback, useEffect, useRef } from 'react'
+import { invoke } from '@renderer/lib/ipc'
 import { useQueryClient } from '@tanstack/react-query'
 import { useFollowups } from '@renderer/queries/followups'
 import { useAccounts } from '@renderer/queries/accounts'
@@ -18,13 +18,12 @@ import {
 import { composerHtmlForSend } from '@renderer/features/composer/composer-html'
 import { useAccountSignature } from '@renderer/features/composer/useAccountSignature'
 import {
-  appendTranscription,
-  appendTranscriptionHtml,
   textToComposerHtml,
   type ComposerActivity
 } from '@renderer/features/composer/composer-state'
-import { draftActivity, useDraftThinking } from '@renderer/features/composer/draft-thinking'
-import { useListeningAudio } from '@renderer/features/paper/useListeningAudio'
+import { appendTranscriptDocument } from '@renderer/features/composer/composer-session'
+import { useMailComposerSession } from '@renderer/features/composer/useMailComposerSession'
+import { draftActivity } from '@renderer/features/composer/draft-thinking'
 import { useVoiceTag } from '@renderer/features/paper/useVoiceTag'
 import { buildNudgeSend, nudgedToday } from '@renderer/features/paper/nudge-send'
 
@@ -38,13 +37,12 @@ const SAVE_DEBOUNCE_MS = 800
 
 export function WaitingSheet(): React.JSX.Element {
   const t = useT()
-  // Which draft is waiting on a local model's reasoning (before any early return)
-  const thinkingDraftId = useDraftThinking((state) => state.draftId)
   const queryClient = useQueryClient()
   const followups = useFollowups()
   const accounts = useAccounts()
   const beginSend = useSendState((st) => st.begin)
-  const { selWaitingId, toastNow } = usePaper()
+  const selWaitingId = usePaper((s) => s.selWaitingId)
+  const toastNow = usePaper((s) => s.toastNow)
 
   const items = followups.data ?? []
   const sel = items.find((w) => w.messageId === selWaitingId) ?? items[0]
@@ -58,13 +56,6 @@ export function WaitingSheet(): React.JSX.Element {
   // display (and the same send path) as in the reply composer.
   const signature = useAccountSignature(account)
   const composerRef = useRef<MailComposerHandle>(null)
-  const transcriptionOpRef = useRef(0)
-  const generationRequestRef = useRef(0)
-  const [hasRetryableRecording, setHasRetryableRecording] = useState(false)
-  const lastRecordingRef = useRef<{ blob: Blob; messageId: number; seconds: number } | null>(null)
-  const { bars, takeRecording } = useListeningAudio(
-    nudge.mode === 'listening' && nudge.messageId === sel?.messageId
-  )
 
   // ── Draft persistence (followups:saveNudge, debounced) ──
   const pendingSaveRef = useRef<{ messageId: number; draft: string } | null>(null)
@@ -96,55 +87,161 @@ export function WaitingSheet(): React.JSX.Element {
   // Unmount (view switch): still send off any pending save
   useEffect(() => flushSave, [flushSave])
 
-  // ── Drafting (auto-draft and ⌘J with the editor text as basis) ──
-  const generate = useCallback((messageId: number, idea?: string): void => {
-    const requestId = ++generationRequestRef.current
-    const st = useNudge.getState()
-    const keepOriginal = idea !== undefined && st.messageId === messageId
-    st.setNudge({
-      messageId,
-      mode: 'drafting',
-      text: '',
-      html: '',
-      originalText: keepOriginal ? st.text : '',
-      originalHtml: keepOriginal ? st.html : '',
-      resultKind: null,
-      error: null,
-      errorKind: null,
-      draftId: null,
-      generationStarted: false
-    })
-    void invoke(
-      'followups:draftNudge',
-      idea?.trim() ? { messageId, idea: idea.trim() } : { messageId }
-    )
-      .then(({ draftId }) => {
-        if (generationRequestRef.current !== requestId) return
-        const cur = useNudge.getState()
-        if (cur.messageId === messageId && cur.mode === 'drafting') cur.setNudge({ draftId })
-      })
-      .catch((err) => {
-        if (generationRequestRef.current !== requestId) return
-        const cur = useNudge.getState()
-        if (cur.messageId !== messageId) return
-        cur.setNudge({
-          mode: cur.originalText.trim() ? 'ready' : 'idle',
-          text: cur.originalText,
-          html: cur.originalHtml,
-          error: err instanceof Error ? err.message : String(err),
+  const {
+    bars,
+    thinkingDraftId,
+    hasRetryableRecording,
+    finishListening,
+    retryTranscription,
+    startGeneration,
+    clearRecording,
+    invalidateGeneration,
+    cancelActive
+  } = useMailComposerSession<number>(
+    nudge.mode === 'listening' && nudge.messageId === sel?.messageId,
+    {
+      onListeningSeconds: (seconds) => {
+        const st = useNudge.getState()
+        if (st.mode === 'listening') st.setNudge({ secs: seconds })
+      },
+      isScopeActive: (scope) => useNudge.getState().messageId === scope,
+      onBeginTranscribe: (_scope, seconds) => {
+        const st = useNudge.getState()
+        st.setNudge({
+          mode: 'transcribing',
+          processingSeconds: seconds,
+          originalText: st.text,
+          originalHtml: st.html,
+          resultKind: null,
+          error: null,
+          errorKind: null
+        })
+      },
+      onNoRecording: (_scope, message) => {
+        const current = useNudge.getState()
+        current.setNudge({
+          mode: current.text.trim() ? 'ready' : 'idle',
+          error: message,
+          errorKind: null
+        })
+      },
+      onTranscribed: (scope, transcript, seconds) => {
+        const current = useNudge.getState()
+        if (!transcript) {
+          current.setNudge({
+            mode: current.text.trim() ? 'ready' : 'idle',
+            error: null,
+            errorKind: null,
+            resultKind: null
+          })
+          return false
+        }
+        const next = appendTranscriptDocument(current.text, current.html, transcript, false)
+        current.setNudge({
+          mode: 'ready',
+          text: next.text,
+          html: next.html,
+          processingSeconds: seconds,
+          resultKind: 'transcribed',
+          error: null,
+          errorKind: null
+        })
+        scheduleSave(scope, next.text)
+        requestAnimationFrame(() => composerRef.current?.focus())
+        return true
+      },
+      onTranscriptionError: (_scope, message, retryable) => {
+        const current = useNudge.getState()
+        current.setNudge({
+          mode: current.text.trim() ? 'ready' : 'idle',
+          error: message,
+          errorKind: 'transcription',
+          ...(retryable ? { resultKind: null } : {})
+        })
+      },
+      onDraftProgress: ({ text }, scope) => {
+        if (text === null) return
+        const st = useNudge.getState()
+        if (st.messageId !== scope) return
+        st.setNudge({
+          mode: 'drafting',
+          text,
+          html: '',
+          generationStarted: true
+        })
+      },
+      onDraftDone: ({ text }, scope) => {
+        const latest = useNudge.getState()
+        if (latest.messageId !== scope) return
+        latest.setNudge({
+          mode: 'ready',
+          ...(text !== null ? { text, html: '' } : {}),
+          resultKind: 'generated',
+          error: null,
+          errorKind: null,
+          draftId: null,
+          generationStarted: false
+        })
+        const finished = (text ?? latest.text).trim()
+        if (finished) {
+          void invoke('followups:saveNudge', {
+            messageId: scope,
+            draft: finished.slice(0, 10_000)
+          }).then(() => void queryClient.invalidateQueries({ queryKey: ['followups'] }))
+        }
+        requestAnimationFrame(() => composerRef.current?.focus())
+      },
+      onDraftError: (message, scope) => {
+        const st = useNudge.getState()
+        if (st.messageId !== scope) return
+        st.setNudge({
+          mode: st.originalText.trim() ? 'ready' : 'idle',
+          text: st.originalText,
+          html: st.originalHtml,
+          resultKind: null,
+          error: message,
           errorKind: 'generation',
           draftId: null,
           generationStarted: false
         })
+      }
+    }
+  )
+
+  // ── Drafting (auto-draft and ⌘J with the editor text as basis) ──
+  const generate = useCallback(
+    (messageId: number, idea?: string): void => {
+      const st = useNudge.getState()
+      const keepOriginal = idea !== undefined && st.messageId === messageId
+      st.setNudge({
+        messageId,
+        mode: 'drafting',
+        text: '',
+        html: '',
+        originalText: keepOriginal ? st.text : '',
+        originalHtml: keepOriginal ? st.html : '',
+        resultKind: null,
+        error: null,
+        errorKind: null,
+        draftId: null,
+        generationStarted: false
       })
-  }, [])
+      startGeneration(messageId, undefined, () =>
+        invoke(
+          'followups:draftNudge',
+          idea?.trim() ? { messageId, idea: idea.trim() } : { messageId }
+        )
+      )
+    },
+    [startGeneration]
+  )
 
   // Put a cached nudge into the composer immediately; only redraft without a cache
   useEffect(() => {
     if (!sel) return
     const st = useNudge.getState()
     if (st.messageId === sel.messageId) return
-    generationRequestRef.current += 1
+    invalidateGeneration()
     flushSave()
     st.resetNudge(sel.messageId)
     if (nudgedToday(sel.nudgedAt)) return
@@ -157,74 +254,7 @@ export function WaitingSheet(): React.JSX.Element {
       return
     }
     generate(sel.messageId)
-  }, [sel, flushSave, generate])
-
-  // Receive draft streaming (same pattern as the reply composer)
-  useEffect(
-    () =>
-      onPush('ai:draftChunk', (payload) => {
-        const st = useNudge.getState()
-        if (st.messageId == null || payload.draftId !== st.draftId) return
-        // A local thinking model reports progress before the first token
-        if (payload.thinking) useDraftThinking.getState().mark(payload.draftId)
-        if (payload.error || payload.chunk || payload.done) {
-          useDraftThinking.getState().clear(payload.draftId)
-        }
-        if (payload.error) {
-          st.setNudge({
-            mode: st.originalText.trim() ? 'ready' : 'idle',
-            text: st.originalText,
-            html: st.originalHtml,
-            resultKind: null,
-            error: payload.error,
-            errorKind: 'generation',
-            draftId: null,
-            generationStarted: false
-          })
-          return
-        }
-        if (payload.chunk) {
-          st.setNudge({
-            mode: 'drafting',
-            text: st.generationStarted ? st.text + payload.chunk : payload.chunk,
-            html: '',
-            generationStarted: true
-          })
-        }
-        if (payload.done) {
-          const latest = useNudge.getState()
-          if (!latest.generationStarted) {
-            latest.setNudge({
-              mode: latest.originalText.trim() ? 'ready' : 'idle',
-              text: latest.originalText,
-              html: latest.originalHtml,
-              resultKind: null,
-              error: t('composerGenerationError'),
-              errorKind: 'generation',
-              draftId: null
-            })
-            return
-          }
-          latest.setNudge({
-            mode: 'ready',
-            resultKind: 'generated',
-            error: null,
-            errorKind: null,
-            draftId: null,
-            generationStarted: false
-          })
-          const finished = latest.text.trim()
-          if (finished && latest.messageId != null) {
-            void invoke('followups:saveNudge', {
-              messageId: latest.messageId,
-              draft: finished.slice(0, 10_000)
-            }).then(() => void queryClient.invalidateQueries({ queryKey: ['followups'] }))
-          }
-          requestAnimationFrame(() => composerRef.current?.focus())
-        }
-      }),
-    [queryClient, t]
-  )
+  }, [sel, flushSave, generate, invalidateGeneration])
 
   // ── Dictation (⌘D) — revises the existing text as in the reply flow ──
   const startDictation = useCallback((): void => {
@@ -237,8 +267,7 @@ export function WaitingSheet(): React.JSX.Element {
       return
     }
     const sameNudge = st.messageId === sel.messageId
-    lastRecordingRef.current = null
-    setHasRetryableRecording(false)
+    clearRecording()
     st.setNudge({
       messageId: sel.messageId,
       mode: 'listening',
@@ -255,125 +284,13 @@ export function WaitingSheet(): React.JSX.Element {
       generationStarted: false
     })
     requestAnimationFrame(() => composerRef.current?.focus())
-  }, [sel])
+  }, [clearRecording, sel])
 
-  const processRecording = useCallback(
-    (blob: Blob, messageId: number, seconds: number, operation: number): void => {
-      void (async () => {
-        const { blobToWavBase64 } = await import('@renderer/lib/wav')
-        const audioBase64 = await blobToWavBase64(blob)
-        const result = await invoke('ai:transcribe', { audioBase64, format: 'wav' })
-        if (transcriptionOpRef.current !== operation) return
-        const current = useNudge.getState()
-        if (current.messageId !== messageId) return
-        const transcript = result.text.trim()
-        if (!transcript) {
-          current.setNudge({
-            mode: current.text.trim() ? 'ready' : 'idle',
-            error: null,
-            errorKind: null,
-            resultKind: null
-          })
-          return
-        }
-        const nextText = appendTranscription(current.text, transcript)
-        const nextHtml = current.html.trim()
-          ? appendTranscriptionHtml(current.html, transcript)
-          : appendTranscriptionHtml('', nextText)
-        current.setNudge({
-          mode: 'ready',
-          text: nextText,
-          html: nextHtml,
-          processingSeconds: seconds,
-          resultKind: 'transcribed',
-          error: null,
-          errorKind: null
-        })
-        scheduleSave(messageId, nextText)
-        requestAnimationFrame(() => composerRef.current?.focus())
-      })().catch((err) => {
-        if (transcriptionOpRef.current !== operation) return
-        const current = useNudge.getState()
-        if (current.messageId !== messageId) return
-        current.setNudge({
-          mode: current.text.trim() ? 'ready' : 'idle',
-          error: err instanceof Error ? err.message : String(err),
-          errorKind: 'transcription',
-          resultKind: null
-        })
-      })
-    },
-    [scheduleSave]
-  )
-
-  const finishListening = useCallback((): void => {
+  const stopDictation = useCallback((): void => {
     const st = useNudge.getState()
     if (st.mode !== 'listening' || st.messageId == null) return
-    const messageId = st.messageId
-    const seconds = Math.max(1, st.secs)
-    const operation = ++transcriptionOpRef.current
-    st.setNudge({
-      mode: 'transcribing',
-      processingSeconds: seconds,
-      originalText: st.text,
-      originalHtml: st.html,
-      resultKind: null,
-      error: null,
-      errorKind: null
-    })
-    void takeRecording()
-      .then((blob) => {
-        if (transcriptionOpRef.current !== operation) return
-        if (!blob) {
-          const current = useNudge.getState()
-          current.setNudge({
-            mode: current.text.trim() ? 'ready' : 'idle',
-            error: t('composerNoRecording'),
-            errorKind: null
-          })
-          return
-        }
-        lastRecordingRef.current = { blob, messageId, seconds }
-        setHasRetryableRecording(true)
-        processRecording(blob, messageId, seconds, operation)
-      })
-      .catch((err) => {
-        if (transcriptionOpRef.current !== operation) return
-        const current = useNudge.getState()
-        current.setNudge({
-          mode: current.text.trim() ? 'ready' : 'idle',
-          error: err instanceof Error ? err.message : String(err),
-          errorKind: 'transcription'
-        })
-      })
-  }, [processRecording, t, takeRecording])
-
-  const retryTranscription = useCallback((): void => {
-    const recording = lastRecordingRef.current
-    if (!recording || recording.messageId !== sel?.messageId) return
-    const st = useNudge.getState()
-    const operation = ++transcriptionOpRef.current
-    st.setNudge({
-      mode: 'transcribing',
-      processingSeconds: recording.seconds,
-      originalText: st.text,
-      originalHtml: st.html,
-      error: null,
-      errorKind: null,
-      resultKind: null
-    })
-    processRecording(recording.blob, recording.messageId, recording.seconds, operation)
-  }, [processRecording, sel?.messageId])
-
-  // Clock while listening
-  useEffect(() => {
-    if (nudge.mode !== 'listening') return
-    const iv = setInterval(() => {
-      const st = useNudge.getState()
-      st.setNudge({ secs: st.secs + 1 })
-    }, 1000)
-    return () => clearInterval(iv)
-  }, [nudge.mode])
+    finishListening(st.messageId, Math.max(1, st.secs))
+  }, [finishListening])
 
   // ⌘J: the editor text is the basis — the owl rewrites the nudge
   const elaborate = useCallback((): void => {
@@ -478,9 +395,7 @@ export function WaitingSheet(): React.JSX.Element {
     if (!sel) return
     const st = useNudge.getState()
     if (st.messageId !== sel.messageId || st.mode === 'sending') return
-    transcriptionOpRef.current += 1
-    generationRequestRef.current += 1
-    if (st.mode === 'listening') void takeRecording()
+    cancelActive(st.mode === 'listening')
     if (st.mode === 'drafting') {
       st.setNudge({
         mode: st.originalText.trim() ? 'ready' : 'idle',
@@ -500,7 +415,7 @@ export function WaitingSheet(): React.JSX.Element {
         draftId: null
       })
     }
-  }, [sel, takeRecording])
+  }, [cancelActive, sel])
 
   const dismissError = useCallback((): void => {
     const st = useNudge.getState()
@@ -511,7 +426,7 @@ export function WaitingSheet(): React.JSX.Element {
     if (!sel) return
     const st = useNudge.getState()
     if (st.messageId !== sel.messageId) return
-    if (st.errorKind === 'transcription') retryTranscription()
+    if (st.errorKind === 'transcription') retryTranscription(sel.messageId)
     else if (st.errorKind === 'generation') {
       // After a failed auto-draft the editor is empty → draft fresh
       const idea = st.text.trim()
@@ -536,11 +451,11 @@ export function WaitingSheet(): React.JSX.Element {
       const action = (e as CustomEvent<string>).detail
       const mode = useNudge.getState().mode
       if (action === 'enter') {
-        if (mode === 'listening') finishListening()
+        if (mode === 'listening') stopDictation()
         else sendNudge()
       } else if (action === 'drop') drop()
       else if (action === 'dictate') {
-        if (mode === 'listening') finishListening()
+        if (mode === 'listening') stopDictation()
         else startDictation()
       } else if (action === 'elaborate') elaborate()
       else if (action === 'escape') {
@@ -551,7 +466,7 @@ export function WaitingSheet(): React.JSX.Element {
     }
     window.addEventListener('paper:waiting', onAction)
     return () => window.removeEventListener('paper:waiting', onAction)
-  }, [sendNudge, drop, startDictation, finishListening, elaborate, cancelTransient])
+  }, [sendNudge, drop, startDictation, stopDictation, elaborate, cancelTransient])
 
   if (!sel) return <SheetEmpty line={t('waitingEmpty')} sub={t('waitingEmptySub')} />
 
@@ -636,7 +551,7 @@ export function WaitingSheet(): React.JSX.Element {
               canSend={Boolean(nudgeHere && nudge.text.trim() && account && sel.toAddrs.length > 0)}
               onDocumentChange={updateDocument}
               onStartDictation={startDictation}
-              onStopDictation={finishListening}
+              onStopDictation={stopDictation}
               onCancelTransient={cancelTransient}
               onGenerate={elaborate}
               onSend={sendNudge}

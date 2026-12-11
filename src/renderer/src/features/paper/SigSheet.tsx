@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@renderer/lib/ipc'
 import { useAccounts } from '@renderer/queries/accounts'
-import { usePaper } from '@renderer/stores/paper'
+import { toast } from '@renderer/stores/toast'
 import { useT } from '@renderer/lib/i18n'
 import type { StringKey } from '@renderer/i18n/strings'
 import { useStyleProfile } from '@renderer/features/paper/useVoiceTag'
@@ -107,7 +107,6 @@ export function SigSheet(): React.JSX.Element {
   const t = useT()
   const queryClient = useQueryClient()
   const accounts = useAccounts()
-  const { toastNow } = usePaper()
   const accs = accounts.data ?? []
   const labels = accountLabels(accs)
   const [addrId, setAddrId] = useState<number | null>(null)
@@ -226,7 +225,7 @@ export function SigSheet(): React.JSX.Element {
       .then(({ dataUri, width, height }) =>
         persist({ ...cfg, img: true, imgData: dataUri, imgWidth: width, imgHeight: height })
       )
-      .catch(() => toastNow(t('sigImgReadError')))
+      .catch(() => toast.info(t('sigImgReadError')))
   }
 
   const chip = (active: boolean): React.CSSProperties => ({

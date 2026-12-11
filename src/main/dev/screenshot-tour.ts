@@ -1,9 +1,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, type BrowserWindow } from 'electron'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
+import type { PushFn, PushPayload } from '@shared/ipc-contract'
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 

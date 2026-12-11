@@ -1,8 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { INVOKE_CHANNELS, PUSH_CHANNELS, type NoctuaApi } from '@shared/ipc-contract'
+import { INVOKE_CHANNEL_NAMES, PUSH_CHANNEL_NAMES } from '@shared/ipc/channels'
+import type { NoctuaApi } from '@shared/ipc-contract'
 
-const invokeChannels: ReadonlySet<string> = new Set(INVOKE_CHANNELS)
-const pushChannels: ReadonlySet<string> = new Set(PUSH_CHANNELS)
+const invokeChannels: ReadonlySet<string> = new Set(INVOKE_CHANNEL_NAMES)
+const pushChannels: ReadonlySet<string> = new Set(PUSH_CHANNEL_NAMES)
 
 /**
  * Generic but whitelist-protected bridge: only the channels declared in the

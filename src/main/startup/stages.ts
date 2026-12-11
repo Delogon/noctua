@@ -1,4 +1,4 @@
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import { syncEngine } from '../sync/engine'
 import { aiQueue } from '../ai/queue'
 import { followupRadar } from '../ai/followups'
@@ -6,8 +6,6 @@ import { embeddingIndexer } from '../ai/embeddings'
 import { startCalendarBackground } from '../calendar'
 import { startUpdateChecks } from '../updates'
 import type { BackgroundStage, StartupBackgroundScheduler } from './background-start'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 export interface StartupStageContext {
   /** Dev demo seed profile: no IMAP/CalDAV/AI providers behind the demo accounts. */

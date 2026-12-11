@@ -320,4 +320,20 @@ END:VEVENT`)
     )
     expect(expandResource(root, range('2025-02-01T00:00:00Z', '2025-03-01T00:00:00Z'))).toEqual([])
   })
+
+  it('maxCount: 1 liefert erstes nicht-ausgeschlossenes Vorkommen auch bei unendlicher Serie', () => {
+    const root = parseCalendar(
+      wrap(`BEGIN:VEVENT
+UID:max1@test
+DTSTAMP:20250101T000000Z
+DTSTART:20250101T090000Z
+DTEND:20250101T100000Z
+RRULE:FREQ=DAILY
+EXDATE:20250101T090000Z
+END:VEVENT`)
+    )
+    const occ = expandResource(root, { windowStart: 0, windowEnd: 0, all: true, maxCount: 1 })
+    expect(occ).toHaveLength(1)
+    expect(occ[0].recurrenceId).toBe('2025-01-02T09:00:00Z')
+  })
 })

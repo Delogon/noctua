@@ -1,4 +1,7 @@
 import { pinnedLoopbackTls, type PinnedTlsOptions } from './loopback-tls'
+import { isLoopbackHost } from '../util/net'
+
+export { isLoopbackHost }
 
 export interface AccountRow {
   id: number
@@ -52,21 +55,6 @@ export interface MailCredentials {
   user: string
   pass?: string
   accessToken?: string
-}
-
-/**
- * Loopback connections (Proton Bridge & co.) present self-signed
- * certificates — the CA check would always reject them. Instead of the CA,
- * Noctua checks a pinned fingerprint there (trust-on-first-use, see
- * loopback-tls.ts); everywhere else the CA check stays strictly on.
- */
-export function isLoopbackHost(host: string): boolean {
-  const normalized = host.trim().toLowerCase()
-  return (
-    normalized === 'localhost' ||
-    normalized === '::1' ||
-    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(normalized)
-  )
 }
 
 /**

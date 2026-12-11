@@ -1,0 +1,573 @@
+/* ── Columns: draggable width, collapsible ───────────────────────────── */
+
+.pane {
+  position: relative;
+  display: flex;
+  flex: none;
+  min-height: 0;
+  min-width: 0;
+}
+
+.pane-handle {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pane-handle[data-side='left'] {
+  right: -5px;
+}
+
+.pane-handle[data-side='right'] {
+  left: -5px;
+}
+
+.pane-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+
+.pane-handle:hover::after,
+.pane-handle[data-dragging='true']::after {
+  background: var(--ac);
+}
+
+.pane-handle:focus-visible {
+  outline: none;
+}
+
+.pane-handle:focus-visible::after {
+  background: var(--ac);
+}
+
+/* While dragging: no text selection, iframes (mail body) don't catch pointers */
+body.pane-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.pane-resizing iframe {
+  pointer-events: none;
+}
+
+.pane-strip {
+  appearance: none;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border: 0;
+  background: var(--rail);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pane-strip[data-side='left'] {
+  border-right: 1px solid var(--hairline);
+}
+
+.pane-strip[data-side='right'] {
+  border-left: 1px solid var(--hairline);
+}
+
+.pane-strip:hover {
+  background: var(--highlight);
+  color: var(--ink);
+}
+
+.pane-strip:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: -2px;
+}
+
+.pane-strip svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.pane-strip__label {
+  writing-mode: vertical-rl;
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+[data-layout='classic'] .pane-strip__label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--fs-sm);
+}
+
+.appearance-segment {
+  display: inline-flex;
+  margin-top: 10px;
+  border: 1px solid var(--ink);
+}
+
+.appearance-segment button {
+  appearance: none;
+  min-width: 96px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  background: var(--sheet);
+  color: var(--ink);
+  cursor: pointer;
+  font: 400 var(--fs-md) var(--serif);
+}
+
+.appearance-segment button + button {
+  border-left: 1px solid var(--ink);
+}
+
+.appearance-segment button[aria-checked='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.appearance-segment button:focus-visible,
+.appearance-reset:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.appearance-reset {
+  appearance: none;
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ink);
+  background: var(--sheet);
+  color: var(--ink);
+  cursor: pointer;
+  font: 400 var(--fs-md) var(--serif);
+}
+
+.appearance-reset:hover {
+  background: var(--highlight);
+}
+
+[data-layout='classic'] .appearance-segment,
+[data-layout='classic'] .appearance-reset,
+[data-layout='classic'] .layout-option {
+  border-color: var(--hairline);
+  border-radius: 6px !important;
+}
+
+[data-layout='classic'] .appearance-segment button {
+  border-radius: 0 !important;
+}
+
+[data-layout='classic'] .appearance-segment button + button {
+  border-left-color: var(--hairline);
+}
+
+[data-layout='classic'] .appearance-segment button[aria-checked='true'] {
+  background: var(--highlight);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+[data-layout='classic'] .layout-option[aria-checked='true'] {
+  border-color: var(--classic-accent);
+  box-shadow: 0 0 0 1px var(--classic-accent);
+}
+
+/* Collapse button: small tab centered on the column edge */
+.pane-collapse {
+  appearance: none;
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 40px;
+  margin-top: -20px;
+  padding: 0;
+  border: 1px solid var(--hairline);
+  background: var(--sheet);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.75;
+  transition: opacity 120ms ease;
+}
+
+.pane-collapse[data-side='left'] {
+  right: -8px;
+}
+
+.pane-collapse[data-side='right'] {
+  left: -8px;
+}
+
+.pane:hover .pane-collapse,
+.pane-collapse:focus-visible {
+  opacity: 1;
+}
+
+.pane-collapse:hover {
+  background: var(--highlight);
+  color: var(--ink);
+}
+
+.pane-collapse:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 1px;
+}
+
+.pane-collapse svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+[data-layout='classic'] .pane-collapse {
+  border-radius: 4px !important;
+  box-shadow: 0 1px 2px rgba(31, 35, 40, 0.12);
+}
+
+/* "Local only" on the blue Classic title bar: the accent color would be invisible there */
+.classic-topbar .localonly-badge {
+  min-height: 24px;
+  border-color: rgba(255, 255, 255, 0.75);
+  border-radius: 4px !important;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font: 600 var(--fs-xs) var(--serif);
+  letter-spacing: 0.2px;
+}
+
+.classic-topbar .localonly-badge:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.classic-topbar .localonly-badge__dot {
+  background: #ffffff;
+}
+
+/* App lock (Touch ID): the only thing on screen while locked */
+.app-lock {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-app-region: drag;
+}
+
+.app-lock__card {
+  display: grid;
+  max-width: 380px;
+  gap: 10px;
+  justify-items: center;
+  padding: 32px 36px;
+  border: 1px solid var(--ink);
+  background: var(--sheet);
+  text-align: center;
+  -webkit-app-region: no-drag;
+}
+
+.app-lock__title {
+  font: 500 var(--fs-xl) var(--serif);
+}
+
+.app-lock__note {
+  color: var(--secondary);
+  font: 400 var(--fs-xs)/1.5 var(--mono);
+}
+
+.app-lock__button {
+  margin-top: 6px;
+  padding: 9px 16px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+}
+
+.app-lock__button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.app-lock__button:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.app-lock__button--quiet {
+  margin-top: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.app-lock__password {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.app-lock__label {
+  color: var(--secondary);
+  font: 400 var(--fs-xs) var(--mono);
+}
+
+.app-lock__row {
+  display: flex;
+  gap: 6px;
+}
+
+.app-lock__row .app-lock__button {
+  margin-top: 0;
+}
+
+.app-lock__input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--fs-sm) var(--mono);
+}
+
+.app-lock__input:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 1px;
+}
+
+.app-lock__error {
+  color: var(--ac);
+  font: 400 var(--fs-xs)/1.5 var(--mono);
+}
+
+/* Outgoing attachments (audit A2): chips above the encryption band, a
+   quiet "Attach file" action left in the footer, a dashed drop hint while
+   files are dragged over the composer. */
+.mail-composer__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mail-composer__attachment {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--hairline);
+  padding: 3px 4px 3px 6px;
+  background: var(--sheet);
+}
+
+.mail-composer__attachment-badge {
+  font: 500 var(--fs-xs) var(--mono);
+  color: var(--muted);
+}
+
+.mail-composer__attachment-name {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 var(--fs-sm) var(--serif);
+  color: var(--ink);
+}
+
+.mail-composer__attachment-size {
+  font: 400 var(--fs-xs) var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mail-composer__attachment-remove {
+  border: none;
+  background: none;
+  padding: 0 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mail-composer__attachment-remove:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.mail-composer__dropzone {
+  margin-top: 8px;
+  border: 1.5px dashed var(--ac);
+  padding: 14px;
+  text-align: center;
+  font: 500 var(--fs-xs) var(--mono);
+  color: var(--ac);
+}
+
+/* Mail actions above the open mail (audit A4/A5): archive, delete,
+   unread, flag, forward, each with its key. */
+.mail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 8px;
+}
+
+.mail-actions__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font: 500 var(--fs-xs) var(--mono);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mail-actions__btn:hover,
+.mail-actions__btn[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.mail-actions__btn[data-tone='flag'][aria-pressed='true'] {
+  color: var(--ac);
+}
+
+.mail-actions__btn:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.mail-actions__btn--reply {
+  color: var(--ink);
+}
+
+.mail-actions__btn--reply[aria-pressed='true'] {
+  color: var(--ac);
+}
+
+.mail-actions__gap {
+  width: 1px;
+  height: 14px;
+  background: var(--hairline);
+}
+
+/* Classic has the same actions in its command bar (audit E5) */
+[data-layout='classic'] .mail-actions {
+  display: none;
+}
+
+/* Writing space (audit B1/B2): the reply sits above the conversation */
+.reply-card {
+  margin-top: 14px;
+}
+
+.reply-thread-label {
+  margin-top: 22px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.rail-collapse {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  align-self: center;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.rail-collapse:hover {
+  border-color: var(--hairline);
+  color: var(--ink);
+}
+
+.rail-collapse svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.mail-actions__btn kbd {
+  font: 500 var(--fs-xs) var(--mono);
+  border: 1px solid var(--hairline);
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+/* Reply subject (audit A3): shown in the reply header, editable on click. */
+.reply-subject {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 5px;
+}
+
+.reply-subject__value {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font: 400 var(--fs-sm) var(--serif);
+  color: var(--secondary);
+  cursor: text;
+}
+
+.reply-subject__value[data-edited='true'] {
+  color: var(--ink);
+}
+
+.reply-subject__input {
+  min-width: 0;
+  flex: 1;
+  border: none;
+  border-bottom: 1px solid var(--ac);
+  outline: none;
+  background: transparent;
+  padding: 0;
+  font: 400 var(--fs-sm) var(--serif);
+  color: var(--ink);
+}

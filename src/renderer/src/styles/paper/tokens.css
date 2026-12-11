@@ -1,0 +1,241 @@
+/* ============================================================================
+ * Noctua "Letterpress" — design handoff design_handoff_noctua_mail (M19).
+ * Paper, ink, mono meta, radius 0, offset shadows. Replaces theme.css.
+ * ========================================================================== */
+
+:root {
+  --paper: #f4f1ea;
+  --sheet: #fdfcf8;
+  --card-tint: #f9f7f1;
+  --rail: #efebe2;
+  --ink: #17150f;
+  --body-text: #26221a;
+  --secondary: #57503f;
+  --muted: #655e50;
+  --faint: #6b6457;
+  --hairline: #dad4c6;
+  --hairline-light: #eae5d9;
+  --highlight: #f0e7d8;
+  --ac: #b03a23;
+  --on-ink-muted: #b5afa3;
+  /* Text on ink surfaces (toasts, banners) and muted list meta line */
+  --on-ink: #f4f1ea;
+  --meta: #6b6457;
+
+  --serif: 'Newsreader', Georgia, serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* Type scale. 12 px is the floor for any text; --fs-scale is the user's text size setting. */
+  --fs-scale: 1;
+}
+
+/* The tokens are declared again on the app root, which sets --fs-scale inline:
+   a custom property resolves var() where it is declared, so tokens declared on
+   :root alone would keep scale 1 everywhere below it. */
+:root,
+[data-text-size] {
+  --fs-xs: calc(12px * var(--fs-scale)); /* labels, meta, chips */
+  --fs-sm: calc(13px * var(--fs-scale)); /* secondary UI text */
+  --fs-md: calc(14px * var(--fs-scale)); /* UI text, list rows */
+  --fs-base: calc(15px * var(--fs-scale)); /* reading text, headings in panes */
+  --fs-lg: calc(17px * var(--fs-scale));
+  --fs-xl: calc(21px * var(--fs-scale));
+  --fs-2xl: calc(24px * var(--fs-scale));
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-sheet: var(--sheet);
+  --color-cardtint: var(--card-tint);
+  --color-rail: var(--rail);
+  --color-ink: var(--ink);
+  --color-bodytext: var(--body-text);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-hairline: var(--hairline);
+  --color-hairline2: var(--hairline-light);
+  --color-highlight: var(--highlight);
+  --color-ac: var(--ac);
+  --color-oninkmuted: var(--on-ink-muted);
+  --font-serif: var(--serif);
+  --font-mono: var(--mono);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--paper);
+}
+
+body {
+  font-family: var(--serif);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--highlight);
+}
+
+textarea::placeholder,
+input::placeholder {
+  color: var(--faint);
+}
+
+* {
+  border-radius: 0 !important;
+}
+
+/* The only allowed circles: rec dot, toggle dots, owl eyes. */
+.dot,
+.dot::before {
+  border-radius: 50% !important;
+}
+
+/* The signature preview may deliberately override the global square Letterpress rule. */
+.signature-image {
+  transition: border-radius 160ms ease;
+}
+.signature-image[data-shape='circle'] {
+  border-radius: 50% !important;
+}
+.signature-image[data-shape='rounded'] {
+  border-radius: 10px !important;
+}
+.signature-image[data-shape='rect'] {
+  border-radius: 0 !important;
+}
+
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.masthead-nav-item,
+.masthead-panel-toggle {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
+
+.masthead-nav-item {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0;
+  border-bottom: 2px solid transparent;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.masthead-nav-item[data-active='true'] {
+  border-bottom-color: var(--ac);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.masthead-nav-item kbd {
+  border-color: var(--hairline);
+  padding: 0 3px;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
+.masthead-panel-toggle {
+  display: inline-flex;
+  min-width: 28px;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  opacity: 0.4;
+}
+
+.masthead-panel-toggle[data-active='true'] {
+  opacity: 1;
+}
+
+.masthead-nav-item:hover,
+.masthead-panel-toggle:hover {
+  color: var(--ink);
+}
+
+.masthead-nav-item:focus-visible,
+.masthead-panel-toggle:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.masthead-nav-item:active,
+.masthead-panel-toggle:active {
+  transform: translateY(1px);
+}
+
+/* ── Focus ───────────────────────────────────────────────────────────── */
+
+/* One visible keyboard focus ring for every control (WCAG 2.4.7). Text fields keep their own
+   border-based focus state, so only non-text controls get the ring. */
+:where(
+  button,
+  a,
+  select,
+  summary,
+  [role='button'],
+  [role='tab'],
+  [role='option'],
+  [role='checkbox'],
+  [role='switch'],
+  [tabindex]:not([tabindex='-1']):not([contenteditable])
+):focus-visible {
+  outline: 2px solid var(--ac) !important;
+  outline-offset: 2px;
+}
+:where(.input, .paper-input, .composer-link-field input):focus {
+  border-color: var(--ac);
+}
+
+/* Footer key hints wrap between hints, never inside one */
+.key-hints > * {
+  white-space: nowrap;
+}
+
+/* ── Type building blocks ────────────────────────────────────────────── */
+
+/* Section label: small, sentence case */
+.mlabel {
+  font: 600 var(--fs-sm) var(--serif);
+  letter-spacing: 0;
+}
+
+/* Meta and helper text: notes under controls, sub-headings */
+.mmeta {
+  font: 400 var(--fs-sm)/1.45 var(--serif);
+  color: var(--muted);
+}
+
+/* Mono chip (filled/outlined via utility classes) */
+.mchip {
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
+kbd,
+.kbd {
+  font: 500 var(--fs-xs) var(--mono);
+  border: 1px solid var(--hairline);
+  padding: 1px 6px;
+  color: var(--ink);
+  background: transparent;
+}
+

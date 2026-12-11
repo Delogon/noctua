@@ -302,8 +302,9 @@ export async function outgoingSecurity(
       plan.missingOwnKey
     )
   }
+  const smimeEncrypted = Boolean(plan.encrypt && plan.smime)
   const autocrypt =
-    autocryptEnabled() && plan.signingKey
+    !smimeEncrypted && autocryptEnabled() && plan.signingKey
       ? autocryptHeader(fromAddress, plan.signingKey, plan.recipientsPostQuantum)
       : null
   return {

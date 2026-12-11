@@ -199,7 +199,10 @@ type CmdAction =
  */
 export function ClassicCommandBar(): React.JSX.Element {
   const t = useT()
-  const { filter, mbox, folderId, hiddenThreads } = usePaper()
+  const filter = usePaper((s) => s.filter)
+  const mbox = usePaper((s) => s.mbox)
+  const folderId = usePaper((s) => s.folderId)
+  const hiddenThreads = usePaper((s) => s.hiddenThreads)
   const threads = useThreads(filter, mbox, folderId)
   const hasThread = (threads.data ?? []).some((r) => !hiddenThreads.has(r.threadKey))
   const run = (action: CmdAction): void => {

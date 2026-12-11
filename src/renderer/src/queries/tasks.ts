@@ -35,14 +35,6 @@ export function useTasks(status: 'open' | 'done'): UseQueryResult<InvokeOutput<'
 
 /** Selected CalDAV task list + selectable lists (Phase 3.2). */
 export function useTasksSyncSettings(): UseQueryResult<InvokeOutput<'tasks:sync:get'>> {
-  const queryClient = useQueryClient()
-  useEffect(
-    () =>
-      onPush('calendar:changed', () => {
-        void queryClient.invalidateQueries({ queryKey: ['tasks', 'sync'] })
-      }),
-    [queryClient]
-  )
   return useQuery({
     queryKey: ['tasks', 'sync'],
     queryFn: () => invoke('tasks:sync:get', undefined),

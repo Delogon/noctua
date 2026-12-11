@@ -1,0 +1,237 @@
+/* ── The one toast bar (Design 1c) — four variants, one position ──────── */
+
+.toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: 70%;
+}
+
+.toast-bar {
+  display: flex;
+  flex-direction: column;
+  background: var(--ink);
+  color: var(--on-ink);
+  border: 1px solid var(--ink);
+  box-shadow: 4px 4px 0 rgba(23, 21, 15, 0.2);
+}
+
+.toast-bar[data-kind='error'] {
+  border-color: var(--ac);
+}
+
+.toast-bar__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 16px;
+}
+
+/* With buttons the right edge moves closer to them (mock 1c) */
+.toast-bar__row[data-buttons] {
+  padding: 8px 10px 8px 16px;
+}
+
+.toast-bar__dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  background: var(--ac);
+}
+
+/* Countdown: round rec dot, pulses like the dictation in the composer */
+.toast-bar__dot[data-rec] {
+  border-radius: 50%;
+  animation: mail-composer-recording-pulse 1.15s ease-in-out infinite;
+}
+
+/* The owl (OwlGlyph): blinking + eye sweep; percentages from the design handoff.
+   Reduced motion freezes on the static frame — pupils visible,
+   lids (inline opacity 0) invisible. */
+@keyframes owl-pupil {
+  0%,
+  94.4% {
+    opacity: 1;
+  }
+  95.4%,
+  98.6% {
+    opacity: 0;
+  }
+  99.6%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes owl-lid {
+  0%,
+  94.4% {
+    opacity: 0;
+  }
+  95.4%,
+  98.6% {
+    opacity: 1;
+  }
+  99.6%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes owl-scan {
+  0%,
+  24% {
+    transform: translateX(-1px);
+  }
+  44%,
+  74% {
+    transform: translateX(1.1px);
+  }
+  94%,
+  100% {
+    transform: translateX(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class*='owl-glyph'] * {
+    animation: none !important;
+  }
+}
+
+/* Owl toast: two eyes instead of a square — text comes from the model */
+.toast-bar__eyes {
+  display: inline-flex;
+  gap: 3px;
+  flex: none;
+}
+
+.toast-bar__eyes span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ac);
+}
+
+.toast-bar__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 var(--fs-sm) var(--mono);
+}
+
+.toast-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid var(--on-ink-muted);
+  background: transparent;
+  color: var(--on-ink);
+  padding: 5px 10px;
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Hover inverted: paper on ink */
+.toast-btn:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.toast-btn:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+
+.toast-btn__kbd {
+  border: 1px solid var(--on-ink-muted);
+  padding: 0 4px;
+  margin-left: 4px;
+  font-size: var(--fs-xs);
+}
+
+.toast-btn:hover .toast-btn__kbd {
+  border-color: var(--ink);
+}
+
+.toast-bar[data-kind='error'] .toast-btn {
+  border-color: var(--ac);
+}
+
+.toast-btn--ghost,
+.toast-bar[data-kind='error'] .toast-btn--ghost {
+  border: 0;
+  color: var(--on-ink-muted);
+  padding: 5px 4px;
+}
+
+.toast-btn--ghost:hover {
+  background: transparent;
+  color: var(--on-ink);
+}
+
+/* Countdown rail: remaining time drains as an accent fill from the right */
+.toast-bar__rail {
+  height: 2px;
+  background: rgba(244, 241, 234, 0.18);
+}
+
+.toast-bar__rail > span {
+  display: block;
+  height: 2px;
+  background: var(--ac);
+  transition: width 0.2s linear;
+}
+
+/* Stepper of the follow-up radar (Settings -> Intelligence) */
+.followup-step {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--ink);
+  background: var(--sheet);
+  color: var(--ink);
+  cursor: pointer;
+  font: 500 var(--fs-base) var(--mono);
+  line-height: 1;
+}
+
+.followup-step:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.followup-step:disabled {
+  border-color: var(--hairline);
+  color: var(--faint);
+  cursor: default;
+}
+
+/* ── "Local only" indicator in the masthead ────────────────────────── */
+
+.localonly-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--ac);
+  color: var(--ac);
+  padding: 2px 8px;
+  font: 500 var(--fs-xs) var(--mono);
+  letter-spacing: 0;
+}
+
+.localonly-badge__dot {
+  width: 6px;
+  height: 6px;
+  background: var(--ac);
+}
+

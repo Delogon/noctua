@@ -1,11 +1,9 @@
 import { app, Notification, BrowserWindow } from 'electron'
 import { appLock } from './app-lock'
 import type Database from 'better-sqlite3-multiple-ciphers'
-import type { PushChannel, PushPayload } from '@shared/ipc-contract'
+import type { PushFn } from '@shared/ipc-contract'
 import icon from '../../resources/icon.png?asset'
 import { getSetting } from './db'
-
-type PushFn = <C extends PushChannel>(channel: C, payload: PushPayload<C>) => void
 
 const FRESH_WINDOW_MS = 30 * 60_000
 

@@ -223,6 +223,10 @@ interface PaperState {
   undoArchive: () => boolean
   /** Hide/show a thread without a timer (undo window when sending). */
   setThreadHidden: (threadKey: string, hidden: boolean) => void
+  /** Cross-view command queued for EmailSheet/useThreadActions when switching to inbox. */
+  pendingMailAction: string | null
+  queueMailAction: (action: string) => void
+  consumeMailAction: () => string | null
 }
 
 /** Undo window for filing — one source for stageArchive AND the action toast. */
@@ -501,7 +505,14 @@ export const usePaper = create<PaperState>((set, get) => ({
       if (hidden) next.add(threadKey)
       else next.delete(threadKey)
       return { hiddenThreads: next }
-    })
+    }),
+  pendingMailAction: null,
+  queueMailAction: (pendingMailAction) => set({ pendingMailAction }),
+  consumeMailAction: () => {
+    const action = get().pendingMailAction
+    if (action !== null) set({ pendingMailAction: null })
+    return action
+  }
 }))
 
 /**

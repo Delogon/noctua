@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { invokeContract, pushContract, INVOKE_CHANNELS, PUSH_CHANNELS } from '@shared/ipc-contract'
+import { accountsInvokeContract } from '@shared/ipc/accounts'
+import { aiInvokeContract } from '@shared/ipc/ai'
+import { calendarInvokeContract } from '@shared/ipc/calendar'
+import { mailInvokeContract } from '@shared/ipc/mail'
+import { securityInvokeContract } from '@shared/ipc/security'
+import { systemInvokeContract } from '@shared/ipc/system'
 import { assertSettingValue } from '@shared/settings-keys'
 
 describe('ipc-contract', () => {
@@ -505,5 +511,39 @@ describe('ipc-contract', () => {
     expect(() => spec.input.parse({ reason: 'a@b.de' })).toThrow()
     expect(() => spec.output.parse({ accepted: true })).not.toThrow()
     expect(() => spec.output.parse({ accepted: false })).not.toThrow()
+  })
+
+  it('Domänen-Module sind disjunkt und decken INVOKE_CHANNELS vollständig ab', () => {
+    const domains = [
+      systemInvokeContract,
+      accountsInvokeContract,
+      calendarInvokeContract,
+      mailInvokeContract,
+      aiInvokeContract,
+      securityInvokeContract
+    ]
+    const seen = new Set<string>()
+    let total = 0
+    for (const domain of domains) {
+      for (const channel of Object.keys(domain)) {
+        expect(seen.has(channel), `Doppelter Kanal ${channel}`).toBe(false)
+        seen.add(channel)
+        total += 1
+      }
+    }
+    expect(total).toBe(INVOKE_CHANNELS.length)
+    expect([...seen].sort()).toEqual([...INVOKE_CHANNELS].sort())
+  })
+
+  it('preload channel whitelist has no imports and matches contract keys without duplicates', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const { INVOKE_CHANNEL_NAMES, PUSH_CHANNEL_NAMES } = await import('@shared/ipc/channels')
+    const source = readFileSync(join(process.cwd(), 'src/shared/ipc/channels.ts'), 'utf8')
+    expect(source).not.toMatch(/^\s*import\b/m)
+    expect(new Set(INVOKE_CHANNEL_NAMES).size).toBe(INVOKE_CHANNEL_NAMES.length)
+    expect(new Set(PUSH_CHANNEL_NAMES).size).toBe(PUSH_CHANNEL_NAMES.length)
+    expect([...INVOKE_CHANNEL_NAMES].sort()).toEqual(Object.keys(invokeContract).sort())
+    expect([...PUSH_CHANNEL_NAMES].sort()).toEqual(Object.keys(pushContract).sort())
   })
 })

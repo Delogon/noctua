@@ -2,6 +2,7 @@ import { webcrypto, X509Certificate } from 'node:crypto'
 import { rootCertificates } from 'node:tls'
 import * as asn1js from 'asn1js'
 import * as pkijs from 'pkijs'
+import { toArrayBuffer } from './asn1-util'
 
 /**
  * S/MIME (RFC 8551) signature checks, reading side. Verifies CMS SignedData
@@ -61,10 +62,6 @@ function certFromPem(pem: string): pkijs.Certificate {
   return pkijs.Certificate.fromBER(new Uint8Array(der))
 }
 
-function toArrayBuffer(buf: Buffer): ArrayBuffer {
-  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-}
-
 function readSignedData(der: Buffer): pkijs.SignedData {
   const asn = asn1js.fromBER(toArrayBuffer(der))
   if (asn.offset === -1) throw new Error('not DER')
@@ -109,9 +106,7 @@ export function certificateAllows(der: Buffer, use: 'sign' | 'encrypt'): boolean
     ) {
       return false
     }
-    const cert = pkijs.Certificate.fromBER(
-      der.buffer.slice(der.byteOffset, der.byteOffset + der.byteLength) as ArrayBuffer
-    )
+    const cert = pkijs.Certificate.fromBER(toArrayBuffer(der))
     const usage = cert.extensions?.find((e) => e.extnID === OID_KEY_USAGE)?.parsedValue as
       asn1js.BitString | undefined
     if (!usage) return true
