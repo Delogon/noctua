@@ -13,6 +13,7 @@ import {
   type SignalEmitter
 } from './threat/analyzers'
 import {
+  BRANDS,
   isCountedSignal,
   MAX_HTML_SCAN,
   MAX_TEXT_SCAN,
@@ -30,6 +31,7 @@ import { baseDomain, domainOfAddr, isHomoglyphHost, lookalikeBrand } from './thr
 
 export {
   baseDomain,
+  BRANDS,
   extractLinks,
   isHomoglyphHost,
   lookalikeBrand,

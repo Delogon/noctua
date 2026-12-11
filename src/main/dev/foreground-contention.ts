@@ -386,7 +386,7 @@ const WORDS =
 const SENDERS = [
   ['Weekly Dispatch', 'news@perf-synthetic.example'],
   ['Marta Lindqvist', 'marta@perf-synthetic.example'],
-  ['GitHub', 'notifications@perf-synthetic.example'],
+  ['CodeForge', 'notifications@perf-synthetic.example'],
   ['ParcelHub', 'orders@perf-synthetic.example'],
   ['Jonas Weber', 'jonas@perf-synthetic.example'],
   ['Acme Billing', 'billing@perf-synthetic.example']

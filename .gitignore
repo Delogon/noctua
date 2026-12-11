@@ -27,3 +27,7 @@ docs/AUDIT.md
 docs/VERIFICATION.md
 docs/ROADMAP.md
 docs/screenshots/
+
+# End-to-end task suite output (pnpm e2e)
+e2e-report/
+e2e-results/
