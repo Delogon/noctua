@@ -10,6 +10,10 @@ async function turnOnLock(page: Page, password = PASSWORD, repeat = password): P
   await page.getByPlaceholder('Unlock password').fill(password)
   await page.getByPlaceholder('Repeat password').fill(repeat)
   await btn(page, /^turn on$/i).click()
+  // Saving hashes the password asynchronously; wait until the settings show the lock as on
+  if (password === repeat && password.length >= 6) {
+    await expect(page.getByText(/change password/i)).toBeVisible()
+  }
 }
 
 const lockScreen = (page: Page): ReturnType<Page['getByText']> => page.getByText('Noctua is locked')

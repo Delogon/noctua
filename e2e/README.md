@@ -10,7 +10,7 @@ It is a manual, local job. It is not part of `pnpm test` and does not run in CI.
 pnpm e2e                      # build, then run everything
 pnpm e2e compose calendar     # only some spec files
 pnpm e2e -g "forward"         # only tests whose title matches
-E2E_SKIP_BUILD=1 pnpm e2e     # reuse the last build in out/
+E2E_SKIP_BUILD=1 pnpm e2e     # reuse the last build in out/ (built with NOCTUA_BUILD_DEV_HARNESS=1)
 E2E_WORKERS=4 pnpm e2e        # more apps in parallel (default 2)
 pnpm e2e:report               # open the HTML report
 ```
