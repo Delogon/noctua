@@ -193,9 +193,9 @@ export function runDemoTour(win: () => BrowserWindow | null, push: PushFn): void
       await shot('02-invitation')
     })
     await step('mismatch', async () => {
-      await openRow('Sparkasse')
+      await openRow('Harbour Savings')
       await shot('03-link-mismatch')
-      if (await clickMailLink('sparkasse.de')) {
+      if (await clickMailLink('harbour-savings.example')) {
         await wait(700)
         await shot('03b-link-mismatch-warning')
         await clickText('button', 'dismiss|schließen', 0, true)
@@ -427,10 +427,10 @@ export function runDemoTour(win: () => BrowserWindow | null, push: PushFn): void
       }),
       Date.now()
     )
-    // Phishing assessment for the Sparkasse mail (the one with the link mismatch)
+    // Phishing assessment for the Harbour Savings mail (the one with the link mismatch)
     const phish = db
       .prepare(
-        `SELECT id FROM messages WHERE from_name LIKE '%Sparkasse%' OR subject LIKE '%Sparkasse%' LIMIT 1`
+        `SELECT id FROM messages WHERE from_name LIKE '%Harbour Savings%' OR subject LIKE '%Harbour Savings%' LIMIT 1`
       )
       .get() as { id: number } | undefined
     if (phish) {
@@ -459,7 +459,7 @@ export function runDemoTour(win: () => BrowserWindow | null, push: PushFn): void
     await step('decision-phishing', async () => {
       go('inbox')
       await wait(1200)
-      await openRow('Sparkasse')
+      await openRow('Harbour Savings')
       await wait(900)
       await shot(`${lang}73-phishing-banner`)
     })

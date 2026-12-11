@@ -29,7 +29,7 @@ test.describe('reading', () => {
 
   test('a phishing-looking mail carries a warning', async ({ launchApp }) => {
     const { page } = await launchApp()
-    await openThread(page, 'Sparkasse Service')
+    await openThread(page, 'Harbour Savings Service')
     await expect(page.locator('.sheet-card')).toContainText(
       /link|does not match|careful|phishing|suspicious/i
     )
@@ -99,9 +99,9 @@ test.describe('organising', () => {
 
   test('Delete button works as well as the key', async ({ launchApp }) => {
     const { page } = await launchApp()
-    await openThread(page, 'GitHub')
+    await openThread(page, 'CodeForge')
     await btn(page, /^delete/i).click()
-    await expect(listRow(page, 'GitHub')).toHaveCount(0)
+    await expect(listRow(page, 'CodeForge')).toHaveCount(0)
   })
 
   test('u toggles read, s toggles the flag', async ({ launchApp }) => {

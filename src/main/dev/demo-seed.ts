@@ -192,9 +192,9 @@ const NEWSLETTER_HTML = `<!DOCTYPE html>
 const PHISH_HTML = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;line-height:1.5;">
 <p>Dear customer,</p>
 <p>we noticed an unusual sign-in to your account. Please confirm your details within 24 hours:</p>
-<p><a href="https://login-secure.verify-account.example.net/session?id=4412">https://www.sparkasse.de/konto/bestaetigen</a></p>
+<p><a href="https://login-secure.verify-account.example.net/session?id=4412">https://www.harbour-savings.example/account/confirm</a></p>
 <p>If you did not request this, you can safely ignore this message. For questions see our
-<a href="https://www.sparkasse.de/hilfe">help centre</a>.</p>
+<a href="https://www.harbour-savings.example/help">help centre</a>.</p>
 <p>Regards,<br>Customer Service</p></div>`
 
 const SHIPPING_HTML = `<div style="font-family:'Helvetica Neue',Arial,sans-serif;max-width:560px;margin:0 auto;color:#222;">
@@ -291,10 +291,10 @@ function demoMails(now: number): DemoMail[] {
     {
       folder: 'inbox',
       ageMin: 260,
-      from: ['Sparkasse Service', 'service@sparkasse-alerts.example'],
+      from: ['Harbour Savings Service', 'service@harbour-savings-alerts.example'],
       subject: 'Action required: confirm your account details',
-      messageId: 'alert-4412@sparkasse-alerts.example',
-      text: 'Please confirm your account details: https://www.sparkasse.de/konto/bestaetigen',
+      messageId: 'alert-4412@harbour-savings-alerts.example',
+      text: 'Please confirm your account details: https://www.harbour-savings.example/account/confirm',
       html: PHISH_HTML,
       ai: {
         category: 'notifications',
@@ -373,10 +373,10 @@ function demoMails(now: number): DemoMail[] {
     {
       folder: 'inbox',
       ageMin: 1700,
-      from: ['GitHub', 'notifications@github.example'],
+      from: ['CodeForge', 'notifications@codeforge.example'],
       subject: '[harbour/web] CI failed on main (build #4821)',
-      messageId: 'gh-4821@github.example',
-      text: 'The build for commit 3f9a1c2 on main failed. See the logs: https://github.example/harbour/web/actions/runs/4821',
+      messageId: 'cf-4821@codeforge.example',
+      text: 'The build for commit 3f9a1c2 on main failed. See the logs: https://codeforge.example/harbour/web/actions/runs/4821',
       seen: true,
       ai: { category: 'notifications', priority: 2, summary: 'CI build #4821 failed on main.' }
     }
@@ -404,7 +404,7 @@ function seedPerfSmokeInboxVolume(
   const senders = [
     ['Weekly Dispatch', 'news@perf-synthetic.example'],
     ['Marta Lindqvist', 'marta@perf-synthetic.example'],
-    ['GitHub', 'notifications@perf-synthetic.example'],
+    ['CodeForge', 'notifications@perf-synthetic.example'],
     ['ParcelHub', 'orders@perf-synthetic.example'],
     ['Jonas Weber', 'jonas@perf-synthetic.example'],
     ['Acme Billing', 'billing@perf-synthetic.example']
