@@ -25,12 +25,6 @@ import { createProfile, setProfileKey, setTaskAssignment } from '../ai/providers
  *   NOCTUA_DEMO_LOCAL_ONLY=1  additionally turn on "Local only" (off otherwise)
  *   NOCTUA_DEMO_LANG=de|en    UI language (default en)
  *   NOCTUA_DEMO_ONBOARDING=1  leave onboarding open (for the org profiles shot)
- *   NOCTUA_DEMO_SMTP=host:port  send the demo account's mail to this SMTP server
- *                               (the e2e suite's loopback stub) instead of a dead host
- *   NOCTUA_DEMO_AI=default|none|ollama|openrouter-nokey|custom
- *                             which AI setup to seed (default: OpenRouter key + Ollama
- *                             triage, as before); `ollama` and `custom` point at
- *                             NOCTUA_DEMO_AI_URL (an OpenAI-compatible base URL, …/v1)
  *
  * Uses the real paths where possible (parseMail → upsertEnvelope → storeBody →
  * storeInvitations, createEventIcs/updateIcs → upsertObject, profile registry),
@@ -458,16 +452,15 @@ function seedPerfSmokeInboxVolume(
 
 async function seedMail(db: Database.Database, now: number): Promise<number> {
   const color = ACCOUNT_COLORS[0]
-  const smtp = demoSmtpTarget()
   const acc = Number(
     db
       .prepare(
         `INSERT INTO accounts (email, account_name, display_name, provider, credential_type,
            imap_host, imap_port, smtp_host, smtp_port, ai_enabled, color, created_at)
          VALUES (?, 'Work', 'Nora Brandt', 'imap', 'password', 'imap.acme-corp.example', 993,
-           ?, ?, 1, ?, ?)`
+           'smtp.acme-corp.example', 465, 1, ?, ?)`
       )
-      .run(DEMO_EMAIL, smtp.host, smtp.port, color, now).lastInsertRowid
+      .run(DEMO_EMAIL, color, now).lastInsertRowid
   )
   setSecret(accountSecretKey(acc), 'demo-password')
 
@@ -966,36 +959,9 @@ function seedContacts(db: Database.Database, now: number): void {
   })
 }
 
-/** SMTP target of the demo account: a dead host unless NOCTUA_DEMO_SMTP names a stub. */
-function demoSmtpTarget(): { host: string; port: number } {
-  const m = /^([\w.-]+):(\d+)$/.exec(process.env.NOCTUA_DEMO_SMTP ?? '')
-  return m ? { host: m[1], port: Number(m[2]) } : { host: 'smtp.acme-corp.example', port: 465 }
-}
-
 // --- AI profiles -----------------------------------------------------------------------------
 
 function seedAi(): void {
-  const mode = process.env.NOCTUA_DEMO_AI ?? 'default'
-  const url = process.env.NOCTUA_DEMO_AI_URL ?? 'http://localhost:11434/v1'
-  if (mode === 'none') return
-  if (mode === 'openrouter-nokey') {
-    setTaskAssignment('draft', 'openrouter', 'anthropic/claude-sonnet-4.6')
-    return
-  }
-  if (mode === 'ollama' || mode === 'custom') {
-    const local = mode === 'ollama'
-    const profile = createProfile({
-      name: local ? 'Ollama (local)' : 'Custom cloud',
-      baseUrl: url,
-      apiStyle: 'chat',
-      isLocal: local
-    })
-    if (!local) setProfileKey(profile.id, 'stub-cloud-key')
-    for (const task of ['triage', 'draft'] as const) {
-      setTaskAssignment(task, profile.id, 'stub-chat:8b')
-    }
-    return
-  }
   setProfileKey('openrouter', 'sk-or-demo-0000')
   const ollama = createProfile({
     name: 'Ollama (local)',

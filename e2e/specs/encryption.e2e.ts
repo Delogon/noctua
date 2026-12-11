@@ -86,9 +86,10 @@ test.describe('OpenPGP', () => {
     await expect(page.getByRole('textbox', { name: 'Key' })).toBeVisible()
   })
 
-  test('importing a contact key encrypts mail to them end to end', async ({ launchApp, mail }) => {
+  test('importing a contact key encrypts mail to them end to end', async ({ launchApp }) => {
     const marta = await contactKey()
-    const { page } = await launchApp({ smtp: mail })
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await importContactKey(page, marta.publicKey)
     await newEmail(page, {
       to: [MARTA],
@@ -117,12 +118,10 @@ test.describe('OpenPGP', () => {
     expect(sent.parsed.subject).not.toBe('E2E secret')
   })
 
-  test('switching encryption off for one mail sends it in the clear', async ({
-    launchApp,
-    mail
-  }) => {
+  test('switching encryption off for one mail sends it in the clear', async ({ launchApp }) => {
     const marta = await contactKey()
-    const { page } = await launchApp({ smtp: mail })
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await importContactKey(page, marta.publicKey)
     await newEmail(page, { to: [MARTA], subject: 'E2E plain', body: 'Nothing secret.' })
     await btn(page, /^send unencrypted$/i).click()
@@ -134,8 +133,9 @@ test.describe('OpenPGP', () => {
     expect(sent.parsed.text).toContain('Nothing secret.')
   })
 
-  test('Autocrypt: my public key travels with outgoing mail', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('Autocrypt: my public key travels with outgoing mail', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await openSettings(page, 'encryption')
     await btn(page, /^create key$/i).click()
     await newEmail(page, {
@@ -149,8 +149,9 @@ test.describe('OpenPGP', () => {
     expect(sent.raw).toMatch(/^Autocrypt: addr=nora\.brandt@acme-corp\.example;/m)
   })
 
-  test('Autocrypt off: no key header', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('Autocrypt off: no key header', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await openSettings(page, 'encryption')
     await btn(page, /^create key$/i).click()
     await page.getByRole('radio', { name: 'off' }).first().click()
@@ -166,7 +167,7 @@ test.describe('OpenPGP', () => {
   })
 
   test('a reply to a contact with a key is encrypted too', async ({ launchApp }) => {
-    // Marta writes from her partner-company address in the demo inbox
+    // Marta writes from her partner-company address in the world's inbox
     const marta = await contactKey('marta.lindqvist@acme-partners.example')
     const { page } = await launchApp()
     await importContactKey(page, marta.publicKey)

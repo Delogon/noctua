@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test, expect } from '../support/app'
 import { btn, goTo, listRow, openThread, setUpSyncedAccount } from '../support/ui'
 
-/** Reading and organising mail. Demo profile for the UI, synced profile for server effects. */
+/** Reading and organising mail. The world profile, with checks on the server where it matters. */
 
 test.describe('reading', () => {
   test('j and k move through the list', async ({ launchApp }) => {

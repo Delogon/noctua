@@ -21,10 +21,9 @@ const run = (cmd, argv, env = process.env) => {
 }
 
 if (!process.env.E2E_SKIP_BUILD) {
-  console.log('[e2e] building the app with the dev harness (electron-vite build)…')
-  // The tasks start from the dev demo seed, which only ships in dev-harness builds
-  const buildEnv = { ...process.env, NOCTUA_BUILD_DEV_HARNESS: '1' }
-  if (run('pnpm', ['exec', 'electron-vite', 'build'], buildEnv) !== 0) process.exit(1)
+  // The same build as a release: the tasks bring their own data through stub servers
+  console.log('[e2e] building the app (electron-vite build)…')
+  if (run('pnpm', ['exec', 'electron-vite', 'build']) !== 0) process.exit(1)
 }
 
 const env = { ...process.env }

@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { triageFor } from '../fixtures/world'
 
 /**
  * OpenAI-compatible chat server that also answers Ollama's /api/tags, so it
@@ -38,11 +39,34 @@ export const DEFAULT_JSON = JSON.stringify({
   actions: []
 })
 
+/** A triage request: the app asks the model to classify one mail. */
+export function isTriage(r: ChatRequest): boolean {
+  return r.messages.some((m) => m.role === 'system' && m.content.includes('triage classifier'))
+}
+
+/** Triage answers come from the world (e2e/fixtures/world.ts), everything else is canned. */
+export const defaultReply: Reply = (r) => {
+  if (isTriage(r)) {
+    const prompt = r.messages.map((m) => m.content).join('\n')
+    const answer = triageFor(prompt)
+    if (answer) {
+      return JSON.stringify({
+        action_items: [],
+        needs_reply: false,
+        addressed_to_me: true,
+        confidence: 0.9,
+        ...answer
+      })
+    }
+  }
+  return r.json ? DEFAULT_JSON : STUB_TEXT
+}
+
 export class LlmStub {
   server!: Server
   port = 0
   requests: ChatRequest[] = []
-  reply: Reply = (r) => (r.json ? DEFAULT_JSON : STUB_TEXT)
+  reply: Reply = defaultReply
   /** HTTP status for chat requests; set to e.g. 500 to test error handling. */
   failWith: number | null = null
 
@@ -63,6 +87,11 @@ export class LlmStub {
 
   chats(): ChatRequest[] {
     return this.requests.filter((r) => r.path.endsWith('/chat/completions'))
+  }
+
+  /** Chat requests other than mail triage (drafts, style, questions). */
+  writingChats(): ChatRequest[] {
+    return this.chats().filter((r) => !isTriage(r))
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {

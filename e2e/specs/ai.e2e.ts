@@ -11,7 +11,7 @@ const OPENROUTER_KEY_HINT = /openrouter/i
 
 test.describe('style relearning', () => {
   test('with Ollama for writing it learns from Ollama', async ({ launchApp, llm }) => {
-    const { page } = await launchApp({ ai: 'ollama', aiUrl: llm.baseUrl })
+    const { page } = await launchApp({ ai: 'ollama', llm })
     await openSettings(page, 'style')
     await btn(page, /^retrain$/i).click()
     await expect.poll(() => llm.chats().length, { timeout: 20_000 }).toBeGreaterThan(0)
@@ -25,7 +25,7 @@ test.describe('style relearning', () => {
     llm
   }) => {
     llm.failWith = 500
-    const { page } = await launchApp({ ai: 'ollama', aiUrl: llm.baseUrl })
+    const { page } = await launchApp({ ai: 'ollama', llm })
     await openSettings(page, 'style')
     await btn(page, /^retrain$/i).click()
     await page.waitForTimeout(4000)
@@ -52,7 +52,7 @@ test.describe('writing with the owl', () => {
     launchApp,
     llm
   }) => {
-    const { page } = await launchApp({ ai: 'ollama', aiUrl: llm.baseUrl })
+    const { page } = await launchApp({ ai: 'ollama', llm })
     await openThread(page, 'Jonas Weber')
     await page.keyboard.press('r')
     await page.keyboard.type('yes, thursday')
@@ -64,7 +64,7 @@ test.describe('writing with the owl', () => {
   })
 
   test('new email: ⌘J drafts from notes', async ({ launchApp, llm }) => {
-    const { page } = await launchApp({ ai: 'ollama', aiUrl: llm.baseUrl })
+    const { page } = await launchApp({ ai: 'ollama', llm })
     await newEmail(page, { to: ['jonas.weber@acme-corp.example'], subject: 'Lunch' })
     await editor(page).click()
     await page.keyboard.type('ask jonas for lunch friday')
@@ -74,7 +74,7 @@ test.describe('writing with the owl', () => {
 
   test('a failing model leaves the notes in place and says so', async ({ launchApp, llm }) => {
     llm.failWith = 500
-    const { page } = await launchApp({ ai: 'ollama', aiUrl: llm.baseUrl })
+    const { page } = await launchApp({ ai: 'ollama', llm })
     await openThread(page, 'Jonas Weber')
     await page.keyboard.press('r')
     await page.keyboard.type('my notes stay')
@@ -102,7 +102,7 @@ test.describe('writing with the owl', () => {
     launchApp,
     llm
   }) => {
-    const { page } = await launchApp({ ai: 'custom', aiUrl: llm.baseUrl, localOnly: true })
+    const { page } = await launchApp({ ai: 'custom', llm, localOnly: true })
     await openThread(page, 'Jonas Weber')
     await page.keyboard.press('r')
     await page.keyboard.type('notes')
@@ -115,7 +115,7 @@ test.describe('writing with the owl', () => {
   })
 
   test('a custom cloud provider sends its API key', async ({ launchApp, llm }) => {
-    const { page } = await launchApp({ ai: 'custom', aiUrl: llm.baseUrl })
+    const { page } = await launchApp({ ai: 'custom', llm })
     await openThread(page, 'Jonas Weber')
     await page.keyboard.press('r')
     await page.keyboard.type('ok')
@@ -137,7 +137,7 @@ test.describe('asking the owl', () => {
 
   test('a question gets an answer from the model', async ({ launchApp, llm }) => {
     llm.reply = (r) => (r.json ? '{}' : 'The budget is due Friday noon.')
-    const { page } = await launchApp({ ai: 'ollama', aiUrl: llm.baseUrl })
+    const { page } = await launchApp({ ai: 'ollama', llm })
     await page.keyboard.press('/')
     await page.keyboard.type('when is the budget due?')
     await page.keyboard.press('Enter')
@@ -172,7 +172,7 @@ test.describe('AI settings', () => {
   })
 
   test('the AI page summary names the configured models', async ({ launchApp, llm }) => {
-    const { page } = await launchApp({ ai: 'ollama', aiUrl: llm.baseUrl })
+    const { page } = await launchApp({ ai: 'ollama', llm })
     await openSettings(page, 'ai')
     await expect(page.locator('.list-row').filter({ hasText: /^AI/ })).toContainText('stub-chat:8b')
   })

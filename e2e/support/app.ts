@@ -9,17 +9,25 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { MailStub } from '../stubs/mail-server'
+import { MailStub, worldMailbox } from '../stubs/mail-server'
 import { CalDavStub } from '../stubs/caldav'
-import { LlmStub } from '../stubs/llm'
+import { LlmStub, defaultReply } from '../stubs/llm'
+import {
+  CALDAV_LOGIN,
+  OWNER,
+  WORLD_CALENDARS,
+  worldCalendarObjects,
+  worldMails
+} from '../fixtures/world'
 
 /**
- * Launches the built app (out/) in dev mode with a throwaway profile, one app
- * per test. `profile`:
- *   demo        the demo seed (NOCTUA_DEMO_SEED): one IMAP account with
- *               mail, calendars, tasks, contacts; no sync, no AI queue
- *   onboarding  the demo seed with onboarding left open at step 2
- *   fresh       an empty profile: onboarding from step 1, real sync
+ * Launches the built app (out/) with a throwaway profile, one app per test.
+ * `profile`:
+ *   world  (default) the synthetic world of e2e/fixtures/world.ts: its mail,
+ *          calendars and model answers are put into local stub servers, and the
+ *          app is set up through its own IPC (AI provider, IMAP account, CalDAV
+ *          account) and syncs them like a real account
+ *   fresh  an empty profile: onboarding from step 1
  */
 
 export const ROOT = resolve(__dirname, '../..')
@@ -28,15 +36,14 @@ const nodeRequire = createRequire(__filename)
 export type AiSetup = 'default' | 'none' | 'ollama' | 'openrouter-nokey' | 'custom'
 
 export interface LaunchOptions {
-  profile?: 'demo' | 'onboarding' | 'fresh'
+  profile?: 'world' | 'fresh'
   width?: number
   height?: number
   lang?: 'en' | 'de'
-  /** demo profile: send the demo account's mail to this stub */
-  smtp?: MailStub
-  /** demo profile: which AI providers to seed */
+  /** world profile: which AI providers to set up (default: the world's local model) */
   ai?: AiSetup
-  aiUrl?: string
+  /** world profile: the model server for `ollama` and `custom` (default: the world's own) */
+  llm?: LlmStub
   localOnly?: boolean
   /** renderer settings applied before the test starts (window reloads once) */
   settings?: Record<string, string>
@@ -46,11 +53,19 @@ export interface LaunchOptions {
   noWait?: boolean
 }
 
+/** The stub servers a world profile talks to */
+export interface World {
+  mail: MailStub
+  caldav: CalDavStub
+  llm: LlmStub
+}
+
 export interface Noctua {
   app: ElectronApplication
   page: Page
   userDataDir: string
   logs: string[]
+  world: World
 }
 
 function electronPath(): string {
@@ -58,24 +73,36 @@ function electronPath(): string {
   return process.env.NOCTUA_E2E_ELECTRON || (nodeRequire('electron') as unknown as string)
 }
 
-export async function launch(opts: LaunchOptions = {}): Promise<Noctua> {
+/** Starts the stub servers with the world's data. */
+export async function startWorld(): Promise<World> {
+  const now = Date.now()
+  const [mail, caldav, llm] = await Promise.all([
+    new MailStub().start(worldMailbox(now), { [OWNER.email]: OWNER.password }),
+    new CalDavStub({
+      calendars: WORLD_CALENDARS.map((c) => [c.slug, c.name]),
+      user: CALDAV_LOGIN.user,
+      password: CALDAV_LOGIN.password,
+      email: OWNER.email
+    }).start(),
+    new LlmStub().start()
+  ])
+  for (const [cal, file, ics] of worldCalendarObjects(now)) caldav.fake.put(cal, file, ics)
+  return { mail, caldav, llm }
+}
+
+export async function stopWorld(world: World): Promise<void> {
+  await Promise.all([world.mail.stop(), world.caldav.stop(), world.llm.stop()])
+}
+
+export async function launch(world: World, opts: LaunchOptions = {}): Promise<Noctua> {
+  const reuse = opts.userDataDir !== undefined
   const userDataDir = opts.userDataDir ?? mkdtempSync(join(tmpdir(), 'noctua-e2e-'))
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v
   delete env.NODE_OPTIONS
   delete env.ELECTRON_RUN_AS_NODE
-  Object.assign(env, {
-    TZ: 'Europe/Berlin',
-    NOCTUA_DEV: '1',
-    NOCTUA_DEMO_LANG: opts.lang ?? 'en',
-    NOCTUA_DEMO_LOCAL_ONLY: opts.localOnly ? '1' : '0',
-    NOCTUA_DEMO_AI: opts.ai ?? 'default'
-  })
-  const profile = opts.profile ?? 'demo'
-  if (profile !== 'fresh') env.NOCTUA_DEMO_SEED = '1'
-  if (profile === 'onboarding') env.NOCTUA_DEMO_ONBOARDING = '1'
-  if (opts.smtp) env.NOCTUA_DEMO_SMTP = `127.0.0.1:${opts.smtp.smtpPort}`
-  if (opts.aiUrl) env.NOCTUA_DEMO_AI_URL = opts.aiUrl
+  Object.assign(env, { TZ: 'Europe/Berlin', NOCTUA_DEV: '1' })
+  const profile = opts.profile ?? 'world'
 
   const args = [ROOT, `--user-data-dir=${userDataDir}`]
   if (process.platform === 'linux') args.push('--password-store=gnome-libsecret', '--no-sandbox')
@@ -96,18 +123,82 @@ export async function launch(opts: LaunchOptions = {}): Promise<Noctua> {
   page.on('pageerror', (e) => logs.push(`[renderer exception] ${e.message}`))
   await page.waitForLoadState('domcontentloaded')
   await setSize(app, opts.width ?? 1440, opts.height ?? 900)
-  // The demo seed sets the language; a fresh profile starts in German
-  const settings =
-    profile === 'fresh' ? { 'ui.language': opts.lang ?? 'en', ...opts.settings } : opts.settings
-  if (settings) {
-    for (const [key, value] of Object.entries(settings)) await setSetting(page, key, value)
+  if (!reuse) {
+    // A new profile starts in German until a language is chosen
+    await setSetting(page, 'ui.language', opts.lang ?? 'en')
+    if (profile === 'world') await setUpWorld(page, world, opts)
+  }
+  if (!reuse || opts.settings) {
+    for (const [key, value] of Object.entries(opts.settings ?? {})) {
+      await setSetting(page, key, value)
+    }
     await page.reload()
     await page.waitForLoadState('domcontentloaded')
   }
-  if (!opts.noWait) await waitUntilReady(page, profile)
-  return { app, page, userDataDir, logs }
+  if (!opts.noWait) await waitUntilReady(page, profile, opts)
+  return { app, page, userDataDir, logs, world }
 }
 
+/**
+ * Sets the app up for the world the way a person would in onboarding and the
+ * settings, through the app's own IPC: AI provider first (so mail is triaged on
+ * arrival), then the IMAP account, then the calendar account and task list.
+ */
+async function setUpWorld(page: Page, world: World, opts: LaunchOptions): Promise<void> {
+  const ai = opts.ai ?? 'default'
+  const llm = opts.llm ?? world.llm
+  if (ai === 'default' || ai === 'ollama' || ai === 'custom') {
+    const local = ai !== 'custom'
+    const { profile } = await invoke<{ profile: { id: string } }>(page, 'ai:profiles:create', {
+      name: local ? 'Ollama (local)' : 'Custom cloud',
+      baseUrl: llm.baseUrl,
+      apiStyle: 'chat',
+      isLocal: local
+    })
+    if (!local) await invoke(page, 'ai:profiles:setKey', { id: profile.id, key: 'stub-cloud-key' })
+    for (const task of ['triage', 'draft']) {
+      await invoke(page, 'ai:tasks:set', { task, profileId: profile.id, model: 'stub-chat:8b' })
+    }
+  } else if (ai === 'openrouter-nokey') {
+    await invoke(page, 'ai:tasks:set', {
+      task: 'draft',
+      profileId: 'openrouter',
+      model: 'anthropic/claude-sonnet-4.6'
+    })
+  }
+  if (opts.localOnly) await invoke(page, 'privacy:setLocalOnly', { localOnly: true })
+
+  const { accountId } = await invoke<{ accountId: number }>(page, 'accounts:add', {
+    provider: 'imap',
+    accountName: OWNER.accountName,
+    email: OWNER.email,
+    displayName: OWNER.name,
+    password: OWNER.password,
+    imapHost: '127.0.0.1',
+    imapPort: world.mail.imapPort,
+    smtpHost: '127.0.0.1',
+    smtpPort: world.mail.smtpPort
+  })
+  await invoke(page, 'calendar:accounts:add', {
+    name: 'Acme calendar',
+    serverInput: world.caldav.davUrl,
+    username: CALDAV_LOGIN.user,
+    password: CALDAV_LOGIN.password,
+    mailAccountId: accountId
+  })
+  const { calendars } = await invoke<{ calendars: Array<{ id: number; displayName: string }> }>(
+    page,
+    'calendar:list',
+    {}
+  )
+  const tasks = calendars.find((c) => c.displayName === 'Tasks')
+  if (!tasks) throw new Error('world setup: the Tasks list was not discovered')
+  await invoke(page, 'tasks:sync:set', { calendarId: tasks.id })
+  await setSetting(page, 'noctua.onboarded', '1')
+  // Mail that existed before the account was added counts as history and never
+  // becomes a task, so the mails that should arrive now are delivered now.
+  for (const m of worldMails().filter((w) => w.arrivesLater)) world.mail.deliverWorld(m)
+}
 export async function setSize(app: ElectronApplication, w: number, h: number): Promise<void> {
   await app.evaluate(
     ({ BrowserWindow }, s) => {
@@ -147,10 +238,21 @@ export async function invoke<T = unknown>(page: Page, channel: string, input: un
   ) as Promise<T>
 }
 
-async function waitUntilReady(page: Page, profile: string): Promise<void> {
-  if (profile === 'demo') {
-    // Wait for the message list only, so this works in every UI language.
-    await expect(page.locator('.list-row').first()).toBeVisible({ timeout: 30_000 })
+async function waitUntilReady(page: Page, profile: string, opts: LaunchOptions): Promise<void> {
+  if (profile === 'world') {
+    // The inbox has synced; with a model set up, wait until it has triaged the mail too
+    await expect(page.locator('.list-row').filter({ hasText: 'Jonas Weber' }).first()).toBeVisible({
+      timeout: 60_000
+    })
+    // Only when the model answers triage the world's way (not failing, not overridden)
+    const llm = opts.llm
+    const worldModel = !llm || (llm.reply === defaultReply && !llm.failWith)
+    const triaged = (opts.ai ?? 'default') !== 'none' && opts.ai !== 'openrouter-nokey'
+    if (triaged && worldModel && !opts.localOnly) {
+      await expect(page.getByText('Jonas needs your review of the Q4 budget').first()).toBeVisible({
+        timeout: 60_000
+      })
+    }
   } else {
     await expect(page.locator('body')).not.toBeEmpty({ timeout: 30_000 })
     await page.waitForTimeout(1500)
@@ -168,8 +270,11 @@ export const test = base.extend<Fixtures>({
   // eslint-disable-next-line no-empty-pattern
   launchApp: async ({}, provide, testInfo) => {
     const running: Noctua[] = []
+    let world: World | null = null
     await provide(async (opts) => {
-      const n = await launch(opts)
+      // One world per test: a relaunch on the same profile finds the same servers
+      world ??= await startWorld()
+      const n = await launch(world, opts)
       running.push(n)
       return n
     })
@@ -196,6 +301,7 @@ export const test = base.extend<Fixtures>({
     for (const dir of new Set(running.map((n) => n.userDataDir))) {
       rmSync(dir, { recursive: true, force: true })
     }
+    if (world) await stopWorld(world)
   },
   // eslint-disable-next-line no-empty-pattern
   mail: async ({}, provide) => {
