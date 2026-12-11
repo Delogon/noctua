@@ -5,6 +5,7 @@ import { useThreads } from '@renderer/queries/threads'
 import { useAccounts } from '@renderer/queries/accounts'
 import { useDrafts } from '@renderer/queries/drafts'
 import { usePaper } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 import { probeRender } from '@renderer/lib/render-probe'
 import { useT } from '@renderer/lib/i18n'
 import { useVoiceTag } from '@renderer/features/paper/useVoiceTag'
@@ -55,7 +56,7 @@ export function OwlRail(): React.JSX.Element {
   const t = useT()
   // Scoped subscriptions: the rail shows the live draft, so it re-renders on
   // composer text on purpose — but no longer on every unrelated store change.
-  const comp = usePaper((s) => s.comp)
+  const comp = useComposer((s) => s.comp)
   const filter = usePaper((s) => s.filter)
   const mbox = usePaper((s) => s.mbox)
   const folderId = usePaper((s) => s.folderId)
@@ -115,7 +116,7 @@ export function OwlRail(): React.JSX.Element {
   const deleteRailDraft = (d: RailDraft): void => {
     // Delete first so draft-autosave suppresses its synchronous save-on-reset.
     removeDraft(d.threadKey)
-    if (usePaper.getState().comp.threadKey === d.threadKey) usePaper.getState().resetComp()
+    if (useComposer.getState().comp.threadKey === d.threadKey) useComposer.getState().resetComp()
     toastNow(t('toastDraftDeleted'))
   }
 

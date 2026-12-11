@@ -2,6 +2,7 @@ import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { UserError } from '@shared/errors'
 import { APPLE_FM_POLICY, withLocalResource } from './local-resource-gate'
 
 /**
@@ -26,9 +27,9 @@ export interface AppleFmStatus {
 
 /** Guardrail refusals get their own error class: triage then
  *  writes a neutral verdict instead of burning the job. */
-export class AppleGuardrailError extends Error {}
+export class AppleGuardrailError extends UserError {}
 
-function helperPath(): string | null {
+export function appleHelperPath(): string | null {
   const candidates = [
     join(process.resourcesPath ?? '', 'noctua-fm'),
     join(app.getAppPath(), 'native', 'fm-helper', 'bin', 'noctua-fm')
@@ -64,7 +65,7 @@ export async function appleFmStatus(force = false): Promise<AppleFmStatus> {
       resolve({ state: 'device-unsupported', detail: 'nur macOS' })
       return
     }
-    const binary = helperPath()
+    const binary = appleHelperPath()
     if (!binary) {
       resolve({ state: 'helper-missing', detail: null })
       return
@@ -185,7 +186,7 @@ function requestOnce(
               // ignore already-exited child
             }
           }
-          reject(new Error('Zeitüberschreitung (60 s) — On-Device-Modell antwortet nicht'))
+          reject(new UserError('Zeitüberschreitung (60 s) — On-Device-Modell antwortet nicht'))
         }, 60_000)
         waiters.set(id, { resolve, reject, timer })
         child.stdin.write(JSON.stringify({ id, mode, instructions, prompt }) + '\n', (error) => {
@@ -205,8 +206,8 @@ function requestOnce(
  * shortened prompt.
  */
 export async function appleTriage(instructions: string, prompt: string): Promise<unknown> {
-  const binary = helperPath()
-  if (!binary) throw new Error('noctua-fm fehlt — pnpm run build:fm')
+  const binary = appleHelperPath()
+  if (!binary) throw new UserError('noctua-fm fehlt — pnpm run build:fm')
 
   try {
     return await requestOnce(binary, 'triage', instructions, prompt)
@@ -227,8 +228,8 @@ export async function appleTriage(instructions: string, prompt: string): Promise
  * 64 % → 100 % at recall 90 %). Errors count conservatively as no.
  */
 export async function appleGate(instructions: string, prompt: string): Promise<boolean> {
-  const binary = helperPath()
-  if (!binary) throw new Error('noctua-fm fehlt — pnpm run build:fm')
+  const binary = appleHelperPath()
+  if (!binary) throw new UserError('noctua-fm fehlt — pnpm run build:fm')
 
   try {
     const result = (await requestOnce(binary, 'gate', instructions, prompt)) as {

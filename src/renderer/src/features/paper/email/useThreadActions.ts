@@ -4,6 +4,7 @@ import type { MessageDetail, ThreadListItem } from '@shared/types'
 import { invoke } from '@renderer/lib/ipc'
 import { removeDraft } from '@renderer/features/paper/draft-autosave'
 import { ARCHIVE_UNDO_WINDOW_MS, usePaper } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 import { toast } from '@renderer/stores/toast'
 import { useT } from '@renderer/lib/i18n'
 import { useUiStore } from '@renderer/stores/ui'
@@ -50,7 +51,7 @@ export function useThreadActions({
   const t = useT()
   const queryClient = useQueryClient()
   const setSelThreadKey = usePaper((s) => s.setSelThreadKey)
-  const resetComp = usePaper((s) => s.resetComp)
+  const resetComp = useComposer((s) => s.resetComp)
   const toastNow = usePaper((s) => s.toastNow)
   const pendingMailAction = usePaper((s) => s.pendingMailAction)
   const consumeMailAction = usePaper((s) => s.consumeMailAction)

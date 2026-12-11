@@ -1,15 +1,44 @@
+import { useCallback } from 'react'
 import { create } from 'zustand'
 import { invoke } from '@renderer/lib/ipc'
-import { STRINGS, type Lang, type StringKey } from '@renderer/i18n/strings'
+import type { Lang, StringKey } from '@renderer/i18n/strings'
+import { DE_STRINGS } from '@renderer/i18n/locales/de'
+
+type LocaleTable = Record<StringKey, string>
+
+const loadedLocales: Partial<Record<Lang, LocaleTable>> = {
+  de: DE_STRINGS
+}
+
+let pendingEnLoad: Promise<void> | null = null
+
+/** Loads the requested locale table (German is eager; English loads lazily on demand). */
+export async function loadLocale(lang: Lang): Promise<void> {
+  if (loadedLocales[lang]) return
+  if (lang === 'en') {
+    pendingEnLoad ??= import('@renderer/i18n/locales/en')
+      .then((mod) => {
+        loadedLocales.en = mod.EN_STRINGS
+        useI18n.setState((s) => ({ revision: s.revision + 1 }))
+      })
+      .finally(() => {
+        pendingEnLoad = null
+      })
+    await pendingEnLoad
+  }
+}
 
 interface I18nState {
   lang: Lang
+  revision: number
   setLang: (lang: Lang) => void
 }
 
 export const useI18n = create<I18nState>((set) => ({
   lang: 'de',
+  revision: 0,
   setLang: (lang) => {
+    void loadLocale(lang)
     set({ lang })
     void invoke('settings:set', { key: 'ui.language', value: lang })
   }
@@ -20,7 +49,10 @@ function syncDocumentLang(lang: Lang): void {
   if (typeof document !== 'undefined') document.documentElement.lang = lang
 }
 syncDocumentLang(useI18n.getState().lang)
-useI18n.subscribe((s) => syncDocumentLang(s.lang))
+useI18n.subscribe((s) => {
+  syncDocumentLang(s.lang)
+  void loadLocale(s.lang)
+})
 
 /**
  * Applies the remembered UI language. `prefetched` comes from the startup
@@ -29,6 +61,7 @@ useI18n.subscribe((s) => syncDocumentLang(s.lang))
  */
 export function applyStartupLanguage(prefetched?: string | null): boolean {
   if (prefetched === 'en' || prefetched === 'de') {
+    void loadLocale(prefetched)
     if (useI18n.getState().lang !== prefetched) useI18n.setState({ lang: prefetched })
     return true
   }
@@ -42,20 +75,35 @@ export function initLanguage(prefetched?: string | null): void {
   })
 }
 
-/** Translates a key; {placeholders} are replaced. */
-export function t(key: StringKey, vars?: Record<string, string | number>): string {
-  const lang = useI18n.getState().lang
-  let s: string = STRINGS[key][lang]
+function translate(
+  lang: Lang,
+  key: StringKey,
+  vars?: Record<string, string | number>
+): string {
+  const table = loadedLocales[lang] ?? DE_STRINGS
+  let s: string = table[key]
   if (vars) {
     for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v))
   }
   return s
 }
 
-/** Hook variant: subscribes to language changes. */
+/** Translates a key; {placeholders} are replaced. */
+export function t(key: StringKey, vars?: Record<string, string | number>): string {
+  return translate(useI18n.getState().lang, key, vars)
+}
+
+/** Hook variant: subscribes to language changes and returns a stable callback per active locale. */
 export function useT(): typeof t {
-  useI18n((s) => s.lang)
-  return t
+  const lang = useI18n((s) => s.lang)
+  const revision = useI18n((s) => s.revision)
+  return useCallback(
+    (key: StringKey, vars?: Record<string, string | number>): string => {
+      void revision
+      return translate(lang, key, vars)
+    },
+    [lang, revision]
+  )
 }
 
 /** Date line in the masthead: Tue, 7 July 2026 / Di., 7. Juli 2026 */

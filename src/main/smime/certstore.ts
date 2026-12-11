@@ -8,6 +8,7 @@ import {
 } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import * as pkijs from 'pkijs'
+import { UserError } from '@shared/errors'
 import { deleteSecret, getSecret, setSecret } from '../auth/secrets'
 import { certificateAddresses, ensureSmimeEngine } from './verify'
 import { isLegacyP12, LegacyP12PasswordError, readLegacyP12 } from './legacy-p12'
@@ -30,7 +31,7 @@ export interface OwnCertInfo {
   notAfter: number
 }
 
-export class P12Error extends Error {
+export class P12Error extends UserError {
   constructor(
     readonly reason: 'password' | 'legacy' | 'nokey' | 'format',
     message: string

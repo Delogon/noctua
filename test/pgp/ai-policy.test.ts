@@ -7,7 +7,7 @@ import {
   isEncryptedMessage,
   threadHasEncryptedMessage
 } from '@main/pgp/ai-policy'
-import { storeMessageSecurity } from '@main/pgp/process'
+import { storeMessageSecurity } from '@main/mail-security'
 import { getThreadMessages } from '@main/db/repos/threads'
 import { upsertEnvelope } from '@main/mail/ingest'
 import { closeTestDb, createTestDb, makeEnvelope, seedAccount, seedFolder } from '../helpers/db'

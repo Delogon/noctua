@@ -14,7 +14,6 @@ import {
   RENDERER_TIMING_NAMES
 } from '../diagnostics-metrics'
 import {
-  isRendererSecretKey,
   isRendererSettingReadable,
   isRendererSettingWritable
 } from '../settings-keys'
@@ -29,7 +28,6 @@ const writableSettingKey = z
   .string()
   .max(200)
   .refine(isRendererSettingWritable, 'Schlüssel nicht erlaubt')
-const secretKey = z.string().max(200).refine(isRendererSecretKey, 'Schlüssel nicht erlaubt')
 
 const timingSummarySchema = z.object({
   name: z.string().max(600),
@@ -202,16 +200,6 @@ export const systemInvokeContract = {
   'settings:set': {
     input: z.object({ key: writableSettingKey, value: z.string().max(100_000) }),
     output: z.object({ ok: z.literal(true) })
-  },
-  // Secrets are write-only for the renderer: set and check — never read.
-  // Decrypted values stay strictly in the main process.
-  'secrets:set': {
-    input: z.object({ key: secretKey, value: z.string().max(100_000) }),
-    output: z.object({ ok: z.literal(true) })
-  },
-  'secrets:exists': {
-    input: z.object({ key: secretKey }),
-    output: z.object({ exists: z.boolean() })
   },
   'app:openExternal': {
     input: z.object({ url: z.string().max(4000) }),

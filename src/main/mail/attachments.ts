@@ -3,9 +3,10 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import PostalMime from 'postal-mime'
+import { UserError } from '@shared/errors'
 import { syncEngine } from '../sync/engine'
 import { sanitizeFilename } from './filename'
-import { openSecureSource } from '../pgp/process'
+import { openSecureSource } from '../mail-security'
 import { normalizeAttachmentBytes, POSTAL_MIME_OPTIONS } from './parser'
 import {
   MAX_OUTGOING_ATTACHMENT_BYTES,
@@ -41,7 +42,7 @@ async function loadParsedAttachments(
   }>
 > {
   const raw = await syncEngine.fetchRawSource(messageId)
-  if (!raw) throw new Error('Nachricht nicht abrufbar (Konto offline?)')
+  if (!raw) throw new UserError('Nachricht nicht abrufbar (Konto offline?)')
   // OpenPGP: attachments of an encrypted mail live inside the ciphertext
   const source = await openSecureSource(db, raw)
   const email = await PostalMime.parse(source, POSTAL_MIME_OPTIONS)
@@ -65,7 +66,7 @@ export async function saveAttachment(
       'SELECT id, message_id, part_id, filename, mime_type, content_id FROM attachments WHERE id = ?'
     )
     .get(attachmentId) as AttachmentRow | undefined
-  if (!row) throw new Error('Anhang nicht gefunden')
+  if (!row) throw new UserError('Anhang nicht gefunden')
 
   const { canceled, filePath } = await dialog.showSaveDialog({
     defaultPath: join(app.getPath('downloads'), sanitizeFilename(row.filename)),
@@ -75,7 +76,7 @@ export async function saveAttachment(
 
   const parsed = await loadParsedAttachments(db, row.message_id)
   const match = parsed[Number(row.part_id)] ?? parsed.find((p) => p.filename === row.filename)
-  if (!match) throw new Error('Anhang im Original nicht gefunden')
+  if (!match) throw new UserError('Anhang im Original nicht gefunden')
   await writeFile(filePath, match.content)
   return filePath
 }
@@ -121,7 +122,7 @@ export async function resolveOutgoingAttachments(
     const item = list[i]
     if (item.kind === 'file') continue
     const row = attStmt.get(item.attachmentId) as AttachmentRow | undefined
-    if (!row) throw new Error('Attachment not found')
+    if (!row) throw new UserError('Attachment not found')
     rowsByIndex.set(i, row)
     uniqueMessageIds.add(row.message_id)
   }
@@ -148,7 +149,7 @@ export async function resolveOutgoingAttachments(
     const row = rowsByIndex.get(i)!
     const parsed = parsedByMessage.get(row.message_id)!
     const match = parsed[Number(row.part_id)] ?? parsed.find((p) => p.filename === row.filename)
-    if (!match) throw new Error('Attachment not found in the original')
+    if (!match) throw new UserError('Attachment not found in the original')
     resolved.push({
       filename: sanitizeFilename(row.filename),
       mimeType: row.mime_type ?? match.mimeType ?? 'application/octet-stream',
@@ -157,7 +158,7 @@ export async function resolveOutgoingAttachments(
   }
   const total = resolved.reduce((sum, a) => sum + base64ByteLength(a.contentBase64), 0)
   if (total > MAX_OUTGOING_ATTACHMENT_BYTES) {
-    throw new Error(
+    throw new UserError(
       `Attachments too large (${Math.ceil(total / 1024 / 1024)} MB, at most ${MAX_OUTGOING_ATTACHMENT_BYTES / 1024 / 1024} MB)`
     )
   }

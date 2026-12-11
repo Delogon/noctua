@@ -15,10 +15,10 @@ import {
   buildEncryptedMail,
   EncryptionUnavailableError,
   outgoingSecurity,
+  parseSecureMail,
   planEncryption
-} from '@main/pgp/outgoing'
+} from '@main/mail-security'
 import { parseAutocryptHeader } from '@main/pgp/mime'
-import { parseSecureMail } from '@main/pgp/process'
 import { buildNetworkConnections } from '@main/network-connections'
 import { closeTestDb, createTestDb, seedAccount } from '../helpers/db'
 

@@ -1,7 +1,0 @@
-export { AccountsSheet } from '@renderer/features/settings/AccountsSheet'
-export { AppearanceSheet } from '@renderer/features/settings/AppearanceSheet'
-export { CalendarsSheet } from '@renderer/features/settings/CalendarsSheet'
-export { EncryptionSheet } from '@renderer/features/settings/EncryptionSheet'
-export { IntelSheet } from '@renderer/features/settings/IntelSheet'
-export { PrivacySheet } from '@renderer/features/settings/PrivacySheet'
-export { StyleSheetView } from '@renderer/features/settings/StyleSheetView'

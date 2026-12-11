@@ -57,10 +57,6 @@ export const securityInvokeContract = {
     }),
     output: z.object({ ok: z.boolean(), error: z.string().optional() })
   },
-  'appLock:lockNow': {
-    input: z.void(),
-    output: z.object({ ok: z.literal(true) })
-  },
   // ── OpenPGP keys (private key material never crosses IPC outward) ──
   'pgp:keys': {
     input: z.void(),

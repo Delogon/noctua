@@ -6,7 +6,7 @@ import { importP12, signingCertFor } from '@main/smime/certstore'
 import { buildSmimeEncryptedMail, buildSmimeSignedMail } from '@main/smime/sign'
 import { setSmimeTrustForTests } from '@main/smime/verify'
 import { canEncryptTo, peerCertFor, rememberPeerCert } from '@main/smime/peers'
-import { parseSecureMail } from '@main/pgp/process'
+import { parseSecureMail } from '@main/mail-security'
 import { closeTestDb, createTestDb, seedAccount } from '../helpers/db'
 
 const fixture = (name: string): Buffer => readFileSync(join(__dirname, 'fixtures', name))

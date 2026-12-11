@@ -65,10 +65,6 @@ export const calendarInvokeContract = {
       autoSchedule: z.boolean()
     })
   },
-  'calendar:accounts:update': {
-    input: z.object({ accountId: z.number().int(), name: z.string().trim().min(1).max(60) }),
-    output: z.object({ ok: z.literal(true) })
-  },
   // New password for a calendar account (needs-reauth): check first, then save
   'calendar:accounts:updatePassword': {
     input: z.object({ accountId: z.number().int(), password: z.string().min(1).max(1000) }),

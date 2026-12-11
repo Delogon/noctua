@@ -1,26 +1,27 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { usePaper } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 import { mergeThreadInvalidations } from '@renderer/queries/threads'
 
 // Regressions for the list-rendering work (see the mail-list render report in
-// test/local/out): the mail list subscribes to narrow slices of the paper store
+// test/local/out): the mail list subscribes to narrow slices of the stores
 // and both push sources share one invalidation flush. These tests pin the two
 // properties the measurements depend on.
 
 /** The exact derived values InboxList subscribes to (ListPane.tsx). */
 function draftChipSignals(): { threadKey: string | null; hasText: boolean } {
-  const s = usePaper.getState()
+  const s = useComposer.getState()
   return { threadKey: s.comp.threadKey, hasText: s.comp.text.trim().length > 0 }
 }
 
 describe('Mail list store slices', () => {
   beforeEach(() => {
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
     usePaper.setState({ mbox: 'inbox', selThreadKey: null, inboxFilters: new Set() })
   })
 
   it('keeps the draft-chip slice stable while the composer text grows', () => {
-    const setComp = usePaper.getState().setComp
+    const setComp = useComposer.getState().setComp
     setComp({ threadKey: 'thread:a' })
     expect(draftChipSignals()).toEqual({ threadKey: 'thread:a', hasText: false })
 
@@ -45,7 +46,7 @@ describe('Mail list store slices', () => {
     usePaper.getState().toggleInboxFilter('needsYou')
     expect(draftChipSignals()).toEqual(before)
 
-    usePaper.getState().setComp({ threadKey: 'thread:b', text: 'x' })
+    useComposer.getState().setComp({ threadKey: 'thread:b', text: 'x' })
     expect(draftChipSignals()).toEqual({ threadKey: 'thread:b', hasText: true })
   })
 })

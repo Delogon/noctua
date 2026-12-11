@@ -67,10 +67,6 @@ export type TextSize = 'default' | 'large' | 'larger'
 export const TEXT_SIZES: readonly TextSize[] = ['default', 'large', 'larger']
 /** Multiplier for the type tokens (--fs-scale); the layout itself does not scale. */
 export const TEXT_SCALE: Record<TextSize, number> = { default: 1, large: 1.12, larger: 1.25 }
-export type CompMode = 'idle' | 'listening' | 'transcribing' | 'drafting' | 'ready' | 'sending'
-
-export type CompResultKind = 'transcribed' | 'generated'
-export type CompErrorKind = 'transcription' | 'generation' | 'send' | 'attachment'
 
 /** Pre-filled new message (forward, audit A1): the compose view picks it up once. */
 export interface ComposeSeed {
@@ -80,57 +76,6 @@ export interface ComposeSeed {
   attachments: ComposerAttachment[]
   /** The original was encrypted: the quote must not leave in plain text. */
   encrypt?: boolean
-}
-
-export interface CompState {
-  mode: CompMode
-  threadKey: string | null
-  transcript: string
-  secs: number
-  processingSeconds: number
-  text: string
-  html: string
-  originalText: string
-  originalHtml: string
-  resultKind: CompResultKind | null
-  error: string | null
-  errorKind: CompErrorKind | null
-  generationStarted: boolean
-  editing: boolean
-  usedAlt: boolean
-  manual: boolean
-  elaborated: boolean
-  draftId: string | null
-  /** Reply all (M80): CC to the other original recipients. */
-  replyAll: boolean
-  /** Compatibility field for older reply drafts. */
-  reviseBase: string | null
-  /** Edited reply subject (audit A3); null = the default "Re: …". */
-  subject: string | null
-}
-
-const COMP_IDLE: CompState = {
-  mode: 'idle',
-  threadKey: null,
-  transcript: '',
-  secs: 0,
-  processingSeconds: 0,
-  text: '',
-  html: '',
-  originalText: '',
-  originalHtml: '',
-  resultKind: null,
-  error: null,
-  errorKind: null,
-  generationStarted: false,
-  editing: false,
-  reviseBase: null,
-  usedAlt: false,
-  manual: false,
-  elaborated: false,
-  draftId: null,
-  replyAll: false,
-  subject: null
 }
 
 interface PaperState {
@@ -188,10 +133,6 @@ interface PaperState {
   /** Forward: seed for the next compose view (consumed on mount). */
   composeSeed: ComposeSeed | null
   setComposeSeed: (seed: ComposeSeed | null) => void
-  // Composer state machine
-  comp: CompState
-  setComp: (patch: Partial<CompState>) => void
-  resetComp: () => void
   // Sidebars (persisted in settings ui.showList/ui.showRail/ui.railByView)
   showList: boolean
   /** Owl rail in the inbox (ui.showRail). Other views: railByView, closed by default. */
@@ -430,9 +371,6 @@ export const usePaper = create<PaperState>((set, get) => ({
     }),
   clearInboxFilters: () =>
     set((s) => (s.inboxFilters.size === 0 ? {} : { inboxFilters: new Set() })),
-  comp: COMP_IDLE,
-  setComp: (patch) => set((s) => ({ comp: { ...s.comp, ...patch } })),
-  resetComp: () => set({ comp: COMP_IDLE }),
   showList: true,
   showRail: true,
   railByView: {},

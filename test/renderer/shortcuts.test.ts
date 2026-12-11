@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { usePaper } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 import { STRINGS } from '@renderer/i18n/strings'
 import {
   MAIL_KEYS,
@@ -98,7 +99,7 @@ describe('Keymap — single-key shortcuts setting and Esc', () => {
       onboarding: false,
       singleKeys: true
     })
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
   })
 
   afterEach(() => vi.unstubAllGlobals())
@@ -127,20 +128,20 @@ describe('Keymap — single-key shortcuts setting and Esc', () => {
   })
 
   it('Esc outside the editor closes an empty open reply', () => {
-    usePaper.getState().setComp({ threadKey: 't1', replyAll: true })
+    useComposer.getState().setComp({ threadKey: 't1', replyAll: true })
     handler(fakeKey({ key: 'Escape' }))
     expect(dispatched).toContainEqual({ type: 'paper:mail', detail: 'escape' })
   })
 
   it('Esc inside the editor does not close the reply (it only blurs)', () => {
-    usePaper.getState().setComp({ threadKey: 't1' })
+    useComposer.getState().setComp({ threadKey: 't1' })
     const editor = { tagName: 'DIV', isContentEditable: true, closest: () => ({}) }
     handler(fakeKey({ key: 'Escape', target: editor as unknown as EventTarget }))
     expect(dispatched).toEqual([])
   })
 
   it('Esc keeps a reply that has text', () => {
-    usePaper.getState().setComp({ threadKey: 't1', text: 'Hallo' })
+    useComposer.getState().setComp({ threadKey: 't1', text: 'Hallo' })
     handler(fakeKey({ key: 'Escape' }))
     expect(dispatched).toEqual([])
   })

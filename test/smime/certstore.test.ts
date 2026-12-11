@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { deleteOwnCert, importP12, listOwnCerts } from '@main/smime/certstore'
-import { parseSecureMail } from '@main/pgp/process'
+import { parseSecureMail } from '@main/mail-security'
 import { setSmimeTrustForTests } from '@main/smime/verify'
 import { closeTestDb, createTestDb, seedAccount } from '../helpers/db'
 

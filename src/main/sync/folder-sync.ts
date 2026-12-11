@@ -1,5 +1,6 @@
 import type { FetchMessageObject, ImapFlow } from 'imapflow'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { mapConcurrent } from '../util/async'
 import { inferSpecialUses } from '@shared/folder-roles'
 import type { AccountRow } from '../auth/providers'
 import { applyRules } from '../ai/rules'
@@ -16,7 +17,7 @@ import {
 import { metrics } from '../diagnostics/metrics'
 import { applyFlagUpdates, deleteByUids, storeBody, upsertEnvelope } from '../mail/ingest'
 import type { ParsedMail } from '../mail/parser'
-import { parseSecureMail, storeMessageSecurity, type MessageSecurity } from '../pgp/process'
+import { parseSecureMail, storeMessageSecurity, type MessageSecurity } from '../mail-security'
 import { resetFolderForUidValidity } from './uidvalidity'
 import {
   backfillCutoff,
@@ -505,19 +506,9 @@ export async function backfillFolderBodies(
       lock.release()
     }
 
-    const stored: Array<{
-      id: number
-      threadKey: string
-      source: Buffer
-      parsed: ParsedMail
-      security: MessageSecurity | null
-    }> = []
-    for (const row of batch) {
+    const parsedRows = await mapConcurrent(batch, 4, async (row) => {
       const source = sources.get(row.uid)
-      if (!source) {
-        failedIds.push(row.id)
-        continue
-      }
+      if (!source) return { row, stored: null }
       metrics.count('sync.bodies.bytes', source.length)
       try {
         const { parsed, security } = await metrics.timeAsync(
@@ -525,11 +516,25 @@ export async function backfillFolderBodies(
           () => parseSecureMail(ctx.db, source),
           { kb: Math.round(source.length / 1024) }
         )
-        stored.push({ id: row.id, threadKey: row.thread_key, source, parsed, security })
+        return {
+          row,
+          stored: { id: row.id, threadKey: row.thread_key, source, parsed, security }
+        }
       } catch (error) {
         console.warn(`[sync:${ctx.account.email}] parse failed:`, error)
-        failedIds.push(row.id)
+        return { row, stored: null }
       }
+    })
+    const stored: Array<{
+      id: number
+      threadKey: string
+      source: Buffer
+      parsed: ParsedMail
+      security: MessageSecurity | null
+    }> = []
+    for (const entry of parsedRows) {
+      if (entry.stored) stored.push(entry.stored)
+      else failedIds.push(entry.row.id)
     }
     const batchFailed = batch.filter((row) => !stored.some((s) => s.id === row.id))
     metrics.time(

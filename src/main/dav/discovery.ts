@@ -1,4 +1,5 @@
 import { promises as dns } from 'node:dns'
+import { mapConcurrent } from '../util/async'
 import {
   DavAuthError,
   DavClient,
@@ -253,28 +254,32 @@ export async function multigetResources<T>(opts: {
   parseResponse: (r: DavResponse) => T | null
   splitOnTooLarge?: boolean
 }): Promise<T[]> {
-  const out: T[] = []
-  const fetchBatch = async (batch: string[]): Promise<void> => {
+  const fetchBatch = async (batch: string[]): Promise<T[]> => {
     try {
       const ms = await opts.client.report(opts.collectionUrl, opts.buildBody(batch), '1')
+      const items: T[] = []
       for (const r of ms.responses) {
         if (r.status !== null && r.status >= 400) continue
         const item = opts.parseResponse(r)
-        if (item !== null) out.push(item)
+        if (item !== null) items.push(item)
       }
+      return items
     } catch (error) {
       if (opts.splitOnTooLarge && error instanceof DavResponseTooLargeError) {
-        if (batch.length === 1) return
+        if (batch.length === 1) return []
         const mid = Math.ceil(batch.length / 2)
-        await fetchBatch(batch.slice(0, mid))
-        await fetchBatch(batch.slice(mid))
-        return
+        const [left, right] = await Promise.all([
+          fetchBatch(batch.slice(0, mid)),
+          fetchBatch(batch.slice(mid))
+        ])
+        return [...left, ...right]
       }
       throw error
     }
   }
+  const batches: string[][] = []
   for (let i = 0; i < opts.hrefs.length; i += opts.batchSize) {
-    await fetchBatch(opts.hrefs.slice(i, i + opts.batchSize))
+    batches.push(opts.hrefs.slice(i, i + opts.batchSize))
   }
-  return out
+  return (await mapConcurrent(batches, 3, fetchBatch)).flat()
 }

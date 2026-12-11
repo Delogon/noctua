@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { invoke, onPush } from '@renderer/lib/ipc'
 import { clearRendererDiagnostics, rendererDiagnostics } from '@renderer/lib/diagnostics'
@@ -35,17 +35,6 @@ import { layoutPanes, type PaneId, type PaneInput } from '@renderer/features/pap
 import { EmailSheet } from '@renderer/features/paper/EmailSheet'
 import { WaitingSheet } from '@renderer/features/paper/WaitingSheet'
 import { TaskSheet } from '@renderer/features/paper/TaskSheet'
-import {
-  AccountsSheet,
-  AppearanceSheet,
-  CalendarsSheet,
-  EncryptionSheet,
-  PrivacySheet,
-  IntelSheet,
-  StyleSheetView
-} from '@renderer/features/paper/SettingsSheets'
-import { SigSheet } from '@renderer/features/paper/SigSheet'
-import { TechSheet } from '@renderer/features/settings/TechSheet'
 import { ComposeSheet } from '@renderer/features/paper/ComposeSheet'
 import { OwlRail } from '@renderer/features/paper/OwlRail'
 import { CalendarSheet } from '@renderer/features/calendar/CalendarSheet'
@@ -55,6 +44,40 @@ import { ToastHost } from '@renderer/components/paper/Toast'
 import { OwlView } from '@renderer/features/owl/OwlView'
 import { useOwl } from '@renderer/stores/owl'
 import { AddAccountDialog } from '@renderer/features/onboarding/AddAccountDialog'
+
+const AccountsSheet = lazy(() =>
+  import('@renderer/features/settings/AccountsSheet').then((m) => ({ default: m.AccountsSheet }))
+)
+const AppearanceSheet = lazy(() =>
+  import('@renderer/features/settings/AppearanceSheet').then((m) => ({
+    default: m.AppearanceSheet
+  }))
+)
+const CalendarsSheet = lazy(() =>
+  import('@renderer/features/settings/CalendarsSheet').then((m) => ({
+    default: m.CalendarsSheet
+  }))
+)
+const EncryptionSheet = lazy(() =>
+  import('@renderer/features/settings/EncryptionSheet').then((m) => ({
+    default: m.EncryptionSheet
+  }))
+)
+const PrivacySheet = lazy(() =>
+  import('@renderer/features/settings/PrivacySheet').then((m) => ({ default: m.PrivacySheet }))
+)
+const StyleSheetView = lazy(() =>
+  import('@renderer/features/settings/StyleSheetView').then((m) => ({ default: m.StyleSheetView }))
+)
+const SigSheet = lazy(() =>
+  import('@renderer/features/paper/SigSheet').then((m) => ({ default: m.SigSheet }))
+)
+const IntelSheet = lazy(() =>
+  import('@renderer/features/settings/IntelSheet').then((m) => ({ default: m.IntelSheet }))
+)
+const TechSheet = lazy(() =>
+  import('@renderer/features/settings/TechSheet').then((m) => ({ default: m.TechSheet }))
+)
 
 /** Window width for the automatic column split (pane-layout.ts). */
 function useWindowWidth(): number {
@@ -138,15 +161,19 @@ function CenterSheet(): React.JSX.Element {
       {view === 'waiting' && <WaitingSheet />}
       {view === 'tasks' && <TaskSheet />}
       {view === 'calendar' && <CalendarSheet />}
-      {view === 'settings' && setSel === 'accounts' && <AccountsSheet />}
-      {view === 'settings' && setSel === 'calendars' && <CalendarsSheet />}
-      {view === 'settings' && setSel === 'privacy' && <PrivacySheet />}
-      {view === 'settings' && setSel === 'encryption' && <EncryptionSheet />}
-      {view === 'settings' && setSel === 'appearance' && <AppearanceSheet />}
-      {view === 'settings' && setSel === 'style' && <StyleSheetView />}
-      {view === 'settings' && setSel === 'sig' && <SigSheet />}
-      {view === 'settings' && setSel === 'intel' && <IntelSheet />}
-      {view === 'settings' && setSel === 'tech' && <TechSheet />}
+      {view === 'settings' && (
+        <Suspense fallback={null}>
+          {setSel === 'accounts' && <AccountsSheet />}
+          {setSel === 'calendars' && <CalendarsSheet />}
+          {setSel === 'privacy' && <PrivacySheet />}
+          {setSel === 'encryption' && <EncryptionSheet />}
+          {setSel === 'appearance' && <AppearanceSheet />}
+          {setSel === 'style' && <StyleSheetView />}
+          {setSel === 'sig' && <SigSheet />}
+          {setSel === 'intel' && <IntelSheet />}
+          {setSel === 'tech' && <TechSheet />}
+        </Suspense>
+      )}
       {view === 'chat' && <OwlView />}
     </div>
   )

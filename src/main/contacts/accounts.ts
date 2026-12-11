@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { UserError } from '@shared/errors'
 import { discoverCardDav, type DnsResolver, type FetchLike } from '../dav'
 import { getSecret } from '../auth/secrets'
 import { calSecretKey, getCalAccount } from '../calendar/repo'
@@ -24,7 +25,7 @@ export interface ContactsStatus {
 }
 
 export function contactsStatus(db: Database.Database, accountId: number): ContactsStatus {
-  if (!getCalAccount(db, accountId)) throw new Error('Kalender-Konto nicht gefunden')
+  if (!getCalAccount(db, accountId)) throw new UserError('Kalender-Konto nicht gefunden')
   const state = getContactsAccount(db, accountId)
   return {
     enabled: state?.enabled === 1,
@@ -46,7 +47,7 @@ export async function setContactsSync(
   deps: ContactsDeps = {}
 ): Promise<{ addressBookCount: number }> {
   const account = getCalAccount(db, accountId)
-  if (!account) throw new Error('Kalender-Konto nicht gefunden')
+  if (!account) throw new UserError('Kalender-Konto nicht gefunden')
 
   if (!enabled) {
     db.transaction(() => {
@@ -57,7 +58,7 @@ export async function setContactsSync(
   }
 
   const password = getSecret(calSecretKey(accountId))
-  if (!password) throw new Error('Kein Passwort im Tresor')
+  if (!password) throw new UserError('Kein Passwort im Tresor')
   const found = await discoverCardDav(account.server_url, account.username, password, {
     ...deps,
     hints: account.principal_url ? [account.principal_url] : []
@@ -80,7 +81,7 @@ export function setAddressBookEnabled(
   const row = db
     .prepare('SELECT account_id AS accountId FROM addressbooks WHERE id = ?')
     .get(addressBookId) as { accountId: number } | undefined
-  if (!row) throw new Error('Adressbuch nicht gefunden')
+  if (!row) throw new UserError('Adressbuch nicht gefunden')
   db.transaction(() => {
     db.prepare('UPDATE addressbooks SET enabled = ? WHERE id = ?').run(
       enabled ? 1 : 0,

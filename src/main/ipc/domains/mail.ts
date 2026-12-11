@@ -1,14 +1,16 @@
+import { UserError } from '@shared/errors'
 import type { IpcHandlers, PushFn } from '@shared/ipc-contract'
 import type { mailInvokeContract } from '@shared/ipc/mail'
 import { startDraftNudge } from '../../ai/drafts'
 import { followupRadar } from '../../ai/followups'
 import { noteForegroundActivity } from '../../ai/local-resource-gate'
-import { aiConditionOf, draftRule, ruleJsonSchema, ruleNeedsAi } from '../../ai/rules'
+import { draftRule } from '../../ai/rules'
 import { contactsStatus, setAddressBookEnabled, setContactsSync } from '../../contacts/accounts'
-import { getDb, setSetting } from '../../db'
+import { deleteSetting, getDb, setSetting } from '../../db'
 import { preferredAccountForContact, suggestContacts } from '../../db/repos/contacts'
 import { deleteDraft, listDrafts, saveDraft } from '../../db/repos/drafts'
 import { getMessageHeaderDetails, storeMessageHeaderDetails } from '../../db/repos/message-headers'
+import { deleteRule, listRules, saveRule, toggleRule } from '../../db/repos/rules'
 import { countOpenTasks, decideSuggestion, listTasks, updateTaskStatus } from '../../db/repos/tasks'
 import {
   getThreadMessages,
@@ -19,7 +21,7 @@ import {
 } from '../../db/repos/threads'
 import { getInlineImages, resolveOutgoingAttachments, saveAttachment } from '../../mail/attachments'
 import { encryptionRequired } from '../../org-policy'
-import { EncryptionUnavailableError, planEncryption } from '../../pgp/outgoing'
+import { EncryptionUnavailableError, planEncryption } from '../../mail-security'
 import { searchSemantic } from '../../search'
 import { outboxWorker } from '../../smtp/outbox'
 import { getSpellEngine } from '../../spell'
@@ -57,7 +59,7 @@ export function createMailHandlers(getPush: () => PushFn): MailHandlers {
     'messages:details': async ({ messageId }) => {
       const db = getDb()
       let details = getMessageHeaderDetails(db, messageId)
-      if (!details) throw new Error('Nachricht nicht gefunden')
+      if (!details) throw new UserError('Nachricht nicht gefunden')
       if (!details.technicalAvailable) {
         try {
           const fetched = await syncEngine.fetchMessageHeaders(messageId)
@@ -155,54 +157,17 @@ export function createMailHandlers(getPush: () => PushFn): MailHandlers {
       }
     },
 
-    'rules:save': ({ name, description, sourceText, ruleJson }) => {
-      const rule = ruleJsonSchema.parse(JSON.parse(ruleJson))
-      const result = getDb()
-        .prepare(
-          `INSERT INTO rules (name, description, source_text, rule_json, needs_ai, enabled, created_at)
-           VALUES (?, ?, ?, ?, ?, 1, ?)`
-        )
-        .run(
-          name,
-          description,
-          sourceText,
-          JSON.stringify(rule),
-          ruleNeedsAi(rule) ? 1 : 0,
-          Date.now()
-        )
-      return { id: Number(result.lastInsertRowid) }
-    },
+    'rules:save': (input) => saveRule(getDb(), input),
 
-    'rules:list': () => ({
-      rules: (
-        getDb()
-          .prepare(
-            'SELECT id, name, description, enabled, hits, rule_json FROM rules ORDER BY id DESC'
-          )
-          .all() as Array<{
-          id: number
-          name: string
-          description: string | null
-          enabled: number
-          hits: number
-          rule_json: string
-        }>
-      ).map(({ rule_json, ...r }) => ({
-        ...r,
-        enabled: r.enabled === 1,
-        aiCondition: aiConditionOf(rule_json)
-      }))
-    }),
+    'rules:list': () => ({ rules: listRules(getDb()) }),
 
     'rules:toggle': ({ id, enabled }) => {
-      getDb()
-        .prepare('UPDATE rules SET enabled = ? WHERE id = ?')
-        .run(enabled ? 1 : 0, id)
+      toggleRule(getDb(), id, enabled)
       return { ok: true }
     },
 
     'rules:delete': ({ id }) => {
-      getDb().prepare('DELETE FROM rules WHERE id = ?').run(id)
+      deleteRule(getDb(), id)
       return { ok: true }
     },
 
@@ -232,7 +197,7 @@ export function createMailHandlers(getPush: () => PushFn): MailHandlers {
 
     'images:allowSender': ({ addr, allow }) => {
       if (allow) setSetting(imagesAllowKey(addr), '1')
-      else getDb().prepare('DELETE FROM settings WHERE key = ?').run(imagesAllowKey(addr))
+      else deleteSetting(imagesAllowKey(addr), getDb())
       return { ok: true }
     },
 
@@ -281,9 +246,7 @@ export function createMailHandlers(getPush: () => PushFn): MailHandlers {
     },
 
     'followups:saveNudge': ({ messageId, draft }) => {
-      getDb()
-        .prepare('UPDATE followups SET nudge_draft = ? WHERE message_id = ?')
-        .run(draft, messageId)
+      followupRadar.saveNudge(messageId, draft)
       return { ok: true }
     },
 

@@ -7,8 +7,7 @@ import { textBeforeForwardedMessage } from '../mail/forwarded'
 import { isUserAuthoredMail } from '../db/repos/tasks'
 import { isValidIana } from '../calendar/tz'
 import { storeEventSuggestions, type ResolvedEvent } from '../calendar/event-suggestions'
-import { getTriageProvider } from './openrouter'
-import { budgetBlocks, resolveTask } from './providers/registry'
+import { budgetBlocks, getTaskProfileId, resolveTask } from './providers/registry'
 import {
   UNTRUSTED_SYSTEM_NOTE,
   sanitizeUntrusted,
@@ -326,7 +325,7 @@ export async function runEventExtraction(
   messageId: number
 ): Promise<EventsOutcome> {
   // Apple FM: not supported (see file header) — job counts as done, no retry
-  if (getTriageProvider() === 'apple') return 'skipped-unsupported'
+  if (getTaskProfileId('triage', db) === 'apple') return 'skipped-unsupported'
 
   const row = db
     .prepare(

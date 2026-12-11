@@ -1,3 +1,4 @@
+import { UserError } from '@shared/errors'
 import type { InvokeOutput, IpcHandlers, PushFn } from '@shared/ipc-contract'
 import type { aiInvokeContract } from '@shared/ipc/ai'
 import { appleFmStatus } from '../../ai/apple-fm'
@@ -7,7 +8,7 @@ import { detectLocalServers } from '../../ai/detect-local'
 import { startDraftNew, startDraftReply, stylePreview } from '../../ai/drafts'
 import { embeddingIndexer, isEmbeddingModelCached } from '../../ai/embeddings'
 import { runModelTest, testProfileConnection } from '../../ai/model-test'
-import { getDraftModel, getTriageModel } from '../../ai/openrouter'
+import { OPENROUTER_DEFAULT_MODELS } from '../../ai/openrouter'
 import {
   clearProfileKey,
   createProfile,
@@ -32,6 +33,7 @@ import {
   listOwlConversations,
   saveOwlConversation
 } from '../../db/repos/owl'
+import { overrideThreadCategory } from '../../db/repos/threads'
 import { isLocalOnly } from '../../privacy'
 
 export type AiHandlers = Pick<IpcHandlers, keyof typeof aiInvokeContract>
@@ -39,18 +41,13 @@ export type AiHandlers = Pick<IpcHandlers, keyof typeof aiInvokeContract>
 export function createAiHandlers(getPush: () => PushFn): AiHandlers {
   return {
     'ai:overrideCategory': ({ threadKey, category }) => {
-      getDb()
-        .prepare(
-          `UPDATE ai_annotations SET user_override_category = ?
-           WHERE message_id IN (SELECT id FROM messages WHERE thread_key = ?)`
-        )
-        .run(category, threadKey)
+      overrideThreadCategory(getDb(), threadKey, category)
       return { ok: true }
     },
 
     'ai:profileModels': async ({ profileId, manual, kind }) => {
       const profile = getProfile(profileId)
-      if (!profile) throw new Error('Anbieter nicht gefunden')
+      if (!profile) throw new UserError('Anbieter nicht gefunden')
       // Local only: never fetch external catalogs automatically
       if (isLocalOnly() && !profile.isLocal && !manual) return { models: [], skipped: true }
       return { models: await listProfileModels(profile, kind), skipped: false }
@@ -126,15 +123,23 @@ export function createAiHandlers(getPush: () => PushFn): AiHandlers {
       text: await transcribeAudio(getDb(), audioBase64, format)
     }),
 
-    'ai:usage': () => ({
-      // "Can the AI work?" — drafts/chat are what matters to the user
-      hasApiKey: taskBlockReason('draft') === null,
-      // A reason instead of just yes/no: "Local only" is not a missing key
-      draftBlock: taskBlockReason('draft'),
-      openrouterKey: getProfile('openrouter')?.hasKey ?? false,
-      triageModel: getTriageModel(),
-      draftModel: getDraftModel()
-    }),
+    'ai:usage': () => {
+      const db = getDb()
+      const triageProfile = getProfile(getTaskProfileId('triage', db), db)
+      const draftProfile = getProfile(getTaskProfileId('draft', db), db)
+      return {
+        // "Can the AI work?" — drafts/chat are what matters to the user
+        hasApiKey: taskBlockReason('draft') === null,
+        // A reason instead of just yes/no: "Local only" is not a missing key
+        draftBlock: taskBlockReason('draft'),
+        openrouterKey: getProfile('openrouter', db)?.hasKey ?? false,
+        triageModel:
+          (triageProfile && getTaskModel('triage', triageProfile)) ??
+          OPENROUTER_DEFAULT_MODELS.triage,
+        draftModel:
+          (draftProfile && getTaskModel('draft', draftProfile)) ?? OPENROUTER_DEFAULT_MODELS.draft
+      }
+    },
 
     'ai:draftReply': ({ threadKey, instruction, idea, reviseText }) =>
       startDraftReply(getDb(), getPush(), { threadKey, instruction, idea, reviseText }),

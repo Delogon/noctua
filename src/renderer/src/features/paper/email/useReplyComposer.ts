@@ -3,7 +3,8 @@ import type { AccountSummary, MessageDetail } from '@shared/types'
 import { invoke } from '@renderer/lib/ipc'
 import { useDrafts } from '@renderer/queries/drafts'
 import { removeDraft } from '@renderer/features/paper/draft-autosave'
-import { usePaper, type CompState, type Mbox } from '@renderer/stores/paper'
+import { usePaper, type Mbox } from '@renderer/stores/paper'
+import { useComposer, type CompState } from '@renderer/stores/composer'
 import { useT } from '@renderer/lib/i18n'
 import { useSendState } from '@renderer/stores/send'
 import { useVoiceTag } from '@renderer/features/paper/useVoiceTag'
@@ -106,9 +107,9 @@ export function useReplyComposer({
   onFocusComposer: () => void
 }): ReplyComposerController {
   const t = useT()
-  const comp = usePaper((s) => s.comp)
-  const setComp = usePaper((s) => s.setComp)
-  const resetComp = usePaper((s) => s.resetComp)
+  const comp = useComposer((s) => s.comp)
+  const setComp = useComposer((s) => s.setComp)
+  const resetComp = useComposer((s) => s.resetComp)
   const toastNow = usePaper((s) => s.toastNow)
   const beginSend = useSendState((st) => st.begin)
 
@@ -199,11 +200,11 @@ export function useReplyComposer({
     invalidateAll
   } = useMailComposerSession<string>(comp.mode === 'listening' && comp.threadKey === threadKey, {
     onListeningSeconds: (seconds) => {
-      if (usePaper.getState().comp.mode === 'listening') setComp({ secs: seconds })
+      if (useComposer.getState().comp.mode === 'listening') setComp({ secs: seconds })
     },
-    isScopeActive: (scope) => usePaper.getState().comp.threadKey === scope,
+    isScopeActive: (scope) => useComposer.getState().comp.threadKey === scope,
     onBeginTranscribe: (_scope, seconds) => {
-      const c = usePaper.getState().comp
+      const c = useComposer.getState().comp
       setComp({
         mode: 'transcribing',
         processingSeconds: seconds,
@@ -215,7 +216,7 @@ export function useReplyComposer({
       })
     },
     onNoRecording: (_scope, message) => {
-      const current = usePaper.getState().comp
+      const current = useComposer.getState().comp
       setComp({
         mode: current.text.trim() ? 'ready' : 'idle',
         error: message,
@@ -223,7 +224,7 @@ export function useReplyComposer({
       })
     },
     onTranscribed: (_scope, transcript, seconds) => {
-      const current = usePaper.getState().comp
+      const current = useComposer.getState().comp
       if (!transcript) {
         setComp({
           mode: current.text.trim() ? 'ready' : 'idle',
@@ -250,7 +251,7 @@ export function useReplyComposer({
       return true
     },
     onTranscriptionError: (_scope, message, retryable) => {
-      const current = usePaper.getState().comp
+      const current = useComposer.getState().comp
       setComp({
         mode: current.text.trim() ? 'ready' : 'idle',
         error: message,
@@ -259,7 +260,7 @@ export function useReplyComposer({
       })
     },
     onDraftProgress: ({ text }, scope) => {
-      if (text === null || usePaper.getState().comp.threadKey !== scope) return
+      if (text === null || useComposer.getState().comp.threadKey !== scope) return
       setComp({
         text,
         html: '',
@@ -268,7 +269,7 @@ export function useReplyComposer({
       })
     },
     onDraftDone: ({ text }, scope) => {
-      if (usePaper.getState().comp.threadKey !== scope) return
+      if (useComposer.getState().comp.threadKey !== scope) return
       setComp({
         mode: 'ready',
         ...(text !== null ? { text, html: '' } : {}),
@@ -283,7 +284,7 @@ export function useReplyComposer({
       onFocusComposer()
     },
     onDraftError: (message, scope) => {
-      const current = usePaper.getState().comp
+      const current = useComposer.getState().comp
       if (current.threadKey !== scope) return
       setComp({
         mode: current.originalText.trim() ? 'ready' : 'idle',
@@ -312,7 +313,7 @@ export function useReplyComposer({
         .then((list) => {
           useComposerAttachments.getState().add(threadKey, list)
           // An attachment alone opens the reply for this thread
-          const c = usePaper.getState().comp
+          const c = useComposer.getState().comp
           if (c.threadKey !== threadKey) {
             resetComp()
             setComp({ threadKey })
@@ -334,7 +335,7 @@ export function useReplyComposer({
   // A live buffer of another thread is saved by autosave in the process.
   useEffect(() => {
     if (!threadKey || mbox !== 'inbox') return
-    const c = usePaper.getState().comp
+    const c = useComposer.getState().comp
     if (c.threadKey === threadKey) return
     if (c.mode !== 'idle' && c.mode !== 'ready') return
     const saved = savedDrafts.data?.find((d) => d.threadKey === threadKey)
@@ -345,7 +346,7 @@ export function useReplyComposer({
 
   const startDictation = useCallback((): void => {
     if (!threadKey || usePaper.getState().mbox !== 'inbox') return
-    const c = usePaper.getState().comp
+    const c = useComposer.getState().comp
     if (
       c.threadKey === threadKey &&
       (c.mode === 'transcribing' || c.mode === 'drafting' || c.mode === 'sending')
@@ -375,7 +376,7 @@ export function useReplyComposer({
   }, [clearRecording, onFocusComposer, setComp, threadKey])
 
   const stopDictation = useCallback((): void => {
-    const c = usePaper.getState().comp
+    const c = useComposer.getState().comp
     if (c.mode !== 'listening' || !c.threadKey) return
     finishListening(c.threadKey, Math.max(1, c.secs))
   }, [finishListening])
@@ -383,7 +384,7 @@ export function useReplyComposer({
   // The content of the shared editor is at once the message, the dictation
   // target and the starting point for a rewrite by the owl.
   const elaborate = useCallback((): void => {
-    const c = usePaper.getState().comp
+    const c = useComposer.getState().comp
     if (
       usePaper.getState().mbox !== 'inbox' ||
       !c.threadKey ||
@@ -420,7 +421,7 @@ export function useReplyComposer({
 
   const manualReply = useCallback((): void => {
     if (!threadKey || usePaper.getState().mbox !== 'inbox') return
-    const c = usePaper.getState().comp
+    const c = useComposer.getState().comp
     if (c.threadKey !== threadKey) {
       resetComp()
       setComp({ threadKey, replyAll: false })
@@ -441,7 +442,7 @@ export function useReplyComposer({
       manualReply()
       return
     }
-    const c = usePaper.getState().comp
+    const c = useComposer.getState().comp
     if (c.threadKey !== threadKey) {
       resetComp()
       setComp({ threadKey, replyAll: true })
@@ -463,7 +464,7 @@ export function useReplyComposer({
 
   const sendDraft = useCallback(
     (force = false): void => {
-      const c = usePaper.getState().comp
+      const c = useComposer.getState().comp
       if (
         usePaper.getState().mbox !== 'inbox' ||
         !c.threadKey ||
@@ -534,12 +535,12 @@ export function useReplyComposer({
               ? { threadKey: c.threadKey, messageIds: messages.map((m) => m.id) }
               : undefined
           })
-          usePaper.getState().resetComp()
+          useComposer.getState().resetComp()
           useComposerAttachments.getState().clear(c.threadKey!)
           resetExtras()
         })
         .catch((err) => {
-          const current = usePaper.getState().comp
+          const current = useComposer.getState().comp
           if (current.threadKey !== c.threadKey) return
           setComp({
             mode: 'ready',
@@ -568,7 +569,7 @@ export function useReplyComposer({
   const updateDocument = useCallback(
     (document: ComposerDocument): void => {
       if (!threadKey) return
-      const c = usePaper.getState().comp
+      const c = useComposer.getState().comp
       if (c.threadKey !== threadKey) {
         resetComp()
         setComp({
@@ -594,7 +595,7 @@ export function useReplyComposer({
 
   const updateSubject = useCallback(
     (subject: string | null): void => {
-      const c = usePaper.getState().comp
+      const c = useComposer.getState().comp
       if (c.threadKey !== threadKey) {
         resetComp()
         setComp({ threadKey, subject })
@@ -606,7 +607,7 @@ export function useReplyComposer({
   )
 
   const restoreOriginal = useCallback((): void => {
-    const c = usePaper.getState().comp
+    const c = useComposer.getState().comp
     if (c.threadKey !== threadKey || !c.resultKind) return
     setComp({
       mode: c.originalText.trim() ? 'ready' : 'idle',
@@ -624,7 +625,7 @@ export function useReplyComposer({
   }, [onFocusComposer, setComp, threadKey])
 
   const cancelTransient = useCallback((): void => {
-    const c = usePaper.getState().comp
+    const c = useComposer.getState().comp
     if (c.threadKey !== threadKey || c.mode === 'sending') return
     cancelActive(c.mode === 'listening')
     if (c.mode === 'drafting') {
@@ -649,7 +650,7 @@ export function useReplyComposer({
   }, [cancelActive, setComp, threadKey])
 
   const discardDraft = useCallback((): void => {
-    if (usePaper.getState().comp.threadKey !== threadKey) return
+    if (useComposer.getState().comp.threadKey !== threadKey) return
     invalidateAll()
     if (threadKey) {
       removeDraft(threadKey)
@@ -660,13 +661,13 @@ export function useReplyComposer({
   }, [invalidateAll, onFocusComposer, resetComp, threadKey])
 
   const dismissError = useCallback((): void => {
-    if (usePaper.getState().comp.threadKey === threadKey) {
+    if (useComposer.getState().comp.threadKey === threadKey) {
       setComp({ error: null, errorKind: null })
     }
   }, [setComp, threadKey])
 
   const retryError = useCallback((): void => {
-    const c = usePaper.getState().comp
+    const c = useComposer.getState().comp
     if (c.threadKey !== threadKey) return
     if (c.errorKind === 'transcription' && threadKey) retryTranscription(threadKey)
     else if (c.errorKind === 'generation') elaborate()

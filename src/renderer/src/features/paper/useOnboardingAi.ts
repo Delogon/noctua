@@ -306,7 +306,7 @@ export function useOnboardingAi(active: boolean): OnboardingAi {
     }
     if (keyBusy) return
     setKeyBusy(true)
-    void invoke('secrets:set', { key: 'openrouter.apiKey', value: k })
+    void invoke('ai:profiles:setKey', { id: 'openrouter', key: k })
       .then(() => {
         setKey('')
         setKeyErr(null)

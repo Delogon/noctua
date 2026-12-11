@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { UserError } from '@shared/errors'
 import { calendarSync } from '../calendar/sync'
 import {
   enqueueCreate,
@@ -103,10 +104,10 @@ export function listTaskLists(db: Database.Database): TaskListChoice[] {
 export function setTasksSyncCalendar(db: Database.Database, calendarId: number | null): void {
   if (calendarId !== null) {
     const cal = getCalendar(db, calendarId)
-    if (!cal) throw new Error('Kalender nicht gefunden')
-    if (cal.read_only === 1) throw new Error('Dieser Kalender ist schreibgeschützt')
+    if (!cal) throw new UserError('Kalender nicht gefunden')
+    if (cal.read_only === 1) throw new UserError('Dieser Kalender ist schreibgeschützt')
     if (!cal.components.split(',').includes('VTODO'))
-      throw new Error('Dieser Kalender unterstützt keine Aufgaben')
+      throw new UserError('Dieser Kalender unterstützt keine Aufgaben')
   }
   const previous = readSetting(db, TASKS_CALENDAR_KEY)
   db.transaction(() => {

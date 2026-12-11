@@ -13,6 +13,7 @@ import {
   sanitizeIpcError,
   type TrustedAppPages
 } from '@main/security'
+import { UserError } from '@shared/errors'
 import {
   assertSecretKey,
   assertSettingReadable,
@@ -147,12 +148,18 @@ describe('IPC-Fehler bereinigen (SEC-8)', () => {
     expect(sanitizeIpcError(err, 'output').message).toBe('Ungültige Antwort')
     expect(sanitizeIpcError(err, 'input').message).not.toMatch(/expected|path|invalid_type/i)
   })
-  it('reicht Handler-Meldungen gekürzt durch', () => {
-    expect(sanitizeIpcError(new Error('Postfachname vergeben'), 'handler').message).toBe(
+  it('reicht UserError-Meldungen gekürzt durch und verbirgt interne Fehler', () => {
+    expect(sanitizeIpcError(new UserError('Postfachname vergeben'), 'handler').message).toBe(
       'Postfachname vergeben'
     )
-    expect(sanitizeIpcError(new Error('x'.repeat(1000)), 'handler').message).toHaveLength(300)
-    expect(sanitizeIpcError('boom', 'handler').message).toBe('boom')
+    expect(sanitizeIpcError(new UserError('x'.repeat(1000)), 'handler').message).toHaveLength(300)
+    expect(sanitizeIpcError(new ForbiddenKeyError('setting'), 'handler').message).toContain(
+      'Einstellungs'
+    )
+    expect(
+      sanitizeIpcError(new Error('SQLITE_CONSTRAINT: /Users/test/noctua.sqlite'), 'handler').message
+    ).toBe('Interner Fehler')
+    expect(sanitizeIpcError('boom', 'handler').message).toBe('Interner Fehler')
   })
 })
 

@@ -793,3 +793,14 @@ export function mboxCounts(
       .n
   return { inbox: row('\\Inbox'), sent: row('\\Sent'), spam: row('\\Junk') }
 }
+
+export function overrideThreadCategory(
+  db: Database.Database,
+  threadKey: string,
+  category: string
+): void {
+  db.prepare(
+    `UPDATE ai_annotations SET user_override_category = ?
+     WHERE message_id IN (SELECT id FROM messages WHERE thread_key = ?)`
+  ).run(category, threadKey)
+}

@@ -24,9 +24,13 @@ const { fakeCreate, provider } = vi.hoisted(() => ({
 vi.mock('@main/ai/providers/openai-factory', () => ({
   createOpenAiClient: () => ({ chat: { completions: { create: fakeCreate } } })
 }))
-vi.mock('@main/ai/openrouter', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@main/ai/openrouter')>()
-  return { ...actual, getTriageProvider: () => provider.value }
+vi.mock('@main/ai/providers/registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@main/ai/providers/registry')>()
+  return {
+    ...actual,
+    getTaskProfileId: (task: string, db?: Database.Database) =>
+      task === 'triage' ? provider.value : actual.getTaskProfileId(task as 'draft', db)
+  }
 })
 vi.mock('@main/notifications', () => ({ maybeNotify: vi.fn(), updateBadge: vi.fn() }))
 

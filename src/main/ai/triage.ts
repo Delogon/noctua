@@ -3,9 +3,9 @@ import { z } from 'zod'
 import { htmlToText } from '../mail/parser'
 import { completeJsonWithRepair } from './complete-json'
 import { parseJsonLoose } from './json-extract'
-import { getTriageProvider } from './openrouter'
 import {
   budgetBlocks,
+  getTaskProfileId,
   resolveDecision,
   resolveTask,
   type ResolvedDecision
@@ -340,14 +340,14 @@ function neutralVerdict(subject: string | null): TriageVerdict {
 
 /** Classifies a message and writes the annotation. Throws on API errors. */
 export async function runTriage(db: Database.Database, messageId: number): Promise<TriageOutcome> {
-  const provider = getTriageProvider()
+  const provider = getTaskProfileId('triage', db)
   // Task → profile: under Local only or without key/model, triage pauses
   // as with "no key" (job stays queued, no burned attempt)
-  const resolved = provider === 'openrouter' ? resolveTask('triage') : null
+  const resolved = provider !== 'apple' ? resolveTask('triage') : null
   // Decision model (System One): decides first, the text model only writes when needed.
   // Also runs without a usable text model (then extractive summary, no task titles).
-  const decisionCfg = provider === 'openrouter' ? resolveDecision() : null
-  if (provider === 'openrouter' && !resolved && !decisionCfg) return 'skipped-no-client'
+  const decisionCfg = provider !== 'apple' ? resolveDecision() : null
+  if (provider !== 'apple' && !resolved && !decisionCfg) return 'skipped-no-client'
 
   const row = db
     .prepare(

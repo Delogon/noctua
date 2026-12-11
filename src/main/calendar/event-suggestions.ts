@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { UserError } from '@shared/errors'
 import type { CalendarEventInput } from '@shared/calendar-types'
 import type { EventSuggestionView } from '@shared/event-suggestion-types'
 import { getDb } from '../db'
@@ -199,10 +200,10 @@ export function acceptEventSuggestion(
 ): { objectId: number } {
   const row = db.prepare('SELECT * FROM event_suggestions WHERE id = ?').get(id) as
     SuggestionRow | undefined
-  if (!row) throw new Error('Terminvorschlag nicht gefunden')
+  if (!row) throw new UserError('Terminvorschlag nicht gefunden')
   if (row.state === 'accepted' && row.cal_object_id) return { objectId: row.cal_object_id }
   const calendarId = suggestCalendarId(db, row.account_id, null)
-  if (calendarId === null) throw new Error('Kein Kalender mit Schreibzugriff')
+  if (calendarId === null) throw new UserError('Kein Kalender mit Schreibzugriff')
   const msg = db.prepare('SELECT subject FROM messages WHERE id = ?').get(row.message_id) as
     { subject: string | null } | undefined
   const input = eventInputFromSuggestion(row, calendarId, msg?.subject ?? null)

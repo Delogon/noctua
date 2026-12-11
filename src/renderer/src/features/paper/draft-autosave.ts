@@ -1,10 +1,10 @@
 import { invoke } from '@renderer/lib/ipc'
-import { usePaper } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 
 /**
  * Persists the composer buffer as a draft per thread (M37).
  *
- * The composer (`comp` in the paper store) only ever holds ONE draft in
+ * The composer (`comp` in `stores/composer.ts`) only ever holds ONE draft in
  * memory; every thread switch or resetComp() used to discard it. This
  * module listens centrally on the store: typing and dictation are written
  * debounced to the drafts table, and when switching away the latest state is
@@ -46,7 +46,7 @@ function schedule(threadKey: string, text: string, html: string): void {
  */
 export function removeDraft(threadKey: string): void {
   if (pending?.threadKey === threadKey) clearPending()
-  if (usePaper.getState().comp.threadKey === threadKey) suppressedThreadKey = threadKey
+  if (useComposer.getState().comp.threadKey === threadKey) suppressedThreadKey = threadKey
   void invoke('drafts:delete', { threadKey }).then(() => notifyChanged?.())
 }
 
@@ -56,7 +56,7 @@ export function removeDraft(threadKey: string): void {
  */
 export function initDraftAutosave(onChanged: () => void): () => void {
   notifyChanged = onChanged
-  const unsubscribe = usePaper.subscribe((state, prev) => {
+  const unsubscribe = useComposer.subscribe((state, prev) => {
     const c = state.comp
     const p = prev.comp
     if (c === p) return

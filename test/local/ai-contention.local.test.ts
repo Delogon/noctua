@@ -14,7 +14,7 @@ import {
   type ForegroundObserver,
   type ForegroundProbeSample,
   type TriageBackendMode
-} from '@main/dev/ai-contention-workload'
+} from './contention'
 import { localLlmPolicy, localSchedulingEnabled } from '@main/ai/local-resource-gate'
 
 // Opt-in background AI contention workload tests + benchmark runner.

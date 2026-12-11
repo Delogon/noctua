@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { UserError } from '@shared/errors'
 import type { CalendarAttendee } from '@shared/calendar-types'
 import type {
   InvitationRespondInput,
@@ -435,7 +436,7 @@ export interface RespondResult {
 function requireRow(db: Database.Database, id: number): InvitationRow {
   const row = db.prepare('SELECT * FROM invitations WHERE id = ?').get(id) as
     InvitationRow | undefined
-  if (!row) throw new Error('Einladung nicht gefunden')
+  if (!row) throw new UserError('Einladung nicht gefunden')
   return row
 }
 
@@ -474,12 +475,13 @@ export function respondToInvitation(
   ctx: EditContext = defaultEditContext()
 ): RespondResult {
   const row = requireRow(db, input.invitationId)
-  if (row.method !== 'REQUEST') throw new Error('Auf diese Nachricht kann nicht geantwortet werden')
+  if (row.method !== 'REQUEST')
+    throw new UserError('Auf diese Nachricht kann nicht geantwortet werden')
   const msg = db.prepare('SELECT account_id FROM messages WHERE id = ?').get(row.message_id) as
     { account_id: number } | undefined
-  if (!msg) throw new Error('Nachricht nicht gefunden')
+  if (!msg) throw new UserError('Nachricht nicht gefunden')
   const obj = findObjectByUid(db, row.uid)
-  if (isOutdated(db, row, obj)) throw new Error('Diese Einladung ist nicht mehr aktuell')
+  if (isOutdated(db, row, obj)) throw new UserError('Diese Einladung ist nicht mehr aktuell')
   const partstat: RsvpPartstat = input.partstat
   const comment = input.comment?.trim() || undefined
 
@@ -502,9 +504,9 @@ export function respondToInvitation(
 
   // iMIP path
   const myAddress = (row.my_address ?? '').toLowerCase()
-  if (!myAddress) throw new Error('Deine Adresse wurde in der Einladung nicht gefunden')
+  if (!myAddress) throw new UserError('Deine Adresse wurde in der Einladung nicht gefunden')
   const organizer = row.organizer
-  if (!organizer) throw new Error('Die Einladung nennt keinen Organisator')
+  if (!organizer) throw new UserError('Die Einladung nennt keinen Organisator')
   const mineWithMe = new Set([...mine, myAddress])
 
   let objectId: number | null = obj?.id ?? null
@@ -526,7 +528,7 @@ export function respondToInvitation(
       applyIcsToObject(obj.id, mergeInvitation(obj.ics, stored), db)
     } else {
       const calendarId = input.calendarId ?? suggestCalendarId(db, msg.account_id, myAddress)
-      if (calendarId === null) throw new Error('Kein Kalender mit Schreibzugriff vorhanden')
+      if (calendarId === null) throw new UserError('Kein Kalender mit Schreibzugriff vorhanden')
       objectId = createObjectFromIcs(calendarId, row.uid, stored, db)
     }
   }
@@ -575,7 +577,7 @@ export function removeCancelledEvent(
   ctx: EditContext = defaultEditContext()
 ): void {
   const row = requireRow(db, invitationId)
-  if (row.method !== 'CANCEL') throw new Error('Keine Absage')
+  if (row.method !== 'CANCEL') throw new UserError('Keine Absage')
   const obj = findObjectByUid(db, row.uid)
   if (!obj) {
     db.prepare(`UPDATE invitations SET state = 'removed' WHERE id = ?`).run(row.id)
@@ -583,9 +585,9 @@ export function removeCancelledEvent(
   }
   const storedOrganizer = organizerOf(obj.ics)
   if (!storedOrganizer || !row.organizer || storedOrganizer !== row.organizer.toLowerCase()) {
-    throw new Error('Der Absender der Absage ist nicht der Organisator des Termins')
+    throw new UserError('Der Absender der Absage ist nicht der Organisator des Termins')
   }
-  if (isOutdated(db, row, obj)) throw new Error('Diese Absage ist nicht mehr aktuell')
+  if (isOutdated(db, row, obj)) throw new UserError('Diese Absage ist nicht mehr aktuell')
   const recurring = row.recurrence_id !== null && /RRULE|RDATE/i.test(obj.ics)
   const cal = db.transaction(() => {
     const affected = deleteEventInTx(
@@ -616,9 +618,9 @@ export function schedulingInfo(
   input: { calendarId: number; objectId?: number }
 ): SchedulingInfo {
   const cal = getCalendar(db, input.calendarId)
-  if (!cal) throw new Error('Kalender nicht gefunden')
+  if (!cal) throw new UserError('Kalender nicht gefunden')
   const account = getCalAccount(db, cal.account_id)
-  if (!account) throw new Error('Kalender-Konto nicht gefunden')
+  if (!account) throw new UserError('Kalender-Konto nicht gefunden')
   const mine = myAddresses(db)
   let organizerIsMe = true
   let invitation: SchedulingInfo['invitation'] = null

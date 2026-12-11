@@ -1,6 +1,7 @@
 import { connect as netConnect, type Socket } from 'node:net'
 import { connect as tlsConnect, type PeerCertificate, type TLSSocket } from 'node:tls'
 import { X509Certificate } from 'node:crypto'
+import { UserError } from '@shared/errors'
 import { getDb } from '../db'
 
 /**
@@ -27,7 +28,7 @@ export interface PinnedTlsOptions {
   checkServerIdentity: (host: string, cert: PeerCertificate) => Error | undefined
 }
 
-export class TlsPinMismatchError extends Error {
+export class TlsPinMismatchError extends UserError {
   readonly tlsPinMismatch = true
   constructor(host: string, port: number) {
     super(

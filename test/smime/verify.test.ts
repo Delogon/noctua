@@ -79,7 +79,7 @@ describe('S/MIME in the reading path', () => {
   it('shows a signed email as signed by the sender, with its text', async () => {
     setSmimeTrustForTests([CA])
     const { createTestDb, closeTestDb } = await import('../helpers/db')
-    const { parseSecureMail } = await import('@main/pgp/process')
+    const { parseSecureMail } = await import('@main/mail-security')
     const db = createTestDb()
     try {
       const detached = await parseSecureMail(db, fixture('detached.eml'))
@@ -101,7 +101,7 @@ describe('S/MIME in the reading path', () => {
 
   it('encrypted S/MIME stays locked and says so', async () => {
     const { createTestDb, closeTestDb } = await import('../helpers/db')
-    const { parseSecureMail } = await import('@main/pgp/process')
+    const { parseSecureMail } = await import('@main/mail-security')
     const db = createTestDb()
     try {
       const raw = Buffer.from(

@@ -7,6 +7,7 @@ import { saveComposeDraft } from '@renderer/lib/composeDraft'
 import { removeDraft } from '@renderer/features/paper/draft-autosave'
 import { t } from '@renderer/lib/i18n'
 import { usePaper } from './paper'
+import { useComposer } from './composer'
 import { toast } from './toast'
 import {
   NEW_MESSAGE_SLOT,
@@ -62,15 +63,16 @@ async function openFailedDraft(threadKey: string): Promise<void> {
   paper.setMbox('inbox')
   paper.setView('inbox')
   paper.setSelThreadKey(threadKey)
-  const c = usePaper.getState().comp
+  const composer = useComposer.getState()
+  const c = composer.comp
   // Never overwrite an already loaded or active composer
   if (c.threadKey === threadKey && c.text.trim()) return
   if (c.mode !== 'idle' && c.mode !== 'ready') return
   const { drafts } = await invoke('drafts:list', undefined)
   const saved = drafts.find((d) => d.threadKey === threadKey)
   if (!saved) return
-  paper.resetComp()
-  paper.setComp({ mode: 'ready', threadKey, text: saved.text, html: saved.html, manual: true })
+  composer.resetComp()
+  composer.setComp({ mode: 'ready', threadKey, text: saved.text, html: saved.html, manual: true })
 }
 
 /** Optimistic placeholder in the Sent list until the server copy is synced. */
@@ -159,10 +161,10 @@ export const useSendState = create<SendState>((set, get) => ({
       // Reply: show the thread again, select it and put the draft back into
       // the reply composer — not into the empty compose view.
       unstageArchive(outboxId)
-      const paper = usePaper.getState()
+      const composer = useComposer.getState()
       if (result.draft) {
-        paper.resetComp()
-        paper.setComp({
+        composer.resetComp()
+        composer.setComp({
           mode: 'ready',
           threadKey: staged.threadKey,
           text: result.draft.textBody,

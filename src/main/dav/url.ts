@@ -1,8 +1,9 @@
+import { UserError } from '@shared/errors'
 import { isLoopbackHost } from '../util/net'
 
 export { isLoopbackHost }
 
-export class InsecureUrlError extends Error {
+export class InsecureUrlError extends UserError {
   constructor(message: string) {
     super(message)
     this.name = 'InsecureUrlError'

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import ICAL from 'ical.js'
+import { UserError } from '@shared/errors'
 import type {
   CalendarAlarm,
   CalendarAttendee,
@@ -141,9 +142,9 @@ function parseRule(value: string): ICAL.Recur {
   try {
     rule = ICAL.Recur.fromString(value.replace(/^RRULE:/i, ''))
   } catch {
-    throw new Error('Ungültige Wiederholungsregel')
+    throw new UserError('Ungültige Wiederholungsregel')
   }
-  if (!rule.freq) throw new Error('Ungültige Wiederholungsregel (FREQ fehlt)')
+  if (!rule.freq) throw new UserError('Ungültige Wiederholungsregel (FREQ fehlt)')
   return rule
 }
 
@@ -157,7 +158,7 @@ function writeTime(
   const end = parseWallIso(time.end)
   const startMs = Date.UTC(start.y, start.m - 1, start.d, start.h, start.mi, start.s)
   const endMs = Date.UTC(end.y, end.m - 1, end.d, end.h, end.mi, end.s)
-  if (endMs < startMs) throw new Error('Das Ende liegt vor dem Beginn')
+  if (endMs < startMs) throw new UserError('Das Ende liegt vor dem Beginn')
   const tzid = time.allDay ? null : time.tzid
   comp.removeAllProperties('dtstart')
   comp.removeAllProperties('dtend')
@@ -287,7 +288,7 @@ function isoWall(info: TimeInfo): string {
 
 function setUntil(comp: ICAL.Component, start: TimeInfo, beforeUtc: number): ICAL.Recur {
   const value = comp.getFirstPropertyValue('rrule')
-  if (!(value instanceof ICAL.Recur)) throw new Error('Keine Wiederholungsregel')
+  if (!(value instanceof ICAL.Recur)) throw new UserError('Keine Wiederholungsregel')
   const rule = ICAL.Recur.fromString(value.toString())
   rule.count = null
   if (start.allDay) {
@@ -360,7 +361,7 @@ function assertOccurrence(root: ICAL.Component, rid: string): void {
     windowStart: ms - DAY_MS,
     windowEnd: ms + 3 * DAY_MS
   }).some((o) => o.recurrenceId === rid)
-  if (!found) throw new Error('Vorkommen nicht gefunden')
+  if (!found) throw new UserError('Vorkommen nicht gefunden')
 }
 
 function findOverride(root: ICAL.Component, rid: string): ICAL.Component | null {
@@ -392,7 +393,7 @@ export function updateIcs(
   // Only exceptions without master / non-recurring / "all"
   if (!master) {
     const target = (args.recurrenceId && findOverride(root, args.recurrenceId)) || overrides[0]
-    if (!target) throw new Error('Kein Ereignis gefunden')
+    if (!target) throw new UserError('Kein Ereignis gefunden')
     applyFields(target, root, patch, { allowRule: false })
     stampNow(target, ctx, true)
     return { ics: serializeCalendar(root), created: null }
@@ -400,7 +401,7 @@ export function updateIcs(
 
   const rid = args.recurrenceId
   const masterTimes = eventTimes(master, vtz)
-  if (!masterTimes) throw new Error('DTSTART fehlt')
+  if (!masterTimes) throw new UserError('DTSTART fehlt')
   const firstRid = recurrenceIdOf(masterTimes.start)
   const scope: CalendarEditScope =
     !recurring || rid === null
@@ -421,7 +422,7 @@ export function updateIcs(
     return { ics: serializeCalendar(root), created: null }
   }
 
-  if (rid === null) throw new Error('Vorkommens-ID fehlt')
+  if (rid === null) throw new UserError('Vorkommens-ID fehlt')
   assertOccurrence(root, rid)
 
   if (scope === 'this') {
@@ -463,7 +464,7 @@ export function updateIcs(
   // following: split the series
   const splitUtc = recurrenceIdToUtcMs(rid)
   const origRule = master.getFirstPropertyValue('rrule')
-  if (!(origRule instanceof ICAL.Recur)) throw new Error('Keine Wiederholungsregel')
+  if (!(origRule instanceof ICAL.Recur)) throw new UserError('Keine Wiederholungsregel')
 
   // COUNT: remainder of the series from the split point
   let remaining: number | null = null

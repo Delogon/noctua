@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { UserError } from '@shared/errors'
 import { getSecret } from '../auth/secrets'
 import { getSetting } from '../db'
 import { accountSecretKey, isLoopbackHost, type AccountRow } from '../auth/providers'
@@ -16,9 +17,7 @@ import {
 import { renderSignatureImage } from './signature-image'
 import { randomUUID } from 'node:crypto'
 import type Mail from 'nodemailer/lib/mailer'
-import { buildEncryptedMail, mustEncrypt, outgoingSecurity } from '../pgp/outgoing'
-import { signingCertFor } from '../smime/certstore'
-import { buildSmimeEncryptedMail, buildSmimeSignedMail, smimeSignEnabled } from '../smime/sign'
+import { buildOutgoingSecureMail, mustEncrypt, outgoingSecurity } from '../mail-security'
 import type { ResolvedAttachment } from '@shared/outgoing-attachments'
 
 export interface OutgoingMail {
@@ -85,11 +84,74 @@ function signatureBlocksHtml(sig: StoredSignature): string {
     .join('')
 }
 
-function safeBodyHtml(html: string): string {
-  return html
-    .replace(/<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href\s*=\s*["'])\s*javascript:[^"']*(["'])/gi, '$1#$2')
+const DANGEROUS_BLOCK_RE =
+  /<(script|style|iframe|object|embed|form|svg|math|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi
+const DANGEROUS_TAG_RE =
+  /<\/?(?:script|style|iframe|object|embed|form|meta|base|link|svg|math|noscript|template)\b[^>]*>?/gi
+const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g
+
+function decodeHtmlAttrEntities(value: string): string {
+  return value
+    .replace(/&#(\d+);?/g, (_, code: string) => {
+      const n = Number.parseInt(code, 10)
+      return Number.isFinite(n) && n > 0 ? String.fromCodePoint(n) : ''
+    })
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => {
+      const n = Number.parseInt(hex, 16)
+      return Number.isFinite(n) && n > 0 ? String.fromCodePoint(n) : ''
+    })
+    .replace(/&colon;/gi, ':')
+    .replace(/&(?:tab|newline);/gi, '')
+}
+
+function isDangerousUri(attrName: string, rawValue: string): boolean {
+  const decoded = decodeHtmlAttrEntities(rawValue)
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0020\u007f]+/g, '')
+    .toLowerCase()
+  if (decoded.startsWith('javascript:') || decoded.startsWith('vbscript:')) return true
+  if (decoded.startsWith('data:')) {
+    if (
+      attrName.toLowerCase() === 'src' &&
+      /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(decoded)
+    ) {
+      return false
+    }
+    return true
+  }
+  return false
+}
+
+function sanitizeTagAttributes(attrs: string): string {
+  return attrs
+    .replace(
+      /(?<=^|[\s/])(?:on[a-z0-9_-]+|srcdoc)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/gi,
+      ''
+    )
+    .replace(
+      /\b(href|src|action|formaction|xlink:href|poster|cite|background)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi,
+      (full, attr: string, dq?: string, sq?: string, uq?: string) => {
+        const val = dq ?? sq ?? uq ?? ''
+        return isDangerousUri(attr, val) ? `${attr}="#"` : full
+      }
+    )
+}
+
+export function safeBodyHtml(html: string): string {
+  let clean = html.replace(HTML_COMMENT_RE, '')
+  let prev = ''
+  while (clean !== prev) {
+    prev = clean
+    clean = clean.replace(DANGEROUS_BLOCK_RE, '')
+  }
+  clean = clean.replace(DANGEROUS_TAG_RE, '')
+  return clean.replace(
+    /<([a-zA-Z][\w:-]*)([\s/][^>]*?)?(\s*\/?)>/g,
+    (_m, tag: string, attrs?: string, close?: string) => {
+      if (!attrs) return `<${tag}${close ?? ''}>`
+      return `<${tag}${sanitizeTagAttributes(attrs)}${close ?? ''}>`
+    }
+  )
 }
 
 /**
@@ -101,7 +163,7 @@ function safeBodyHtml(html: string): string {
 export async function sendMail(db: Database.Database, mail: OutgoingMail): Promise<void> {
   const account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(mail.accountId) as
     AccountRow | undefined
-  if (!account) throw new Error('Konto nicht gefunden')
+  if (!account) throw new UserError('Konto nicht gefunden')
 
   let auth: { user: string; pass: string } | { type: 'OAuth2'; user: string; accessToken: string }
   if (account.credential_type === 'oauth-ms') {
@@ -201,7 +263,7 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
     }))
     let plainText = mail.textBody
     try {
-      const raw = getSetting(`sig.${mail.accountId}`)
+      const raw = getSetting(`sig.${mail.accountId}`, db)
       const sig = raw ? (JSON.parse(raw) as StoredSignature) : null
       const plainSignature = sig ? signatureText(sig) : (account.signature?.trim() ?? '')
       plainText = appendSignatureText(mail.textBody, plainSignature)
@@ -251,7 +313,11 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
       if (mail.htmlBody?.trim() || signatureHtml || imageHtml) {
         html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#17150f">${bodyHtml}${signatureHtml}</div>`
       }
-    } catch {
+    } catch (error) {
+      console.warn(
+        '[smtp] HTML-Signatur/Body konnte nicht gebaut werden, Fallback auf Reintext:',
+        error instanceof Error ? error.message : error
+      )
       html = undefined
       attachments = undefined
       plainText = appendSignatureText(mail.textBody, account.signature?.trim() ?? '')
@@ -284,25 +350,8 @@ export async function sendMail(db: Database.Database, mail: OutgoingMail): Promi
       from: account.email,
       to: [...mail.to, ...mail.cc, ...(mail.bcc ?? [])]
     }
-    // S/MIME signing only where OpenPGP does not encrypt: an encrypted
-    // message already carries its own signature inside.
-    const smimeSigner =
-      !security.encryption && !security.smime && smimeSignEnabled()
-        ? signingCertFor(db, mail.accountId)
-        : null
-    if (security.smime) {
-      const raw = await buildSmimeEncryptedMail(
-        message,
-        security.smime.signer,
-        security.smime.certificates,
-        security.autocrypt
-      )
-      await transport.sendMail({ envelope, raw })
-    } else if (smimeSigner) {
-      const raw = await buildSmimeSignedMail(message, smimeSigner, security.autocrypt)
-      await transport.sendMail({ envelope, raw })
-    } else if (security.encryption) {
-      const raw = await buildEncryptedMail(message, security.encryption, security.autocrypt)
+    const raw = await buildOutgoingSecureMail(message, security)
+    if (raw) {
       await transport.sendMail({ envelope, raw })
     } else {
       await transport.sendMail({

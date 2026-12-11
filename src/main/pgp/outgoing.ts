@@ -1,10 +1,11 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
-import { encryptionRequired } from '../org-policy'
 import * as openpgp from 'openpgp'
 import MailComposer from 'nodemailer/lib/mail-composer'
 import MimeNode from 'nodemailer/lib/mime-node'
 import type Mail from 'nodemailer/lib/mailer'
 import { getSetting } from '../db'
+import { encryptionRequired } from '../org-policy'
+import type { EncryptionPlan, PlanInput, RecipientKeyState } from '../mail-security/types'
 import {
   addPostQuantumSubkey,
   encryptsPostQuantum,
@@ -17,20 +18,12 @@ import {
   shareablePublicKey
 } from './keystore'
 import { findRecipientKey } from './lookup'
-import { signingCertFor } from '../smime/certstore'
-import { peerCertFor } from '../smime/peers'
-import type { SmimeSigner } from '../smime/sign'
+
+export type { EncryptionPlan, PlanInput, RecipientKeyState } from '../mail-security/types'
 
 /**
- * Outgoing OpenPGP. Settings (all default on, all switchable):
- *  - `pgp.autocrypt`: own key per account is created automatically and its
- *    public key rides along in an Autocrypt header on every mail, so contacts
- *    can answer encrypted without any setup.
- *  - `pgp.encryptDefault`: encrypt automatically whenever every recipient has
- *    a key. Off = only when switched on in the composer.
- * Encrypted mail is PGP/MIME (RFC 3156), signed, with protected headers
- * (real subject inside, "..." outside) and always also encrypted to the
- * sender's own key so the copy in Sent stays readable.
+ * Outgoing OpenPGP helpers. S/MIME fallback & unified security planning live in
+ * `../mail-security/outgoing.ts` so OpenPGP stays decoupled from S/MIME.
  */
 
 export const PGP_AUTOCRYPT_KEY = 'pgp.autocrypt'
@@ -108,74 +101,38 @@ export function autocryptHeader(
   return `addr=${address.toLowerCase()}; ${prefer}keydata=\r\n ${folded}`
 }
 
-export type RecipientKeyState = 'key' | 'missing'
-
-export interface EncryptionPlan {
-  /** Every recipient has a key and the sender has one. */
-  possible: boolean
-  /** Final decision for this send. */
-  encrypt: boolean
-  recipients: Array<{
-    address: string
-    state: RecipientKeyState
-    /** The key replaced an earlier one recently (ms epoch), else null. */
-    keyChangedAt: number | null
-  }>
-  /** The sender has no usable own key (and none can be created). */
-  missingOwnKey: boolean
-  /** Encrypted and every key used is post-quantum (ML-KEM-768+X25519). */
-  postQuantum: boolean
-  /** The organization requires encryption: no plain-text sending. */
-  required: boolean
-  /**
-   * How it would be encrypted: OpenPGP first; S/MIME when not everyone has
-   * an OpenPGP key but everyone has a certificate (and so does the sender).
-   */
-  method: 'pgp' | 'smime' | null
+/** The organization requires encryption for this mail (calendar replies excepted). */
+export function mustEncrypt(mail: { icalEvent?: unknown; system?: boolean }): boolean {
+  return encryptionRequired() && !mail.icalEvent && !mail.system
 }
 
-interface PlanInput {
-  accountId: number
-  recipients: string[]
-  /** undefined = automatic (setting), true/false = composer toggle */
-  encrypt?: boolean
-  /** Ask WKD / keys.openpgp.org for missing keys (per setting). */
-  lookup: boolean
-  /** Calendar replies (iMIP): exempt from the organization's must-encrypt rule */
-  system?: boolean
-}
-
-interface ResolvedPlan extends EncryptionPlan {
-  /** Every recipient's key supports RFC 9980 — safe to share our ML-KEM subkey. */
-  recipientsPostQuantum: boolean
-  keys: openpgp.PublicKey[]
+export interface PgpResolvedPlan {
+  uniqueRecipients: string[]
+  recipients: EncryptionPlan['recipients']
   signingKey: openpgp.PrivateKey | null
-  smime: { signer: SmimeSigner; certificates: Buffer[] } | null
+  keys: openpgp.PublicKey[]
+  pgpPossible: boolean
+  required: boolean
+  wanted: boolean
+  recipientsPostQuantum: boolean
+  postQuantum: boolean
 }
 
-/** S/MIME for these recipients: own certificate plus one for everyone. */
-function smimeFor(
+export async function resolvePgpPlan(
   db: Database.Database,
-  accountId: number,
-  recipients: string[]
-): ResolvedPlan['smime'] {
-  if (recipients.length === 0) return null
-  const certificates = recipients.map((address) => peerCertFor(db, address))
-  if (certificates.some((c) => c === null)) return null
-  const signer = signingCertFor(db, accountId)
-  return signer ? { signer, certificates: certificates as Buffer[] } : null
-}
-
-async function resolvePlan(db: Database.Database, input: PlanInput): Promise<ResolvedPlan> {
+  input: PlanInput
+): Promise<PgpResolvedPlan> {
   const account = db
     .prepare('SELECT id, email, display_name FROM accounts WHERE id = ?')
     .get(input.accountId) as AccountLike | undefined
   const signingKey = account ? await ensureAccountKey(db, account) : null
-  const unique = [...new Set(input.recipients.map((a) => a.trim().toLowerCase()))].filter(Boolean)
+  const uniqueRecipients = [
+    ...new Set(input.recipients.map((a) => a.trim().toLowerCase()))
+  ].filter(Boolean)
   const found = await Promise.all(
-    unique.map((address) => findRecipientKey(db, address, { lookup: input.lookup }))
+    uniqueRecipients.map((address) => findRecipientKey(db, address, { lookup: input.lookup }))
   )
-  const recipients = unique.map((address, i) => {
+  const recipients = uniqueRecipients.map((address, i) => {
     const key = found[i]
     return {
       address,
@@ -186,146 +143,34 @@ async function resolvePlan(db: Database.Database, input: PlanInput): Promise<Res
   const keys = found.filter((k): k is openpgp.PublicKey => k !== null)
   const required = encryptionRequired() && !input.system
   const wanted = required || (input.encrypt ?? encryptByDefault())
-  const pgpPossible = !!signingKey && unique.length > 0 && keys.length === unique.length
-  const smime = pgpPossible ? null : smimeFor(db, input.accountId, unique)
-  if (smime) {
-    return {
-      possible: true,
-      encrypt: wanted,
-      recipients: unique.map((address) => ({
-        address,
-        state: 'key' as RecipientKeyState,
-        keyChangedAt: null
-      })),
-      missingOwnKey: false,
-      postQuantum: false,
-      required,
-      method: 'smime',
-      recipientsPostQuantum: false,
-      keys: [],
-      signingKey,
-      smime
-    }
-  }
-  const possible = pgpPossible
-  const encrypt = possible && wanted
+  const pgpPossible =
+    !!signingKey && uniqueRecipients.length > 0 && keys.length === uniqueRecipients.length
+  const encrypt = pgpPossible && wanted
   const recipientsPostQuantum =
-    keys.length === unique.length &&
-    unique.length > 0 &&
+    keys.length === uniqueRecipients.length &&
+    uniqueRecipients.length > 0 &&
     (await Promise.all(keys.map((k) => encryptsPostQuantum(k)))).every(Boolean)
   // Quantum-safe only if no session-key copy goes to a classic subkey
   const postQuantum = encrypt && recipientsPostQuantum && (await encryptsPostQuantum(signingKey!))
+
   return {
-    possible,
-    encrypt,
+    uniqueRecipients,
     recipients,
-    missingOwnKey: !signingKey,
-    postQuantum,
-    required,
-    method: possible ? 'pgp' : null,
-    recipientsPostQuantum,
-    keys,
     signingKey,
-    smime: null
+    keys,
+    pgpPossible,
+    required,
+    wanted,
+    recipientsPostQuantum,
+    postQuantum
   }
 }
 
-/** Composer view: who has a key, would this mail be encrypted. */
-export async function planEncryption(
-  db: Database.Database,
-  input: PlanInput
-): Promise<EncryptionPlan> {
-  const { possible, encrypt, recipients, missingOwnKey, postQuantum, required, method } =
-    await resolvePlan(db, input)
-  return { possible, encrypt, recipients, missingOwnKey, postQuantum, required, method }
-}
-
-/** The organization requires encryption for this mail (calendar replies excepted). */
-export function mustEncrypt(mail: { icalEvent?: unknown; system?: boolean }): boolean {
-  return encryptionRequired() && !mail.icalEvent && !mail.system
-}
-
-export class EncryptionUnavailableError extends Error {
-  constructor(missing: string[], missingOwnKey: boolean) {
-    super(
-      missingOwnKey
-        ? 'Verschlüsselt senden geht nicht: für dieses Konto gibt es keinen eigenen Schlüssel'
-        : `Verschlüsselt senden geht nicht: kein Schlüssel für ${missing.join(', ')}`
-    )
-    this.name = 'EncryptionUnavailableError'
-  }
-}
-
-export interface OutgoingSecurity {
-  /** Autocrypt header value (prepared), or null */
-  autocrypt: string | null
-  /** Set when the mail goes out encrypted. */
-  encryption: {
-    keys: openpgp.PublicKey[]
-    signingKey: openpgp.PrivateKey
-    /** Bcc present: hide recipient key IDs (wildcard), so Bcc stays secret. */
-    hideRecipients: boolean
-  } | null
-  /** Set when the mail goes out S/MIME encrypted (signed inside). */
-  smime: { signer: SmimeSigner; certificates: Buffer[] } | null
-}
-
-/**
- * Decides how a mail goes out. An explicit `encrypt: true` that cannot be
- * honoured throws — the mail must never silently go out in plain text when
- * the user asked for encryption.
- */
-export async function outgoingSecurity(
-  db: Database.Database,
-  mail: {
-    accountId: number
-    to: string[]
-    cc: string[]
-    bcc?: string[]
-    encrypt?: boolean
-    icalEvent?: unknown
-  },
-  fromAddress: string
-): Promise<OutgoingSecurity> {
-  const bcc = mail.bcc ?? []
-  const system = !!mail.icalEvent
-  const plan = await resolvePlan(db, {
-    accountId: mail.accountId,
-    recipients: [...mail.to, ...mail.cc, ...bcc],
-    encrypt: mail.encrypt,
-    lookup: mail.encrypt !== false || mustEncrypt({ ...mail, system }),
-    system
-  })
-  if ((mail.encrypt === true || plan.required) && !plan.encrypt) {
-    throw new EncryptionUnavailableError(
-      plan.recipients.filter((r) => r.state === 'missing').map((r) => r.address),
-      plan.missingOwnKey
-    )
-  }
-  const smimeEncrypted = Boolean(plan.encrypt && plan.smime)
-  const autocrypt =
-    !smimeEncrypted && autocryptEnabled() && plan.signingKey
-      ? autocryptHeader(fromAddress, plan.signingKey, plan.recipientsPostQuantum)
-      : null
-  return {
-    autocrypt,
-    smime:
-      plan.encrypt && plan.smime
-        ? {
-            signer: plan.smime.signer,
-            // Own certificate too: the Sent copy stays readable
-            certificates: [...plan.smime.certificates, plan.smime.signer.certificate]
-          }
-        : null,
-    encryption:
-      plan.encrypt && plan.method === 'pgp' && plan.signingKey
-        ? {
-            keys: [...plan.keys, plan.signingKey.toPublic()],
-            signingKey: plan.signingKey,
-            hideRecipients: bcc.length > 0
-          }
-        : null
-  }
+export interface PgpEncryptionPayload {
+  keys: openpgp.PublicKey[]
+  signingKey: openpgp.PrivateKey
+  /** Bcc present: hide recipient key IDs (wildcard), so Bcc stays secret. */
+  hideRecipients: boolean
 }
 
 /**
@@ -335,7 +180,7 @@ export async function outgoingSecurity(
  */
 export async function buildEncryptedMail(
   message: Mail.Options & { messageId: string; date: Date },
-  security: NonNullable<OutgoingSecurity['encryption']>,
+  security: PgpEncryptionPayload,
   autocrypt: string | null
 ): Promise<Buffer> {
   const innerRoot = new MailComposer({ ...message, bcc: undefined, headers: undefined }).compile()

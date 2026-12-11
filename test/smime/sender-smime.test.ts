@@ -77,7 +77,7 @@ describe('sendMail encrypts with S/MIME when everyone has a certificate', () => 
     await importP12(db, { data: fixture('tim-rsa.p12'), password: 'test123' })
     const { signingCertFor } = await import('@main/smime/certstore')
     const { rememberPeerCert } = await import('@main/smime/peers')
-    const { planEncryption } = await import('@main/pgp/outgoing')
+    const { planEncryption } = await import('@main/mail-security')
     const own = signingCertFor(db, accountId)!
     // The test certificate only names tim@me.example: mail to oneself
     rememberPeerCert(db, 'tim@me.example', own.certificate)
@@ -101,7 +101,7 @@ describe('sendMail encrypts with S/MIME when everyone has a certificate', () => 
     expect(text).toMatch(/smime-type=enveloped-data/)
     expect(text).not.toMatch(/^Autocrypt:/im)
     expect(text).not.toContain('Geheim')
-    const { parseSecureMail } = await import('@main/pgp/process')
+    const { parseSecureMail } = await import('@main/mail-security')
     const { setSmimeTrustForTests } = await import('@main/smime/verify')
     setSmimeTrustForTests([fixture('test-ca.pem').toString('utf8')])
     try {

@@ -2,8 +2,10 @@ import { app, dialog } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as openpgp from 'openpgp'
+import { UserError } from '@shared/errors'
 import type { IpcHandlers } from '@shared/ipc-contract'
 import type { securityInvokeContract } from '@shared/ipc/security'
+import { getAccountIdentity } from '../../accounts/service'
 import { getMailSecurity, runThreatCheck } from '../../ai/threat-check'
 import { appLock } from '../../app-lock'
 import { getDb, getSetting } from '../../db'
@@ -22,7 +24,7 @@ import {
   refreshOwnKeyExpiry,
   shareablePublicKey
 } from '../../pgp/keystore'
-import { planEncryption } from '../../pgp/outgoing'
+import { planEncryption } from '../../mail-security'
 import { deleteOwnCert, importP12, listOwnCerts } from '../../smime/certstore'
 
 export type SecurityHandlers = Pick<IpcHandlers, keyof typeof securityInvokeContract>
@@ -42,10 +44,6 @@ export const securityHandlers: SecurityHandlers = {
       input?.password
     ),
   'appLock:configure': (opts) => appLock.configure(opts),
-  'appLock:lockNow': () => {
-    appLock.lock()
-    return { ok: true as const }
-  },
 
   'pgp:keys': async () => {
     const db = getDb()
@@ -74,10 +72,7 @@ export const securityHandlers: SecurityHandlers = {
 
   'pgp:generate': async ({ accountId }) => {
     const db = getDb()
-    const account = db
-      .prepare('SELECT email, display_name FROM accounts WHERE id = ?')
-      .get(accountId) as { email: string; display_name: string | null } | undefined
-    if (!account) throw new Error('Konto nicht gefunden')
+    const account = getAccountIdentity(db, accountId)
     const info = await generateOwnKey(db, {
       accountId,
       name: account.display_name,
@@ -121,7 +116,7 @@ export const securityHandlers: SecurityHandlers = {
 
   'pgp:exportPublic': async ({ fingerprint }) => {
     const info = getOwnKey(getDb(), fingerprint)
-    if (!info) throw new Error('Schlüssel nicht gefunden')
+    if (!info) throw new UserError('Schlüssel nicht gefunden')
     const { canceled, filePath } = await dialog.showSaveDialog({
       defaultPath: join(app.getPath('downloads'), `${fingerprint.slice(-16)}.asc`)
     })

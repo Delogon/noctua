@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { usePaper } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 import { initDraftAutosave, removeDraft } from '@renderer/features/paper/draft-autosave'
 
 /**
- * Autosave listens centrally on the paper store: typing is saved
+ * Autosave listens centrally on the composer store: typing is saved
  * debounced, a thread switch saves immediately, send/delete must not
  * revive the draft.
  */
@@ -29,7 +29,7 @@ describe('draft-autosave', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     invokeMock.mockClear()
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
     invokeMock.mockClear()
     unsubscribe = initDraftAutosave(() => {})
   })
@@ -41,7 +41,7 @@ describe('draft-autosave', () => {
   })
 
   it('sichert Tippen entprellt als Entwurf', () => {
-    usePaper.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
+    useComposer.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
     expect(saveCalls()).toHaveLength(0)
 
     vi.advanceTimersByTime(700)
@@ -51,17 +51,17 @@ describe('draft-autosave', () => {
   })
 
   it('bündelt schnelles Tippen zu einer Speicherung mit dem letzten Stand', () => {
-    usePaper.getState().setComp({ threadKey: 't1', text: 'Ha', mode: 'ready' })
+    useComposer.getState().setComp({ threadKey: 't1', text: 'Ha', mode: 'ready' })
     vi.advanceTimersByTime(300)
-    usePaper.getState().setComp({ text: 'Hallo' })
+    useComposer.getState().setComp({ text: 'Hallo' })
     vi.advanceTimersByTime(700)
 
     expect(saveCalls()).toEqual([['drafts:save', { threadKey: 't1', text: 'Hallo', html: '' }]])
   })
 
   it('sichert beim Threadwechsel sofort, ohne auf die Entprellung zu warten', () => {
-    usePaper.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
-    usePaper.getState().resetComp()
+    useComposer.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
+    useComposer.getState().resetComp()
 
     expect(saveCalls()).toEqual([
       ['drafts:save', { threadKey: 't1', text: 'Hallo Alice', html: '' }]
@@ -69,9 +69,9 @@ describe('draft-autosave', () => {
   })
 
   it('belebt den Entwurf nach Senden oder Löschen nicht wieder', () => {
-    usePaper.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
-    usePaper.getState().setComp({ mode: 'sending' })
-    usePaper.getState().resetComp()
+    useComposer.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
+    useComposer.getState().setComp({ mode: 'sending' })
+    useComposer.getState().resetComp()
     removeDraft('t1')
     vi.advanceTimersByTime(1000)
 
@@ -80,9 +80,9 @@ describe('draft-autosave', () => {
   })
 
   it('löscht den gespeicherten Entwurf, wenn der Text bewusst geleert wird', () => {
-    usePaper.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
+    useComposer.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
     vi.advanceTimersByTime(700)
-    usePaper.getState().setComp({ text: '', html: '' })
+    useComposer.getState().setComp({ text: '', html: '' })
 
     expect(deleteCalls()).toEqual([['drafts:delete', { threadKey: 't1' }]])
     vi.advanceTimersByTime(1000)
@@ -90,9 +90,9 @@ describe('draft-autosave', () => {
   })
 
   it('does not fire drafts:save when removeDraft precedes resetComp on discard', () => {
-    usePaper.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
+    useComposer.getState().setComp({ threadKey: 't1', text: 'Hallo Alice', mode: 'ready' })
     removeDraft('t1')
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
     vi.advanceTimersByTime(1000)
 
     expect(saveCalls()).toHaveLength(0)

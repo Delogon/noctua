@@ -1,38 +1,49 @@
 import { randomUUID } from 'node:crypto'
-import { currentDateLine, localStamp } from './prompt-date'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { UserError } from '@shared/errors'
 import type { PushFn } from '@shared/ipc-contract'
-import { htmlToText } from '../mail/parser'
-import { requireTaskWithBudget } from './providers/registry'
-import { logUsage } from './budget'
-import {
-  detectAddressForm,
-  extractContactStyle,
-  getStyleProfile,
-  refreshStyleProfile,
-  stripQuoted
-} from './style'
-import { getSetting } from '../db'
-import { buildAvailabilityBlock } from './availability'
-import {
-  UNTRUSTED_SYSTEM_NOTE,
-  sanitizeUntrusted,
-  sanitizeUntrustedLine,
-  wrapUntrusted
-} from './untrusted'
-import {
-  renderSignatureText,
-  stripRedundantSignatureTail,
-  type SignatureConfig
-} from '@shared/signature'
-import { outputLanguage } from './output-language'
 import {
   ENCRYPTED_AI_BLOCKED,
   encryptedMailAiAllowed,
   isEncryptedMessage,
   threadHasEncryptedMessage
 } from '../pgp/ai-policy'
+import { buildAvailabilityBlock } from './availability'
+import { logUsage } from './budget'
+import {
+  BASE_STYLE_RULES,
+  bodyText,
+  formalityBlock,
+  signatureState,
+  styleExamples,
+  styleInstructionsBlock,
+  type ThreadMessageRow
+} from './draft-context'
+import {
+  createCompositionModeParser,
+  createRollingSignatureTailStream,
+  createSubjectProtocolParser,
+  type ParsedChunk,
+  type ParsedCompositionMode
+} from './draft-protocol'
 import { writingRequestOptions } from './local-thinking'
+import { outputLanguage } from './output-language'
+import { currentDateLine, localStamp } from './prompt-date'
+import { requireTaskWithBudget } from './providers/registry'
+import {
+  extractContactStyle,
+  getStyleProfile,
+  refreshStyleProfile,
+  stripQuoted
+} from './style'
+import {
+  UNTRUSTED_SYSTEM_NOTE,
+  sanitizeUntrusted,
+  sanitizeUntrustedLine,
+  wrapUntrusted
+} from './untrusted'
+
+export { createCompositionModeParser, createSubjectProtocolParser } from './draft-protocol'
 
 /** Interval for "the model is thinking" pings while a local model reasons. */
 const THINKING_PING_MS = 1_000
@@ -70,136 +81,6 @@ function draftStreamOpts(
   return request.reasoningEffort === null ? { onReasoning: thinkingProgress(push, draftId) } : {}
 }
 
-interface ThreadMessageRow {
-  id: number
-  account_id: number
-  from_name: string | null
-  from_addr: string | null
-  subject: string | null
-  date: number | null
-  text_plain: string | null
-  html_raw: string | null
-}
-
-function bodyText(row: { text_plain: string | null; html_raw: string | null }): string {
-  return (row.text_plain?.trim() || htmlToText(row.html_raw ?? '')).slice(0, 1500)
-}
-
-/** 3 style examples from the Sent folder: preferably to the same counterpart. */
-function styleExamples(
-  db: Database.Database,
-  accountId: number,
-  counterpart: string | null
-): string[] {
-  const allowEncrypted = encryptedMailAiAllowed(['draft']) ? 1 : 0
-  const base = `SELECT b.text_plain FROM messages m
-    JOIN folders f ON f.id = m.folder_id
-    JOIN message_bodies b ON b.message_id = m.id
-    WHERE m.account_id = ? AND f.special_use = '\\Sent' AND b.text_plain IS NOT NULL AND length(b.text_plain) > 40
-      AND (? = 1 OR NOT EXISTS (SELECT 1 FROM message_security s WHERE s.message_id = m.id AND s.encrypted = 1))`
-  const preferred = counterpart
-    ? (db
-        .prepare(`${base} AND m.to_json LIKE ? ORDER BY m.date DESC LIMIT 3`)
-        .all(accountId, allowEncrypted, `%${counterpart}%`) as Array<{ text_plain: string }>)
-    : []
-  const rest =
-    preferred.length < 3
-      ? (db
-          .prepare(`${base} ORDER BY m.date DESC LIMIT ?`)
-          .all(accountId, allowEncrypted, 3 - preferred.length) as Array<{ text_plain: string }>)
-      : []
-  return [...preferred, ...rest]
-    .map((r) => sanitizeUntrusted(stripQuoted(r.text_plain), 800).trim())
-    .filter(Boolean)
-}
-
-/**
- * Du/Sie from the concrete history with the person — takes PRECEDENCE over the
- * learned mailbox profile. Priority: own earlier mails to the contact,
- * then their mails to the user; without a signal the profile decides.
- */
-function formalityBlock(
-  db: Database.Database,
-  accountId: number,
-  accountEmail: string,
-  contactAddr: string | null,
-  threadMessages: Array<{
-    from_addr: string | null
-    text_plain: string | null
-    html_raw: string | null
-  }>
-): string {
-  const allowEncrypted = encryptedMailAiAllowed(['draft']) ? 1 : 0
-  const ownInThread = threadMessages
-    .filter((m) => m.from_addr === accountEmail)
-    .map((m) => stripQuoted(bodyText(m as ThreadMessageRow)))
-  const ownSent = contactAddr
-    ? (
-        db
-          .prepare(
-            `SELECT b.text_plain FROM messages m
-             JOIN folders f ON f.id = m.folder_id
-             JOIN message_bodies b ON b.message_id = m.id
-             WHERE m.account_id = ? AND f.special_use = '\\Sent'
-               AND m.to_json LIKE ? AND b.text_plain IS NOT NULL
-               AND (? = 1 OR NOT EXISTS (SELECT 1 FROM message_security s WHERE s.message_id = m.id AND s.encrypted = 1))
-             ORDER BY m.date DESC LIMIT 5`
-          )
-          .all(accountId, `%${contactAddr.toLowerCase()}%`, allowEncrypted) as Array<{
-          text_plain: string
-        }>
-      ).map((r) => stripQuoted(r.text_plain))
-    : []
-  const foreign = threadMessages
-    .filter((m) => m.from_addr !== accountEmail)
-    .map((m) => stripQuoted(bodyText(m as ThreadMessageRow)))
-  const form = detectAddressForm([...ownInThread, ...ownSent]) ?? detectAddressForm(foreign)
-  if (!form) return ''
-  return `\n\nADDRESS RULE (takes PRIORITY over the style profile and all other instructions): in the conversation with this contact, ${
-    form === 'sie'
-      ? 'the formal "Sie" applies — consistently use the formal address (Sie/Ihnen/Ihre), never "du"'
-      : 'the informal "du" applies — consistently use "du", never the formal "Sie"'
-  }.`
-}
-
-/** Hard writing rules for ALL drafts (Tim's requirement, M30). */
-const BASE_STYLE_RULES =
-  '- No bullet points or list markers, no dashes (– or —) and no semicolons: write in complete sentences and normal paragraphs.'
-
-/**
- * Manual style instructions (take precedence over the learned profile):
- * global (ai.styleInstructions) plus address-specific (ai.styleInstructions.<id>).
- */
-function styleInstructionsBlock(accountId?: number | null): string {
-  const parts = [
-    getSetting('ai.styleInstructions')?.trim(),
-    accountId ? getSetting(`ai.styleInstructions.${accountId}`)?.trim() : null
-  ].filter((x): x is string => !!x)
-  if (parts.length === 0) return ''
-  return `\n\nStyle instructions set by the user (take PRIORITY over everything else):\n${parts.join('\n')}`
-}
-
-function signatureState(
-  accountId: number,
-  legacySignature: string | null
-): { configured: boolean; reference: string } {
-  const rawSignatureConfig = getSetting(`sig.${accountId}`)
-  let reference = legacySignature?.trim() ?? ''
-  let configured = reference.length > 0
-  if (!rawSignatureConfig) return { configured, reference }
-  try {
-    const config = JSON.parse(rawSignatureConfig) as SignatureConfig
-    const rendered = renderSignatureText(config)
-    configured = Boolean(config.img || rendered.trim())
-    reference = [config.values?.name, rendered]
-      .filter((value): value is string => !!value?.trim())
-      .join('\n')
-  } catch {
-    // Invalid legacy configuration: use the classic account signature.
-  }
-  return { configured, reference }
-}
-
 /**
  * Streams a reply draft (Opus) into the composer. Chunks go out as
  * ai:draftChunk events; the draft is always editable, sending is
@@ -235,7 +116,7 @@ async function runDraft(
     profile: aiProfile
   } = requireTaskWithBudget(db, 'draft', 'KI-Budget aufgebraucht – Entwurf nicht gestartet')
   if (threadHasEncryptedMessage(db, input.threadKey) && !encryptedMailAiAllowed(['draft'])) {
-    throw new Error(ENCRYPTED_AI_BLOCKED)
+    throw new UserError(ENCRYPTED_AI_BLOCKED)
   }
 
   const messages = db
@@ -247,7 +128,7 @@ async function runDraft(
        ORDER BY coalesce(m.date, m.internal_date, 0) DESC LIMIT 10`
     )
     .all(input.threadKey) as ThreadMessageRow[]
-  if (messages.length === 0) throw new Error('Unterhaltung nicht gefunden')
+  if (messages.length === 0) throw new UserError('Unterhaltung nicht gefunden')
 
   const accountId = messages[0].account_id
   const account = db
@@ -339,7 +220,9 @@ ${BASE_STYLE_RULES}${profileBlock}${contactBlock}${formality}${styleInstructions
         : ''
   }`
 
-  let signatureSafeBuffer = ''
+  const tailStream = replySignature.configured
+    ? createRollingSignatureTailStream(replySignature.reference)
+    : null
   // No reasoning_effort here: writing keeps the adapter default (off for local
   // providers). Thinking does help a small model write a better reply — measured
   // with a 9B model: off = 14 tokens/0.3 s but a vague or invented sentence,
@@ -357,19 +240,19 @@ ${BASE_STYLE_RULES}${profileBlock}${contactBlock}${formality}${styleInstructions
       ...writing
     },
     (delta) => {
-      if (replySignature.configured) signatureSafeBuffer += delta
-      else push('ai:draftChunk', { draftId, chunk: delta, done: false, error: null, subject: null })
+      const out = tailStream ? tailStream.feed(delta) : delta
+      if (out) push('ai:draftChunk', { draftId, chunk: out, done: false, error: null, subject: null })
     },
     draftStreamOpts(push, draftId, writing)
   )
   // The adapter estimates usage itself if the stream doesn't provide any
   logUsage(db, model, usage.inputTokens, usage.outputTokens, usage.costUsd)
-  if (replySignature.configured) {
-    const safeText = stripRedundantSignatureTail(signatureSafeBuffer, replySignature.reference)
-    if (safeText) {
+  if (tailStream) {
+    const safeTail = tailStream.flush()
+    if (safeTail) {
       push('ai:draftChunk', {
         draftId,
-        chunk: safeText,
+        chunk: safeTail,
         done: false,
         error: null,
         subject: null
@@ -377,167 +260,6 @@ ${BASE_STYLE_RULES}${profileBlock}${contactBlock}${formality}${styleInstructions
     }
   }
   push('ai:draftChunk', { draftId, chunk: '', done: true, error: null, subject: null })
-}
-
-interface ParsedChunk {
-  subject: string | null
-  text: string
-}
-
-interface ParsedCompositionMode {
-  mode: 'dictation' | 'idea' | null
-  text: string
-}
-
-/**
- * Strips the internal `MODE: DICTATION|IDEA` at the start of the stream and passes on
- * the actual output stream. If the protocol is missing, no text is
- * lost.
- */
-export function createCompositionModeParser(): {
-  feed: (delta: string) => ParsedCompositionMode
-  flush: () => ParsedCompositionMode
-} {
-  const HEADER = 'MODE:'
-  let state: 'detect' | 'mode' | 'pass' = 'detect'
-  let buffer = ''
-
-  const step = (): ParsedCompositionMode => {
-    if (state === 'detect') {
-      if (HEADER.startsWith(buffer)) {
-        if (buffer.length < HEADER.length) return { mode: null, text: '' }
-        state = 'mode'
-      } else if (buffer.startsWith(HEADER)) {
-        state = 'mode'
-      } else {
-        state = 'pass'
-        const text = buffer
-        buffer = ''
-        return { mode: null, text }
-      }
-    }
-    if (state === 'mode') {
-      const newline = buffer.indexOf('\n')
-      if (newline === -1) return { mode: null, text: '' }
-      const rawMode = buffer.slice(HEADER.length, newline).trim().toUpperCase()
-      const text = buffer.slice(newline + 1)
-      buffer = ''
-      state = 'pass'
-      return {
-        mode: rawMode === 'DICTATION' ? 'dictation' : rawMode === 'IDEA' ? 'idea' : null,
-        text
-      }
-    }
-    const text = buffer
-    buffer = ''
-    return { mode: null, text }
-  }
-
-  return {
-    feed(delta: string): ParsedCompositionMode {
-      if (state === 'pass') return { mode: null, text: delta }
-      buffer += delta
-      return step()
-    },
-    flush(): ParsedCompositionMode {
-      if (state === 'mode') {
-        const rawMode = buffer.slice(HEADER.length).trim().toUpperCase()
-        buffer = ''
-        state = 'pass'
-        return {
-          mode: rawMode === 'DICTATION' ? 'dictation' : rawMode === 'IDEA' ? 'idea' : null,
-          text: ''
-        }
-      }
-      const text = buffer
-      buffer = ''
-      state = 'pass'
-      return { mode: null, text }
-    }
-  }
-}
-
-/**
- * Streaming parser for the SUBJECT protocol of new mails: the model may return
- * `SUBJECT: <suggestion>` as the first line, followed by a `---` line;
- * both are intercepted, the rest flows through as normal text. If the
- * stream starts differently, everything is passed through unchanged.
- */
-export function createSubjectProtocolParser(): {
-  feed: (delta: string) => ParsedChunk
-  flush: () => ParsedChunk
-} {
-  const HEADER = 'SUBJECT:'
-  let state: 'detect' | 'subject' | 'separator' | 'pass' = 'detect'
-  let buf = ''
-
-  const step = (): ParsedChunk => {
-    let subject: string | null = null
-    if (state === 'detect') {
-      if (HEADER.startsWith(buf)) {
-        if (buf.length < HEADER.length) return { subject: null, text: '' }
-        state = 'subject'
-        buf = ''
-      } else if (buf.startsWith(HEADER)) {
-        state = 'subject'
-        buf = buf.slice(HEADER.length)
-      } else {
-        state = 'pass'
-        const text = buf
-        buf = ''
-        return { subject: null, text }
-      }
-    }
-    if (state === 'subject') {
-      const nl = buf.indexOf('\n')
-      if (nl === -1) return { subject: null, text: '' }
-      subject = buf.slice(0, nl).trim() || null
-      buf = buf.slice(nl + 1)
-      state = 'separator'
-    }
-    if (state === 'separator') {
-      const nl = buf.indexOf('\n')
-      if (nl === -1) {
-        if (buf !== '' && !/^-+$/.test(buf)) {
-          // can no longer become a separator line → text
-          state = 'pass'
-          const text = buf
-          buf = ''
-          return { subject, text }
-        }
-        return { subject, text: '' }
-      }
-      const line = buf.slice(0, nl)
-      const rest = buf.slice(nl + 1)
-      buf = ''
-      state = 'pass'
-      return { subject, text: /^-{3,}\s*$/.test(line) ? rest : `${line}\n${rest}` }
-    }
-    const text = buf
-    buf = ''
-    return { subject, text }
-  }
-
-  return {
-    feed(delta: string): ParsedChunk {
-      if (state === 'pass') return { subject: null, text: delta }
-      buf += delta
-      return step()
-    },
-    flush(): ParsedChunk {
-      if (state === 'subject') {
-        // Stream ended in the subject line — treat as subject
-        const subject = buf.trim() || null
-        buf = ''
-        state = 'pass'
-        return { subject, text: '' }
-      }
-      const text = buf
-      buf = ''
-      state = 'pass'
-      return { subject: null, text }
-    }
-  }
 }
 
 /**
@@ -587,9 +309,9 @@ async function runDraftNudge(
         text_plain: string | null
       }
     | undefined
-  if (!sent) throw new Error('Gesendete E-Mail nicht gefunden')
+  if (!sent) throw new UserError('Gesendete E-Mail nicht gefunden')
   if (isEncryptedMessage(db, input.messageId) && !encryptedMailAiAllowed(['draft'])) {
-    throw new Error(ENCRYPTED_AI_BLOCKED)
+    throw new UserError(ENCRYPTED_AI_BLOCKED)
   }
 
   const account = db
@@ -601,7 +323,7 @@ async function runDraftNudge(
         signature: string | null
       }
     | undefined
-  if (!account) throw new Error('Konto zur E-Mail nicht gefunden')
+  if (!account) throw new UserError('Konto zur E-Mail nicht gefunden')
   // Signature behavior exactly as for the reply draft: if a signature is
   // set up, the model writes no closing/signature — sending
   // appends it exactly once (sendMail/appendSignatureText).
@@ -638,9 +360,9 @@ ${BASE_STYLE_RULES}${profileBlock}${formality}${styleInstructionsBlock(sent.acco
       : 'Write the follow-up.'
   }`
 
-  // With a signature, output is buffered so a closing/signature line generated
-  // despite the instruction can be removed before display (like runDraft).
-  let signatureSafeBuffer = ''
+  const tailStream = nudgeSignature.configured
+    ? createRollingSignatureTailStream(nudgeSignature.reference)
+    : null
   const writing = writingRequestOptions(aiProfile, 500)
   const { usage } = await client.stream(
     {
@@ -653,16 +375,16 @@ ${BASE_STYLE_RULES}${profileBlock}${formality}${styleInstructionsBlock(sent.acco
       ...writing
     },
     (delta) => {
-      if (nudgeSignature.configured) signatureSafeBuffer += delta
-      else push('ai:draftChunk', { draftId, chunk: delta, done: false, error: null, subject: null })
+      const out = tailStream ? tailStream.feed(delta) : delta
+      if (out) push('ai:draftChunk', { draftId, chunk: out, done: false, error: null, subject: null })
     },
     draftStreamOpts(push, draftId, writing)
   )
   logUsage(db, model, usage.inputTokens, usage.outputTokens, usage.costUsd)
-  if (nudgeSignature.configured) {
-    const safeText = stripRedundantSignatureTail(signatureSafeBuffer, nudgeSignature.reference)
-    if (safeText) {
-      push('ai:draftChunk', { draftId, chunk: safeText, done: false, error: null, subject: null })
+  if (tailStream) {
+    const safeTail = tailStream.flush()
+    if (safeTail) {
+      push('ai:draftChunk', { draftId, chunk: safeTail, done: false, error: null, subject: null })
     }
   }
   push('ai:draftChunk', { draftId, chunk: '', done: true, error: null, subject: null })
@@ -715,7 +437,7 @@ async function runDraftNew(
     .prepare('SELECT email, display_name, signature FROM accounts WHERE id = ?')
     .get(input.accountId) as
     { email: string; display_name: string | null; signature: string | null } | undefined
-  if (!account) throw new Error('Konto nicht gefunden')
+  if (!account) throw new UserError('Konto nicht gefunden')
 
   const newMailSignature = signatureState(input.accountId, account.signature)
   const signatureConfigured = newMailSignature.configured
@@ -789,11 +511,13 @@ ${input.idea.trim()}`
 
   const modeParser = createCompositionModeParser()
   const subjectParser = createSubjectProtocolParser()
-  let signatureSafeBuffer = ''
+  const tailStream = signatureConfigured
+    ? createRollingSignatureTailStream(configuredSignatureText)
+    : null
   const emitText = (text: string): void => {
     if (!text) return
-    if (signatureConfigured) signatureSafeBuffer += text
-    else push('ai:draftChunk', { draftId, chunk: text, done: false, error: null, subject: null })
+    const out = tailStream ? tailStream.feed(text) : text
+    if (out) push('ai:draftChunk', { draftId, chunk: out, done: false, error: null, subject: null })
   }
   const emitSubject = (parsed: ParsedChunk): void => {
     if (parsed.subject && needsSubject) {
@@ -840,12 +564,12 @@ ${input.idea.trim()}`
   logUsage(db, model, usage.inputTokens, usage.outputTokens, usage.costUsd)
   emitMode(modeParser.flush())
   if (needsSubject) emitSubject(subjectParser.flush())
-  if (signatureConfigured) {
-    const safeText = stripRedundantSignatureTail(signatureSafeBuffer, configuredSignatureText)
-    if (safeText) {
+  if (tailStream) {
+    const safeTail = tailStream.flush()
+    if (safeTail) {
       push('ai:draftChunk', {
         draftId,
-        chunk: safeText,
+        chunk: safeTail,
         done: false,
         error: null,
         subject: null
@@ -862,7 +586,7 @@ export async function stylePreview(db: Database.Database, accountId: number): Pr
   const account = db
     .prepare('SELECT email, display_name FROM accounts WHERE id = ?')
     .get(accountId) as { email: string; display_name: string | null } | undefined
-  if (!account) throw new Error('Konto nicht gefunden')
+  if (!account) throw new UserError('Konto nicht gefunden')
 
   const profile = getStyleProfile(accountId)
   const examples = styleExamples(db, accountId, null)
@@ -898,6 +622,6 @@ ${BASE_STYLE_RULES}${profileBlock}${styleInstructionsBlock(accountId)}${
   const { inputTokens, outputTokens, costUsd } = completion.usage
   logUsage(db, model, inputTokens, outputTokens, costUsd)
   const text = completion.text.trim()
-  if (!text) throw new Error('Das Beispiel kam leer zurück')
+  if (!text) throw new UserError('Das Beispiel kam leer zurück')
   return text
 }

@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { mapConcurrent } from '../util/async'
 import {
   collectCollectionChanges,
   DavAuthError,
@@ -174,18 +175,26 @@ export async function syncAccountContacts(
   let firstError: Error | null = null
   try {
     const books = await refreshAddressBooks(ctx, account, state.home_url)
-    for (const { row, info } of books) {
-      if (row.enabled !== 1) continue
+    const enabledBooks = books.filter(({ row }) => row.enabled === 1)
+    const results = await mapConcurrent(enabledBooks, 3, async ({ row, info }) => {
       try {
-        if (await syncAddressBook(ctx, row, info, opts)) changed = true
+        return { changed: await syncAddressBook(ctx, row, info, opts), error: null as unknown }
       } catch (error) {
-        if (error instanceof DavAuthError) throw error
+        if (error instanceof DavAuthError) return { changed: false, error, fatal: true as const }
         // One broken address book doesn't hold up the others
-        firstError ??= new Error(
-          `„${row.display_name}“: ${error instanceof Error ? error.message : String(error)}`
-        )
+        return {
+          changed: false,
+          error: new Error(
+            `„${row.display_name}“: ${error instanceof Error ? error.message : String(error)}`
+          ),
+          fatal: false as const
+        }
       }
-    }
+    })
+    const fatalError = results.find((r) => 'fatal' in r && r.fatal)?.error
+    if (fatalError) throw fatalError
+    changed = results.some((r) => r.changed)
+    firstError = (results.find((r) => r.error !== null)?.error as Error | undefined) ?? null
     if (firstError) throw firstError
     db.prepare('UPDATE contacts_accounts SET error = NULL, last_sync = ? WHERE account_id = ?').run(
       Date.now(),

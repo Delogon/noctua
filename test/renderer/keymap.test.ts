@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { usePaper } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 import { useUiStore } from '@renderer/stores/ui'
 import { toast, useToast } from '@renderer/stores/toast'
 
@@ -14,6 +15,7 @@ type Handler = (event: KeyboardEvent) => void
 // it (an open override menu or a queued toast would otherwise leak across).
 beforeEach(() => {
   usePaper.setState(usePaper.getInitialState(), true)
+  useComposer.setState(useComposer.getInitialState(), true)
   useUiStore.setState(useUiStore.getInitialState(), true)
   useToast.setState(useToast.getInitialState(), true)
 })
@@ -52,7 +54,7 @@ describe('Keymap — Wartet-Ansicht', () => {
     const { installPaperKeymap } = await import('@renderer/keyboard/keymap')
     installPaperKeymap(() => [])
     usePaper.setState({ view: 'waiting', paletteOpen: false, helpOpen: false, onboarding: false })
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
   })
 
   afterEach(() => vi.unstubAllGlobals())
@@ -84,7 +86,7 @@ describe('Keymap — Wartet-Ansicht', () => {
 
   it('⌘D/⌘J im Posteingang bleiben beim Reply-Composer', () => {
     usePaper.setState({ view: 'inbox', mbox: 'inbox' })
-    usePaper.getState().setComp({ text: 'Entwurf' })
+    useComposer.getState().setComp({ text: 'Entwurf' })
     handler(fakeKey({ key: 'd', metaKey: true }))
     handler(fakeKey({ key: 'j', metaKey: true }))
     expect(dispatched.filter((d) => d.type === 'paper:waiting')).toHaveLength(0)
@@ -119,7 +121,7 @@ describe('Keymap — Antworten im Posteingang (r/a)', () => {
       helpOpen: false,
       onboarding: false
     })
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
   })
 
   afterEach(() => vi.unstubAllGlobals())
@@ -174,7 +176,7 @@ describe('Keymap — Esc in der Compose-Ansicht', () => {
     const { installPaperKeymap } = await import('@renderer/keyboard/keymap')
     installPaperKeymap(() => [])
     usePaper.setState({ view: 'compose', paletteOpen: false, helpOpen: false, onboarding: false })
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
   })
 
   afterEach(() => vi.unstubAllGlobals())
@@ -218,7 +220,7 @@ describe('Keymap — Z/⌘Z-Routing für die Toast-Queue', () => {
     const { installPaperKeymap } = await import('@renderer/keyboard/keymap')
     installPaperKeymap(() => [])
     usePaper.setState({ view: 'inbox', paletteOpen: false, helpOpen: false, onboarding: false })
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
     useToast.setState({ current: null, queue: [] })
   })
 
@@ -301,7 +303,7 @@ describe('Keymap — Kategorie-Override (Taste l, Design 3d)', () => {
       helpOpen: false,
       onboarding: false
     })
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
     useUiStore.setState({ overrideMenuOpen: false })
   })
 

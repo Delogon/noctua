@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { UserError } from '@shared/errors'
 import {
   DavClient,
   discoverCalDav,
@@ -41,18 +42,18 @@ function resolvePassword(db: Database.Database, req: DiscoverRequest): string {
   if (req.reuseMailPassword && req.mailAccountId !== undefined) {
     const mail = db.prepare('SELECT * FROM accounts WHERE id = ?').get(req.mailAccountId) as
       AccountRow | undefined
-    if (!mail) throw new Error('Konto nicht gefunden')
+    if (!mail) throw new UserError('Konto nicht gefunden')
     if (mail.credential_type !== 'password' && mail.credential_type !== 'bridge') {
-      throw new Error(
+      throw new UserError(
         'Dieses Konto meldet sich über den Browser an – bitte gib für den Kalender ein App-Passwort ein'
       )
     }
     const secret = getSecret(accountSecretKey(mail.id))
-    if (!secret) throw new Error('Kein Passwort im Tresor für dieses Konto')
+    if (!secret) throw new UserError('Kein Passwort im Tresor für dieses Konto')
     return secret
   }
   const pw = cleanPassword(req.password ?? '')
-  if (!pw) throw new Error('Passwort fehlt')
+  if (!pw) throw new UserError('Passwort fehlt')
   return pw
 }
 
@@ -85,7 +86,7 @@ export function suggestFromMailAccount(
 ): { username: string; serverInput: string; canReusePassword: boolean } {
   const mail = db.prepare('SELECT * FROM accounts WHERE id = ?').get(mailAccountId) as
     AccountRow | undefined
-  if (!mail) throw new Error('Konto nicht gefunden')
+  if (!mail) throw new UserError('Konto nicht gefunden')
   return {
     username: mail.email,
     serverInput: suggestCalDavServer(mail),
@@ -162,7 +163,7 @@ export async function addAccount(
 }
 
 export function updateAccountName(db: Database.Database, accountId: number, name: string): void {
-  if (!getCalAccount(db, accountId)) throw new Error('Kalender-Konto nicht gefunden')
+  if (!getCalAccount(db, accountId)) throw new UserError('Kalender-Konto nicht gefunden')
   db.prepare('UPDATE cal_accounts SET name = ? WHERE id = ?').run(name.trim(), accountId)
 }
 
@@ -173,9 +174,9 @@ export async function testAccount(
   deps: AccountDeps = {}
 ): Promise<{ calendarCount: number; autoSchedule: boolean }> {
   const account = getCalAccount(db, accountId)
-  if (!account) throw new Error('Kalender-Konto nicht gefunden')
+  if (!account) throw new UserError('Kalender-Konto nicht gefunden')
   const password = getSecret(calSecretKey(accountId))
-  if (!password) throw new Error('Kein Passwort im Tresor')
+  if (!password) throw new UserError('Kein Passwort im Tresor')
   const client = new DavClient({ username: account.username, password, fetch: deps.fetch })
   const calendars = await listCalendars(client, account.home_url)
   return { calendarCount: calendars.length, autoSchedule: account.auto_schedule === 1 }
@@ -189,9 +190,9 @@ export async function updateAccountPassword(
   deps: AccountDeps = {}
 ): Promise<void> {
   const account = getCalAccount(db, accountId)
-  if (!account) throw new Error('Kalender-Konto nicht gefunden')
+  if (!account) throw new UserError('Kalender-Konto nicht gefunden')
   const password = cleanPassword(rawPassword)
-  if (!password) throw new Error('Passwort fehlt')
+  if (!password) throw new UserError('Passwort fehlt')
   const client = new DavClient({ username: account.username, password, fetch: deps.fetch })
   await listCalendars(client, account.home_url)
   setSecret(calSecretKey(accountId), password)

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useSendState, echoConfirmedBy, type SentEcho } from '@renderer/stores/send'
 import type { ThreadListItem } from '@shared/types'
 import { usePaper } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 import { useToast } from '@renderer/stores/toast'
 
 const NOW = new Date('2026-07-15T12:00:00').getTime()
@@ -147,7 +148,7 @@ describe('Aufgeschobene Archivierung (Antworten)', () => {
     invokeMock.mockResolvedValue({ ok: true })
     vi.stubGlobal('window', { noctua: { invoke: invokeMock, on: vi.fn() } })
     usePaper.setState({ hiddenThreads: new Set(), selThreadKey: null, view: 'compose' })
-    usePaper.getState().resetComp()
+    useComposer.getState().resetComp()
   })
 
   afterEach(() => vi.unstubAllGlobals())
@@ -196,12 +197,13 @@ describe('Aufgeschobene Archivierung (Antworten)', () => {
     await useSendState.getState().cancel(22)
 
     const paper = usePaper.getState()
+    const composer = useComposer.getState()
     expect(paper.hiddenThreads.has('tk-2')).toBe(false)
     expect(paper.selThreadKey).toBe('tk-2')
     expect(paper.view).toBe('inbox')
-    expect(paper.comp.threadKey).toBe('tk-2')
-    expect(paper.comp.text).toBe('Hallo Heike,\npasst.')
-    expect(paper.comp.mode).toBe('ready')
+    expect(composer.comp.threadKey).toBe('tk-2')
+    expect(composer.comp.text).toBe('Hallo Heike,\npasst.')
+    expect(composer.comp.mode).toBe('ready')
     // It was never archived
     expect(invokeMock).not.toHaveBeenCalledWith(
       'messages:action',

@@ -12,7 +12,7 @@ import {
   isExpired,
   refreshOwnKeyExpiry
 } from '@main/pgp/keystore'
-import { openSecureSource, parseSecureMail } from '@main/pgp/process'
+import { openSecureSource, parseSecureMail } from '@main/mail-security'
 import { closeTestDb, createTestDb } from '../helpers/db'
 
 /** A correspondent ("Anna") with her own key pair, outside Noctua. */

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { UserError } from '@shared/errors'
 import type { FreeBusyResult } from '@shared/invitation-types'
 import { getSecret } from '../auth/secrets'
 import { getDb } from '../db'
@@ -58,6 +59,22 @@ export interface SelfBusyInput {
  * events, TRANSPARENT (free) ones and those I declined; TENTATIVE
  * (status or PARTSTAT) counts as BUSY-TENTATIVE.
  */
+interface ParsedObjectCache {
+  vtz: ReturnType<typeof vtimezonesOf>
+  master: ReturnType<typeof splitComponents>['master']
+  overrides: ReturnType<typeof splitComponents>['overrides']
+}
+
+function parseCachedObject(ics: string): ParsedObjectCache | null {
+  try {
+    const root = parseCalendar(ics)
+    const { master, overrides } = splitComponents(root, 'vevent')
+    return { vtz: vtimezonesOf(root), master, overrides }
+  } catch {
+    return null
+  }
+}
+
 export function selfBusy(input: SelfBusyInput, db: Database.Database = getDb()): BusyInterval[] {
   if (!(input.rangeEnd > input.rangeStart)) return []
   const range = Math.min(input.rangeEnd, input.rangeStart + MAX_RANGE_MS * 3)
@@ -71,7 +88,7 @@ export function selfBusy(input: SelfBusyInput, db: Database.Database = getDb()):
   const mine = myAddresses(db)
   const events = listEvents({ rangeStart: input.rangeStart, rangeEnd: range, calendarIds }, db)
   const zone = systemTimeZone()
-  const cache = new Map<number, { ics: string } | null>()
+  const cache = new Map<number, ParsedObjectCache | null>()
   const out: BusyInterval[] = []
   for (const e of events) {
     if (e.status === 'CANCELLED' || e.objectId === input.excludeObjectId) continue
@@ -79,12 +96,12 @@ export function selfBusy(input: SelfBusyInput, db: Database.Database = getDb()):
     if (cached === undefined) {
       const row = db.prepare('SELECT ics FROM cal_objects WHERE id = ?').get(e.objectId) as
         { ics: string } | undefined
-      cached = row ?? null
+      cached = row ? parseCachedObject(row.ics) : null
       cache.set(e.objectId, cached)
     }
     let tentative = e.status === 'TENTATIVE'
     if (cached) {
-      const flags = occurrenceFlags(cached.ics, e.recurrenceId, mine)
+      const flags = occurrenceFlags(cached, e.recurrenceId, mine)
       if (flags.transparent || flags.declined) continue
       tentative = tentative || flags.tentative
     }
@@ -107,18 +124,15 @@ export function selfBusy(input: SelfBusyInput, db: Database.Database = getDb()):
 }
 
 function occurrenceFlags(
-  ics: string,
+  cached: ParsedObjectCache,
   recurrenceId: string | null,
   mine: ReadonlySet<string>
 ): { transparent: boolean; declined: boolean; tentative: boolean } {
   try {
-    const root = parseCalendar(ics)
-    const vtz = vtimezonesOf(root)
-    const { master, overrides } = splitComponents(root, 'vevent')
     const comp =
-      (recurrenceId && overrides.find((o) => ridKey(o, vtz) === recurrenceId)) ||
-      master ||
-      overrides[0]
+      (recurrenceId && cached.overrides.find((o) => ridKey(o, cached.vtz) === recurrenceId)) ||
+      cached.master ||
+      cached.overrides[0]
     if (!comp) return { transparent: false, declined: false, tentative: false }
     const transp = String(comp.getFirstPropertyValue('transp') ?? '').toUpperCase()
     const me = findMyAttendee(readAttendees(comp), mine)
@@ -187,10 +201,10 @@ export async function queryFreeBusy(
 ): Promise<FreeBusyResult[]> {
   const { rangeStart, rangeEnd } = query
   if (!(rangeEnd > rangeStart) || rangeEnd - rangeStart > MAX_RANGE_MS) {
-    throw new Error('Ungültiger Zeitraum (maximal 62 Tage)')
+    throw new UserError('Ungültiger Zeitraum (maximal 62 Tage)')
   }
   const account = getCalAccount(db, query.accountId)
-  if (!account) throw new Error('Kalender-Konto nicht gefunden')
+  if (!account) throw new UserError('Kalender-Konto nicht gefunden')
   const mine = myAddresses(db)
   const emails: string[] = []
   for (const raw of query.attendees) {

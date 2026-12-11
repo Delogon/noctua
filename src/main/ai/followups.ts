@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
+import { mapConcurrent } from '../util/async'
 import type { PushFn } from '@shared/ipc-contract'
 import { getSetting } from '../db'
 import { syncEngine } from '../sync/engine'
@@ -195,6 +196,11 @@ export class FollowupRadar {
       .all(maxAge, cutoff, allowEncrypted, CHECK_BATCH) as CandidateRow[]
 
     let changed = false
+    const aiCandidates: CandidateRow[] = []
+    const insertFollowup = db.prepare(
+      `INSERT OR IGNORE INTO followups (message_id, thread_key, state, expects_reply, checked_at)
+       VALUES (?, ?, ?, ?, ?)`
+    )
     for (const candidate of candidates) {
       // Skip pure self-mails (tests, notes to oneself)
       const ownEmail = candidate.account_email.toLowerCase()
@@ -208,19 +214,19 @@ export class FollowupRadar {
       }
       const foreign = recipients.filter((r) => r !== ownEmail)
       if (foreign.length === 0) {
-        db.prepare(
-          `INSERT OR IGNORE INTO followups (message_id, thread_key, state, expects_reply, checked_at)
-           VALUES (?, ?, 'dismissed', 0, ?)`
-        ).run(candidate.id, candidate.thread_key, now)
+        insertFollowup.run(candidate.id, candidate.thread_key, 'dismissed', 0, now)
         continue
       }
+      aiCandidates.push(candidate)
+    }
 
-      const expects = await this.checkExpectsReply(candidate)
+    const verdicts = await mapConcurrent(aiCandidates, 3, async (candidate) => ({
+      candidate,
+      expects: await this.checkExpectsReply(candidate)
+    }))
+    for (const { candidate, expects } of verdicts) {
       if (expects === null) continue
-      db.prepare(
-        `INSERT OR IGNORE INTO followups (message_id, thread_key, state, expects_reply, checked_at)
-         VALUES (?, ?, ?, ?, ?)`
-      ).run(
+      insertFollowup.run(
         candidate.id,
         candidate.thread_key,
         expects ? 'waiting' : 'dismissed',
@@ -372,6 +378,13 @@ export class FollowupRadar {
       messageId
     )
     this.push('followups:changed', {})
+  }
+
+  saveNudge(messageId: number, draft: string): void {
+    this.db!.prepare('UPDATE followups SET nudge_draft = ? WHERE message_id = ?').run(
+      draft,
+      messageId
+    )
   }
 
   dismiss(messageId: number): void {

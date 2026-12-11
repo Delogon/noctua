@@ -15,11 +15,12 @@ const { fakeAppleTriage, fakeAppleGate, fakeAppleStatus } = vi.hoisted(() => ({
   fakeAppleStatus: vi.fn(async () => ({ state: 'available' as const, detail: null }))
 }))
 
-vi.mock('@main/ai/openrouter', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@main/ai/openrouter')>()
+vi.mock('@main/ai/providers/registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@main/ai/providers/registry')>()
   return {
     ...actual,
-    getTriageProvider: () => 'apple' as const
+    getTaskProfileId: (task: string, db?: Database.Database) =>
+      task === 'triage' ? 'apple' : actual.getTaskProfileId(task as 'draft', db)
   }
 })
 

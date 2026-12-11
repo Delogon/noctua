@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { STRINGS } from '@renderer/i18n/strings'
+import { DE_STRINGS } from '@renderer/i18n/locales/de'
+import { EN_STRINGS } from '@renderer/i18n/locales/en'
 import { CALENDAR_STRINGS } from '@renderer/i18n/domains/calendar'
 import { MAIL_STRINGS } from '@renderer/i18n/domains/mail'
 import { ONBOARDING_STRINGS } from '@renderer/i18n/domains/onboarding'
@@ -47,6 +49,11 @@ describe('String-Tabelle: Vollständigkeit', () => {
       }
     }
     expect(sum).toBe(entries.length)
+  })
+
+  it('locales/de.ts und locales/en.ts stimmen exakt mit STRINGS überein', () => {
+    expect(DE_STRINGS).toEqual(Object.fromEntries(entries.map(([k, v]) => [k, v.de])))
+    expect(EN_STRINGS).toEqual(Object.fromEntries(entries.map(([k, v]) => [k, v.en])))
   })
 
   it('jeder Eintrag hat nicht-leeres en und de', () => {

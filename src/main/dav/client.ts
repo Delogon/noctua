@@ -1,3 +1,4 @@
+import { UserError } from '@shared/errors'
 import { assertSecureUrl, sameOrigin } from './url'
 import { parseXml, XmlParseError, type XmlNode } from './xml'
 import { parseMultistatus, type Multistatus } from './multistatus'
@@ -10,7 +11,7 @@ import { parseMultistatus, type Multistatus } from './multistatus'
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
-export class DavError extends Error {
+export class DavError extends UserError {
   constructor(message: string) {
     super(message)
     this.name = 'DavError'

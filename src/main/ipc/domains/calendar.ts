@@ -6,7 +6,6 @@ import {
   removeAccount as removeCalendarAccount,
   suggestFromMailAccount,
   testAccount as testCalendarAccount,
-  updateAccountName as renameCalendarAccount,
   updateAccountPassword as updateCalendarPassword
 } from '../../calendar/accounts'
 import { defaultEditContext } from '../../calendar/edit'
@@ -61,11 +60,6 @@ export const calendarHandlers: CalendarHandlers = {
   },
 
   'calendar:accounts:add': async (input) => addCalendarAccount(getDb(), input),
-
-  'calendar:accounts:update': ({ accountId, name }) => {
-    renameCalendarAccount(getDb(), accountId, name)
-    return { ok: true }
-  },
 
   'calendar:accounts:updatePassword': async ({ accountId, password }) => {
     await updateCalendarPassword(getDb(), accountId, password)

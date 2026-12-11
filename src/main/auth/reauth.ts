@@ -1,10 +1,12 @@
+import { UserError } from '@shared/errors'
+
 /**
  * Detection of "sign-in required" errors for OAuth accounts. A reconnect loop
  * does not help with a revoked or expired refresh token — the sync engine
  * maps such errors to the `needs-reauth` state (see isAuthFailure in
  * account-syncer.ts), and the UI then offers "Sign in again".
  */
-export class ReauthRequiredError extends Error {
+export class ReauthRequiredError extends UserError {
   readonly needsReauth = true
   constructor(message: string) {
     super(message)

@@ -493,7 +493,7 @@ export function IntelSheet(): React.JSX.Element {
       toast.info(t('toastKeyInvalid'))
       return
     }
-    void invoke('secrets:set', { key: 'openrouter.apiKey', value: k }).then(() => {
+    void invoke('ai:profiles:setKey', { id: 'openrouter', key: k }).then(() => {
       setKey('')
       toast.info(t('toastKeySaved'))
       void queryClient.invalidateQueries({ queryKey: ['ai'] })

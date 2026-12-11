@@ -13,380 +13,25 @@ import { calSecretKey, newObjectHref, upsertObject } from '../calendar/repo'
 import { upsertContact } from '../contacts/repo'
 import { buildTodoIcs, fieldsHash, taskUid } from '../tasks/todo'
 import { createProfile, setProfileKey, setTaskAssignment } from '../ai/providers/registry'
+import {
+  buildDemoMime,
+  DAY,
+  dayOf,
+  DEMO_EMAIL,
+  demoMails,
+  demoScheduleResponse,
+  HOUR,
+  pad,
+  TZ,
+  weekStart
+} from './demo-seed-data'
 
-/**
- * Dev-only demo data (NOCTUA_DEMO_SEED=1) for screenshots and visual QA.
- * Runs exclusively in dev mode (isDev) and only on an empty DB; none of this
- * is reachable from the production bundle (called in index.ts behind
- * `isDev`, via dynamic import there). No servers are contacted:
- * the caller starts neither IMAP nor CalDAV sync for demo accounts.
- *
- *   NOCTUA_DEMO_SEED=1        create data (idempotent)
- *   NOCTUA_DEMO_LOCAL_ONLY=1  additionally turn on "Local only" (off otherwise)
- *   NOCTUA_DEMO_LANG=de|en    UI language (default en)
- *   NOCTUA_DEMO_ONBOARDING=1  leave onboarding open (for the org profiles shot)
- *
- * Uses the real paths where possible (parseMail → upsertEnvelope → storeBody →
- * storeInvitations, createEventIcs/updateIcs → upsertObject, profile registry),
- * so the data is as consistent as that of real accounts.
- */
-
-export const DEMO_EMAIL = 'nora.brandt@acme-corp.example'
+export { DEMO_EMAIL }
 
 export function demoSeedRequested(): boolean {
   return isDev && process.env.NOCTUA_DEMO_SEED === '1'
 }
 
-const HOUR = 3_600_000
-const DAY = 24 * HOUR
-
-const pad = (n: number): string => String(n).padStart(2, '0')
-
-/** Local wall-clock time (process TZ; the launcher sets TZ=Europe/Berlin). */
-function wallOf(ms: number): string {
-  const d = new Date(ms)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`
-}
-const dayOf = (ms: number): string => wallOf(ms).slice(0, 10)
-
-/** Monday 00:00 of the current week. */
-function weekStart(now: number): number {
-  const d = new Date(now)
-  d.setHours(0, 0, 0, 0)
-  const dow = (d.getDay() + 6) % 7
-  return d.getTime() - dow * DAY
-}
-
-const TZ = 'Europe/Berlin'
-
-// --- Mail ------------------------------------------------------------------------------------
-
-interface DemoMail {
-  folder: 'inbox' | 'sent' | 'spam'
-  /** Age in minutes (date = now − ageMin) */
-  ageMin: number
-  from: [string, string]
-  to?: string
-  subject: string
-  messageId: string
-  inReplyTo?: string
-  text?: string
-  html?: string
-  extraHeaders?: string[]
-  /** complete MIME parts (e.g. text/calendar) instead of text/html */
-  calendar?: string
-  attachment?: { name: string; type: string; size: number }
-  seen?: boolean
-  flagged?: boolean
-  ai?: {
-    category: string
-    priority: number
-    summary: string
-    needsReply?: boolean
-    actions?: Array<{ title: string; due: string | null }>
-  }
-}
-
-const rfcDate = (ms: number): string => new Date(ms).toUTCString().replace('GMT', '+0000')
-
-/** Builds an RFC 822 message; parseMail resolves the structure just as on a real fetch. */
-function buildMime(m: DemoMail, to: string, now: number): string {
-  const head = [
-    `From: "${m.from[0]}" <${m.from[1]}>`,
-    `To: ${to}`,
-    `Subject: ${m.subject}`,
-    `Date: ${rfcDate(now - m.ageMin * 60_000)}`,
-    `Message-ID: <${m.messageId}>`,
-    ...(m.inReplyTo ? [`In-Reply-To: <${m.inReplyTo}>`, `References: <${m.inReplyTo}>`] : []),
-    ...(m.extraHeaders ?? []),
-    'MIME-Version: 1.0'
-  ]
-  const text = m.text ?? 'This message needs an HTML-capable mail client.'
-  const alt = (parts: string[]): string[] => {
-    const b = '=_alt_' + m.messageId.length
-    return [
-      `Content-Type: multipart/alternative; boundary="${b}"`,
-      '',
-      ...parts.flatMap((p) => [`--${b}`, p, '']),
-      `--${b}--`
-    ]
-  }
-  const plain = ['Content-Type: text/plain; charset=utf-8', '', text].join('\r\n')
-  const htmlPart = m.html
-    ? ['Content-Type: text/html; charset=utf-8', '', m.html].join('\r\n')
-    : null
-  const calPart = m.calendar
-    ? [
-        'Content-Type: text/calendar; charset=utf-8; method=REQUEST',
-        'Content-Transfer-Encoding: 7bit',
-        '',
-        m.calendar
-      ].join('\r\n')
-    : null
-  const alternatives = [plain, ...(htmlPart ? [htmlPart] : []), ...(calPart ? [calPart] : [])]
-  let body: string[]
-  if (m.attachment) {
-    const outer = '=_mix_' + m.messageId.length
-    const data = Buffer.alloc(Math.min(m.attachment.size, 2048), 'x').toString('base64')
-    body = [
-      `Content-Type: multipart/mixed; boundary="${outer}"`,
-      '',
-      `--${outer}`,
-      ...alt(alternatives),
-      '',
-      `--${outer}`,
-      `Content-Type: ${m.attachment.type}; name="${m.attachment.name}"`,
-      `Content-Disposition: attachment; filename="${m.attachment.name}"`,
-      'Content-Transfer-Encoding: base64',
-      '',
-      data,
-      `--${outer}--`
-    ]
-  } else if (alternatives.length > 1) {
-    body = alt(alternatives)
-  } else {
-    body = ['Content-Type: text/plain; charset=utf-8', '', text]
-  }
-  return [...head, ...body].join('\r\n')
-}
-
-const NEWSLETTER_HTML = `<!DOCTYPE html>
-<html><head><style>body{background:#ff00ff}</style></head>
-<body style="margin:0;padding:0;background-color:#f3efe6;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f3efe6;">
- <tr><td align="center" style="padding:24px 12px;">
-  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#ffffff;border:1px solid #d9d2c3;">
-   <tr><td style="padding:22px 28px 8px;font-family:Georgia,'Times New Roman',serif;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#8a3b12;">The Weekly Dispatch &middot; Issue 214</td></tr>
-   <tr><td style="padding:0 28px 14px;font-family:Georgia,serif;font-size:30px;line-height:1.15;color:#1b1b1b;"><strong>Why small teams ship faster than big ones</strong></td></tr>
-   <tr><td style="padding:0 28px;"><img src="https://images.weeklydispatch.example/issue-214/hero.jpg" width="544" height="260" alt="A desk with a typewriter" style="display:block;width:100%;height:auto;border:0;background:#e5dfd1;"></td></tr>
-   <tr><td style="padding:18px 28px 6px;font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#333333;">
-     Good morning,<br><br>
-     This week we look at <span style="color:#b8431e;font-weight:bold;">three habits</span> that keep product teams fast: short feedback loops, written decisions and boring infrastructure. We also visited a print shop that still sets type by hand.
-   </td></tr>
-   <tr><td style="padding:10px 28px;font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#333333;">
-     <a href="https://weeklydispatch.example/issue-214/feedback-loops" style="color:#0b57d0;">Read: Feedback loops, measured in hours</a><br>
-     <a href="https://weeklydispatch.example/issue-214/decisions" style="color:#0b57d0;text-decoration:underline;">Read: The one-page decision record</a>
-   </td></tr>
-   <tr><td align="left" style="padding:12px 28px 22px;">
-     <a href="https://weeklydispatch.example/subscribe/pro" style="display:inline-block;background:#1b1b1b;color:#ffffff;font-family:Helvetica,Arial,sans-serif;font-size:14px;padding:11px 20px;text-decoration:none;border-radius:4px;">Upgrade to Dispatch Pro</a>
-   </td></tr>
-   <tr><td style="padding:0 28px 14px;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#555555;background:#faf7f0;">
-     <p style="margin:12px 0;">Your reading list sync is waiting: <a href="https://tracking.weeklydispatch.example/r/8f2c" style="color:#0b57d0;">https://weeklydispatch.example/account</a></p>
-   </td></tr>
-   <tr><td style="padding:14px 28px 22px;font-family:Helvetica,Arial,sans-serif;font-size:11px;line-height:1.5;color:#8a8a8a;border-top:1px solid #e6e0d2;">
-     You receive this newsletter because you subscribed at weeklydispatch.example.<br>
-     <a href="https://weeklydispatch.example/unsubscribe" style="color:#8a8a8a;">Unsubscribe</a> &middot; <a href="https://weeklydispatch.example/prefs" style="color:#8a8a8a;">Preferences</a>
-   </td></tr>
-  </table>
- </td></tr>
-</table>
-<img src="https://tracking.weeklydispatch.example/open.gif?u=8f2c" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;">
-</body></html>`
-
-const PHISH_HTML = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;line-height:1.5;">
-<p>Dear customer,</p>
-<p>we noticed an unusual sign-in to your account. Please confirm your details within 24 hours:</p>
-<p><a href="https://login-secure.verify-account.example.net/session?id=4412">https://www.harbour-savings.example/account/confirm</a></p>
-<p>If you did not request this, you can safely ignore this message. For questions see our
-<a href="https://www.harbour-savings.example/help">help centre</a>.</p>
-<p>Regards,<br>Customer Service</p></div>`
-
-const SHIPPING_HTML = `<div style="font-family:'Helvetica Neue',Arial,sans-serif;max-width:560px;margin:0 auto;color:#222;">
-<h2 style="font-weight:600;margin:0 0 8px;">Your order is on its way</h2>
-<p style="margin:0 0 14px;color:#555;">Order #A-20931 &middot; Arrives Thursday</p>
-<img src="https://cdn.parcelhub.example/orders/20931/item.jpg" width="160" height="160" alt="Notebook, A5 dotted" style="float:left;margin:0 14px 8px 0;border-radius:6px;">
-<p style="margin:0 0 6px;"><strong>Notebook, A5 dotted</strong> &times; 3</p>
-<p style="margin:0 0 6px;">Carrier: ParcelHub Express</p>
-<p style="clear:both;margin:14px 0;"><a href="https://parcelhub.example/track/PH88123" style="color:#0b57d0;">Track your parcel</a></p>
-</div>`
-
-function inviteIcs(now: number): string {
-  const ws = weekStart(now)
-  const start = ws + 3 * DAY + 15 * HOUR // Thu 15:00
-  const end = start + HOUR
-  const f = (ms: number): string => wallOf(ms).replace(/[-:]/g, '')
-  return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Acme Partners//Calendar//EN',
-    'METHOD:REQUEST',
-    'BEGIN:VEVENT',
-    'UID:kickoff-2026-demo@acme-partners.example',
-    `DTSTAMP:${new Date(now - 3 * HOUR).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`,
-    `DTSTART;TZID=${TZ}:${f(start)}`,
-    `DTEND;TZID=${TZ}:${f(end)}`,
-    'SEQUENCE:0',
-    'SUMMARY:Project kickoff: Harbour redesign',
-    'LOCATION:Acme Partners HQ\\, Room 4.12 (or Zoom)',
-    'DESCRIPTION:Agenda: goals and scope\\, timeline\\, roles. Please bring your\\n questions about the budget draft.',
-    'ORGANIZER;CN=Marta Lindqvist:mailto:marta.lindqvist@acme-partners.example',
-    `ATTENDEE;CN=Nora Brandt;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${DEMO_EMAIL}`,
-    'ATTENDEE;CN=Jonas Weber;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED:mailto:jonas.weber@acme-corp.example',
-    'ATTENDEE;CN=Priya Nair;ROLE=OPT-PARTICIPANT;PARTSTAT=TENTATIVE:mailto:priya.nair@acme-partners.example',
-    'END:VEVENT',
-    'END:VCALENDAR',
-    ''
-  ].join('\r\n')
-}
-
-function demoMails(now: number): DemoMail[] {
-  return [
-    {
-      folder: 'inbox',
-      ageMin: 25,
-      from: ['The Weekly Dispatch', 'news@weeklydispatch.example'],
-      subject: 'Why small teams ship faster than big ones',
-      messageId: 'dispatch-214@weeklydispatch.example',
-      text: 'The Weekly Dispatch, Issue 214. Why small teams ship faster than big ones. Read online: https://weeklydispatch.example/issue-214',
-      html: NEWSLETTER_HTML,
-      extraHeaders: [
-        'List-Unsubscribe: <https://weeklydispatch.example/unsubscribe>',
-        'List-Unsubscribe-Post: List-Unsubscribe=One-Click'
-      ],
-      ai: {
-        category: 'newsletter',
-        priority: 1,
-        summary: 'Weekly essay on why small teams ship faster: feedback loops, written decisions.'
-      }
-    },
-    {
-      folder: 'inbox',
-      ageMin: 70,
-      from: ['Marta Lindqvist', 'marta.lindqvist@acme-partners.example'],
-      subject: 'Invitation: Project kickoff: Harbour redesign',
-      messageId: 'kickoff-invite@acme-partners.example',
-      text: 'Marta Lindqvist invited you to Project kickoff: Harbour redesign on Thursday at 15:00.',
-      calendar: inviteIcs(now),
-      ai: {
-        category: 'work',
-        priority: 4,
-        summary: 'Marta invites you to the Harbour redesign kickoff on Thursday 15:00.'
-      }
-    },
-    {
-      folder: 'inbox',
-      ageMin: 140,
-      from: ['Jonas Weber', 'jonas.weber@acme-corp.example'],
-      subject: 'Q4 budget draft: please review by Friday',
-      messageId: 'budget-q4-1@acme-corp.example',
-      text: 'Hi Nora,\n\nattached is the first draft of the Q4 budget. Could you check the marketing lines and the contractor estimates before Friday noon? I need your sign-off to send it to finance.\n\nThe open points are on page 3.\n\nThanks,\nJonas',
-      attachment: { name: 'Q4-budget-draft.pdf', type: 'application/pdf', size: 482_113 },
-      flagged: true,
-      ai: {
-        category: 'work',
-        priority: 5,
-        summary: 'Jonas needs your review of the Q4 budget draft by Friday noon.',
-        needsReply: true,
-        actions: [
-          { title: 'Review Q4 budget draft (marketing + contractors)', due: dayOf(now + 3 * DAY) }
-        ]
-      }
-    },
-    {
-      folder: 'inbox',
-      ageMin: 260,
-      from: ['Harbour Savings Service', 'service@harbour-savings-alerts.example'],
-      subject: 'Action required: confirm your account details',
-      messageId: 'alert-4412@harbour-savings-alerts.example',
-      text: 'Please confirm your account details: https://www.harbour-savings.example/account/confirm',
-      html: PHISH_HTML,
-      ai: {
-        category: 'notifications',
-        priority: 2,
-        summary: 'Account confirmation request; the link text does not match its target.'
-      }
-    },
-    {
-      folder: 'inbox',
-      ageMin: 330,
-      from: ['Lena Fischer', 'lena.fischer@acme-corp.example'],
-      subject: 'Offsite logistics',
-      messageId: 'offsite-1@acme-corp.example',
-      text: 'Hi all,\n\nI booked the venue for the offsite (Thu to Sat). Can everyone tell me about dietary requirements by Wednesday?\n\nLena',
-      seen: true,
-      ai: {
-        category: 'work',
-        priority: 3,
-        summary: 'Lena asks for dietary requirements for the offsite by Wednesday.'
-      }
-    },
-    {
-      folder: 'inbox',
-      ageMin: 300,
-      from: ['Jonas Weber', 'jonas.weber@acme-corp.example'],
-      subject: 'Re: Offsite logistics',
-      messageId: 'offsite-2@acme-corp.example',
-      inReplyTo: 'offsite-1@acme-corp.example',
-      text: 'Vegetarian for me, thanks! Also: can we start an hour later on Thursday? The train gets in at 10.',
-      seen: true,
-      ai: {
-        category: 'work',
-        priority: 2,
-        summary: 'Jonas is vegetarian and asks for a later start on Thursday.'
-      }
-    },
-    {
-      folder: 'sent',
-      ageMin: 280,
-      from: ['Nora Brandt', DEMO_EMAIL],
-      to: 'Lena Fischer <lena.fischer@acme-corp.example>',
-      subject: 'Re: Offsite logistics',
-      messageId: 'offsite-3@acme-corp.example',
-      inReplyTo: 'offsite-2@acme-corp.example',
-      text: 'Hi Lena,\n\nno dietary requirements on my side. A later start on Thursday works for me too.\n\nNora',
-      seen: true
-    },
-    {
-      folder: 'inbox',
-      ageMin: 600,
-      from: ['ParcelHub', 'orders@parcelhub.example'],
-      subject: 'Your order #A-20931 has shipped',
-      messageId: 'ship-20931@parcelhub.example',
-      text: 'Your order #A-20931 has shipped. Track: https://parcelhub.example/track/PH88123',
-      html: SHIPPING_HTML,
-      ai: {
-        category: 'transactional',
-        priority: 2,
-        summary: 'Order #A-20931 shipped, arriving Thursday.'
-      }
-    },
-    {
-      folder: 'inbox',
-      ageMin: 900,
-      from: ['Sven Aaltonen', 'sven@aaltonen.example'],
-      subject: 'Weekend plans?',
-      messageId: 'weekend-1@aaltonen.example',
-      text: 'Hey Nora,\n\nare you around on Saturday? We could finally try the new climbing hall. Bring your harness, I can lend shoes.\n\nSven',
-      ai: {
-        category: 'personal',
-        priority: 3,
-        summary: 'Sven asks if you want to go climbing on Saturday.',
-        needsReply: true
-      }
-    },
-    {
-      folder: 'inbox',
-      ageMin: 1700,
-      from: ['CodeForge', 'notifications@codeforge.example'],
-      subject: '[harbour/web] CI failed on main (build #4821)',
-      messageId: 'cf-4821@codeforge.example',
-      text: 'The build for commit 3f9a1c2 on main failed. See the logs: https://codeforge.example/harbour/web/actions/runs/4821',
-      seen: true,
-      ai: { category: 'notifications', priority: 2, summary: 'CI build #4821 failed on main.' }
-    }
-  ]
-}
-
-/**
- * Dev-only synthetic inbox volume for the isolated foreground perf harness
- * (NOCTUA_PERF_SMOKE=1 + NOCTUA_PERF_SMOKE_THREADS=N, see scripts/perf-smoke.mjs).
- *
- * Rows only: every value is generated, no network, no real address, no account
- * credential. Its purpose is a mailbox of the size the renderer really lists
- * (`threads:list` limit is 300), with the same row-shape variety as real mail:
- * some rows carry an AI summary line, some are unread, some have a subject only,
- * so variable row heights are exercised instead of one uniform row.
- */
 function seedPerfSmokeInboxVolume(
   db: Database.Database,
   accountId: number,
@@ -434,7 +79,6 @@ function seedPerfSmokeInboxVolume(
     const res = upsertEnvelope(db, accountId, inboxFolderId, env)
     if (!res) continue
     inserted += 1
-    // Every third row has an AI summary line (taller row), like real triaged mail.
     if (i % 3 === 0) {
       insAnn.run(
         res.messageId,
@@ -488,7 +132,7 @@ async function seedMail(db: Database.Database, now: number): Promise<number> {
   let uid = 1
   for (const m of demoMails(now)) {
     const to = m.to ?? `Nora Brandt <${DEMO_EMAIL}>`
-    const parsed = await parseMail(Buffer.from(buildMime(m, to, now), 'utf8'))
+    const parsed = await parseMail(Buffer.from(buildDemoMime(m, to, now), 'utf8'))
     const date = now - m.ageMin * 60_000
     const env: EnvelopeData = {
       uid: uid++,
@@ -519,7 +163,6 @@ async function seedMail(db: Database.Database, now: number): Promise<number> {
     }
     const res = upsertEnvelope(db, acc, folderIds[m.folder], env)
     if (!res) continue
-    // storeBody also creates the invitation (storeInvitations) — real ingest path
     storeBody(db, res.messageId, parsed)
     if (m.ai) {
       insAnn.run(
@@ -533,7 +176,6 @@ async function seedMail(db: Database.Database, now: number): Promise<number> {
       )
     }
   }
-  // Isolated perf harness only: a mailbox of the size the renderer really lists.
   if (process.env.NOCTUA_PERF_SMOKE === '1') {
     const extra = Math.max(0, Math.min(2000, Number(process.env.NOCTUA_PERF_SMOKE_THREADS ?? 0)))
     if (extra > 0) {
@@ -543,15 +185,11 @@ async function seedMail(db: Database.Database, now: number): Promise<number> {
   return acc
 }
 
-// --- Calendar --------------------------------------------------------------------------------
-
 interface Ev {
   summary: string
-  /** Day relative to the start of the week (0 = Monday) */
   day: number
   from?: string
   to?: string
-  /** all-day: number of days (end exclusive) */
   allDayDays?: number
   endDay?: number
   location?: string
@@ -673,7 +311,6 @@ function seedCalendar(
     return { objectId, ics, href }
   }
 
-  // Recurring weekly (Mon) with an override in the following week
   const sync = add(work, {
     summary: 'Team sync',
     day: 0,
@@ -711,7 +348,6 @@ function seedCalendar(
     upsertObject(db, { calendarId: work, href: sync.href, etag: '"demo-sync"', ics: out.ics })
   }
 
-  // Today: upcoming events (for the rail agenda), relative to "now"
   const today = (new Date(now).getDay() + 6) % 7
   const nextHour = new Date(now)
   nextHour.setMinutes(0, 0, 0)
@@ -732,7 +368,6 @@ function seedCalendar(
     location: 'Dr. Albrecht, Hafenstr. 12'
   })
 
-  // Tuesday: three overlapping events
   add(work, { summary: 'Design review', day: 1, from: '10:00', to: '11:30', location: 'Room 2.04' })
   add(work, {
     summary: 'Customer call: Nordwind',
@@ -751,7 +386,6 @@ function seedCalendar(
   })
   add(work, { summary: '1:1 Anna', day: 1, from: '11:00', to: '11:45' })
 
-  // Wednesday: attendees, all-day
   add(work, {
     summary: 'Quarterly planning',
     day: 2,
@@ -770,8 +404,6 @@ function seedCalendar(
     alarms: true
   })
   add(personal, { summary: "Anna's birthday", day: 2, allDayDays: 1 })
-
-  // Thursday to Saturday: multi-day all-day + conflict with the invitation (Thu 15:00)
   add(work, { summary: 'Team offsite', day: 3, allDayDays: 3, location: 'Lakeside Lodge' })
   add(work, {
     summary: 'Workshop: onboarding flow',
@@ -780,7 +412,6 @@ function seedCalendar(
     to: '16:00',
     location: 'Room 3.01'
   })
-  // Friday night across midnight
   add(work, {
     summary: 'Release night',
     day: 4,
@@ -790,7 +421,6 @@ function seedCalendar(
     location: 'On call'
   })
   add(team, { summary: 'Public holiday (Berlin)', day: 7 + 4, allDayDays: 1 })
-  // Coming weeks for the month view
   add(work, { summary: 'Board meeting', day: 9, from: '09:00', to: '12:00', location: 'HQ' })
   add(personal, { summary: 'Train to Hamburg', day: 12, from: '08:12', to: '11:40' })
   add(work, { summary: 'Product demo', day: 15, from: '16:00', to: '17:00' })
@@ -801,11 +431,10 @@ function seedCalendar(
   return { tasksCal }
 }
 
-// --- Tasks -----------------------------------------------------------------------------------
-
 function seedTasks(db: Database.Database, now: number, accountId: number, tasksCal: number): void {
   const budget = db.prepare("SELECT id FROM messages WHERE subject LIKE 'Q4 budget%'").get() as
-    { id: number } | undefined
+    | { id: number }
+    | undefined
   const ins = db.prepare(
     `INSERT INTO tasks (source_kind, source_id, account_id, title, notes, due_date, status, created_at, completed_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -862,7 +491,6 @@ function seedTasks(db: Database.Database, now: number, accountId: number, tasksC
   add('manual', null, 'Order notebooks for the team', null, null)
   add('manual', null, 'Reply to Sven about climbing', null, null, 'done')
 
-  // Two-way sync: selected list + mappings (synced / pending / conflict)
   db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('tasks.caldavCalendar', ?)").run(
     String(tasksCal)
   )
@@ -884,7 +512,6 @@ function seedTasks(db: Database.Database, now: number, accountId: number, tasksC
       ics
     })
     if (mode === 'pending') {
-      // changed locally, server state older → hash differs
       map.run(
         r.id,
         tasksCal,
@@ -909,8 +536,6 @@ function seedTasks(db: Database.Database, now: number, accountId: number, tasksC
   link(4, 'conflict')
   link(6, 'synced')
 }
-
-// --- Contacts --------------------------------------------------------------------------------
 
 function seedContacts(db: Database.Database, now: number): void {
   const acc = (db.prepare('SELECT id FROM cal_accounts LIMIT 1').get() as { id: number }).id
@@ -959,8 +584,6 @@ function seedContacts(db: Database.Database, now: number): void {
   })
 }
 
-// --- AI profiles -----------------------------------------------------------------------------
-
 function seedAi(): void {
   setProfileKey('openrouter', 'sk-or-demo-0000')
   const ollama = createProfile({
@@ -973,15 +596,14 @@ function seedAi(): void {
   setTaskAssignment('draft', 'openrouter', 'anthropic/claude-sonnet-4.6')
 }
 
-// --- Entry point -----------------------------------------------------------------------------
-
 export async function seedDemoData(db: Database.Database): Promise<void> {
   if (!isDev) return
   installDemoFreeBusy()
   const lang = process.env.NOCTUA_DEMO_LANG === 'de' ? 'de' : 'en'
   const set = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
   const existing = db.prepare('SELECT id FROM accounts WHERE email = ?').get(DEMO_EMAIL) as
-    { id: number } | undefined
+    | { id: number }
+    | undefined
   if (!existing) {
     const now = Date.now()
     const mailAcc = await seedMail(db, now)
@@ -990,7 +612,6 @@ export async function seedDemoData(db: Database.Database): Promise<void> {
     seedContacts(db, now)
     seedAi()
     if (process.env.NOCTUA_DEMO_ONBOARDING === '1') {
-      // Onboarding pass: flow "already running" (account present, not completed) → step 2
       set.run('noctua.onboardingStarted', '1')
     } else {
       set.run('noctua.onboarded', '1')
@@ -998,80 +619,7 @@ export async function seedDemoData(db: Database.Database): Promise<void> {
     console.log('[demo] Demo-Daten angelegt')
   }
   set.run('ui.language', lang)
-  // Local only: selectable per run (state changes even on an existing DB)
   setLocalOnly(process.env.NOCTUA_DEMO_LOCAL_ONLY === '1')
-}
-
-// --- Demo-Free/Busy -----------------------------------------------------------------------------
-
-/**
- * The demo server (no network) answers free/busy requests to the scheduling outbox with
- * fixed patterns per attendee, so the availability strip in the editor shows something.
- * Marta (partner company) deliberately provides no information.
- */
-const DEMO_BUSY: Record<string, Array<[number, number, number[]?]>> = {
-  // [from, to, weekdays (0=Sun) — empty = all working days]
-  'jonas.weber@acme-corp.example': [
-    [9, 10.5],
-    [13, 14, [1, 3, 5]]
-  ],
-  'lena.fischer@acme-corp.example': [
-    [10, 12, [1, 3]],
-    [14.5, 16, [3]],
-    [15, 17, [2, 4]]
-  ],
-  'priya.nair@acme-partners.example': [
-    [8.5, 9.5],
-    [11, 12, [3]],
-    [16, 18, [1, 2, 3, 4]]
-  ]
-}
-
-function icsUtc(ms: number): string {
-  return new Date(ms).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
-}
-
-function demoScheduleResponse(recipients: string[], rangeStart: number, rangeEnd: number): string {
-  const parts: string[] = []
-  for (const email of recipients) {
-    const periods: string[] = []
-    const blocks = DEMO_BUSY[email]
-    if (blocks) {
-      const days = Math.ceil((rangeEnd - rangeStart) / 86_400_000)
-      for (let d = 0; d < days; d++) {
-        const day = new Date(rangeStart + d * 86_400_000)
-        const wd = day.getDay()
-        if (wd === 0 || wd === 6) continue
-        for (const [from, to, only] of blocks) {
-          if (only && !only.includes(wd)) continue
-          const a = rangeStart + d * 86_400_000 + from * 3_600_000
-          const b = rangeStart + d * 86_400_000 + to * 3_600_000
-          periods.push(`FREEBUSY;FBTYPE=BUSY:${icsUtc(a)}/${icsUtc(b)}`)
-        }
-      }
-      parts.push(`<C:response><C:recipient><D:href>mailto:${email}</D:href></C:recipient>
-<C:request-status>2.0;Success</C:request-status>
-<C:calendar-data>BEGIN:VCALENDAR
-VERSION:2.0
-METHOD:REPLY
-BEGIN:VFREEBUSY
-DTSTAMP:${icsUtc(Date.now())}
-DTSTART:${icsUtc(rangeStart)}
-DTEND:${icsUtc(rangeEnd)}
-ATTENDEE:mailto:${email}
-${periods.join('\n')}
-END:VFREEBUSY
-END:VCALENDAR
-</C:calendar-data></C:response>`)
-    } else {
-      parts.push(`<C:response><C:recipient><D:href>mailto:${email}</D:href></C:recipient>
-<C:request-status>3.7;Invalid Calendar User</C:request-status></C:response>`)
-    }
-  }
-  return `<?xml version="1.0" encoding="utf-8"?>
-<C:schedule-response xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
-${parts.join('\n')}
-</C:schedule-response>`
 }
 
 export function installDemoFreeBusy(): void {

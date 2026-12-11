@@ -1,6 +1,7 @@
 import { isDev } from '../dev-mode'
 import type Database from 'better-sqlite3-multiple-ciphers'
 import { z } from 'zod'
+import { UserError } from '@shared/errors'
 import { getSetting, setSetting } from '../db'
 import { budgetBlocks, resolveTask, taskBlockReason, type BlockReason } from './providers/registry'
 import { logUsage } from './budget'
@@ -141,7 +142,7 @@ ${UNTRUSTED_SYSTEM_NOTE}`
       '[style] unparsebare Antwort:',
       !isDev ? `${raw.length} Zeichen` : raw.slice(0, 400)
     )
-    throw new Error('Die Stil-Analyse hat kein JSON geliefert – bitte versuche es noch einmal')
+    throw new UserError('Die Stil-Analyse hat kein JSON geliefert – bitte versuche es noch einmal')
   }
   const profile = styleProfileSchema.parse(parsed)
   setSetting(styleKey(accountId), JSON.stringify(profile))
@@ -181,7 +182,7 @@ export async function relearnStyle(
   const blocked = taskBlockReason('draft')
   if (blocked) return { ok: false, reason: blocked }
   const resolved = resolveTask('draft')
-  if (resolved && budgetBlocks(db, resolved)) throw new Error('KI-Budget aufgebraucht')
+  if (resolved && budgetBlocks(db, resolved)) throw new UserError('KI-Budget aufgebraucht')
   const profile = await refreshStyleProfile(db, accountId)
   return profile ? { ok: true, reason: null } : { ok: false, reason: 'no-sent' }
 }

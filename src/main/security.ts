@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'url'
 import { resolve } from 'path'
 import { ZodError } from 'zod'
-import { ForbiddenKeyError } from '@shared/settings-keys'
+import { UserError } from '@shared/errors'
 
 /**
  * Pure security helpers of the main process (no Electron import, so they are
@@ -143,7 +143,8 @@ export function sanitizeIpcError(error: unknown, phase: 'input' | 'output' | 'ha
   if (error instanceof ZodError) {
     return new Error(phase === 'output' ? 'Ungültige Antwort' : 'Ungültige Anfrage')
   }
-  if (error instanceof ForbiddenKeyError) return new Error(error.message)
-  const message = error instanceof Error ? error.message : String(error)
-  return new Error(message.slice(0, 300) || 'Unbekannter Fehler')
+  if (error instanceof UserError) {
+    return new Error(error.message.slice(0, 300) || 'Unbekannter Fehler')
+  }
+  return new Error('Interner Fehler')
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { UserError } from '@shared/errors'
 import { deleteSecret, getSecret, hasSecret, setSecret } from '../../auth/secrets'
 import { getDb, getSetting, setSetting } from '../../db'
 import { isLocalOnly } from '../../privacy'
@@ -81,17 +82,17 @@ export function normalizeBaseUrl(raw: string): string {
   try {
     url = new URL(raw.trim())
   } catch {
-    throw new Error('Ungültige Basis-URL')
+    throw new UserError('Ungültige Basis-URL')
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('Basis-URL muss mit http:// oder https:// beginnen')
+    throw new UserError('Basis-URL muss mit http:// oder https:// beginnen')
   }
   return url.toString().replace(/\/+$/, '')
 }
 
 function cleanName(raw: string): string {
   const name = raw.trim().slice(0, 60)
-  if (!name) throw new Error('Name fehlt')
+  if (!name) throw new UserError('Name fehlt')
   return name
 }
 
@@ -129,7 +130,7 @@ export function updateProfile(
   db: Database.Database = getDb()
 ): AiProfile {
   const current = getProfile(id, db)
-  if (!current) throw new Error('Anbieter nicht gefunden')
+  if (!current) throw new UserError('Anbieter nicht gefunden')
   const builtin = current.preset === 'openrouter'
   if (current.managed) return current
   const next = {
@@ -161,9 +162,9 @@ export function deleteProfile(id: string, db: Database.Database = getDb()): void
   const current = getProfile(id, db)
   if (!current) return
   if (current.preset === 'openrouter')
-    throw new Error('Der OpenRouter-Anbieter kann nicht gelöscht werden')
+    throw new UserError('Der OpenRouter-Anbieter kann nicht gelöscht werden')
   if (current.managed)
-    throw new Error('Ein von der Organisation bereitgestellter Anbieter kann nicht gelöscht werden')
+    throw new UserError('Ein von der Organisation bereitgestellter Anbieter kann nicht gelöscht werden')
   db.transaction(() => {
     for (const task of TASKS) {
       if (getTaskProfileId(task, db) === id) {
@@ -188,14 +189,14 @@ export function deleteProfile(id: string, db: Database.Database = getDb()): void
 
 export function setProfileKey(id: string, key: string): void {
   const profile = getProfile(id)
-  if (!profile) throw new Error('Anbieter nicht gefunden')
+  if (!profile) throw new UserError('Anbieter nicht gefunden')
   setSecret(profileSecretKey(profile), key)
   clientCache.delete(id)
 }
 
 export function clearProfileKey(id: string): void {
   const profile = getProfile(id)
-  if (!profile) throw new Error('Anbieter nicht gefunden')
+  if (!profile) throw new UserError('Anbieter nicht gefunden')
   deleteSecret(profileSecretKey(profile))
   clientCache.delete(id)
 }
@@ -244,9 +245,9 @@ export function setTaskAssignment(task: AiTask, profileId: string, model: string
       return
     }
     const target = getProfile(profileId)
-    if (!target) throw new Error('Anbieter nicht gefunden')
+    if (!target) throw new UserError('Anbieter nicht gefunden')
     if (target.preset === 'openrouter') {
-      throw new Error(
+      throw new UserError(
         'Entscheidungsmodelle laufen nur auf lokalen Ollama-Servern, nicht über OpenRouter'
       )
     }
@@ -254,9 +255,9 @@ export function setTaskAssignment(task: AiTask, profileId: string, model: string
     setSetting(modelKey(task), model.trim())
     return
   }
-  if (profileId !== 'apple' && !getProfile(profileId)) throw new Error('Anbieter nicht gefunden')
+  if (profileId !== 'apple' && !getProfile(profileId)) throw new UserError('Anbieter nicht gefunden')
   if (profileId === 'apple' && task === 'draft') {
-    throw new Error('Apple On-Device ist nur für Vorsortierung und Diktat verfügbar')
+    throw new UserError('Apple On-Device ist nur für Vorsortierung und Diktat verfügbar')
   }
   if (task === 'triage') {
     setSetting('ai.triageProvider', profileId === 'apple' ? 'apple' : 'openrouter')
@@ -395,7 +396,7 @@ export function blockMessage(task: AiTask, reason: BlockReason): string {
 /** Like resolveTask, but throws with a clear message (for callers that answer the user). */
 export function requireTask(task: AiTask): ResolvedTask {
   const reason = taskBlockReason(task)
-  if (reason) throw new Error(blockMessage(task, reason))
+  if (reason) throw new UserError(blockMessage(task, reason))
   return resolveTask(task)!
 }
 
@@ -413,7 +414,7 @@ export function requireTaskWithBudget(
   budgetMessage = 'KI-Budget aufgebraucht'
 ): ResolvedTask {
   const resolved = requireTask(task)
-  if (budgetBlocks(db, resolved)) throw new Error(budgetMessage)
+  if (budgetBlocks(db, resolved)) throw new UserError(budgetMessage)
   return resolved
 }
 

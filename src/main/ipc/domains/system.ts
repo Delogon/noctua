@@ -1,18 +1,18 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { basename, join } from 'node:path'
+import { UserError } from '@shared/errors'
 import type { IpcHandlers } from '@shared/ipc-contract'
 import type { systemInvokeContract } from '@shared/ipc/system'
 import { stripTrackingParams } from '@shared/link-check'
 import {
-  assertSecretKey,
   assertSettingReadable,
   assertSettingValue,
   assertSettingWritable
 } from '@shared/settings-keys'
+import { listAccountNetworkInfo } from '../../accounts/service'
 import { embeddingIndexer, isEmbeddingModelCached } from '../../ai/embeddings'
 import { getTaskProfileId, listProfiles } from '../../ai/providers/registry'
 import { aiQueue } from '../../ai/queue'
-import { hasSecret, setSecret } from '../../auth/secrets'
 import { installDownloadedUpdate } from '../../auto-update'
 import { listAccounts as listCalendarAccounts } from '../../calendar/service'
 import { getDb, getSetting, setSetting } from '../../db'
@@ -25,7 +25,6 @@ import { encryptionRequired, keyserverHost, managedSettingKeys } from '../../org
 import { configuredKeyLookup } from '../../pgp/lookup'
 import { isLocalOnly, setLocalOnly } from '../../privacy'
 import { ensureStartupStage, reportInboxUsable } from '../../startup/stages'
-import { syncEngine } from '../../sync/engine'
 import { automaticChecksAllowed, checkForUpdates } from '../../updates'
 import { openExternalSafe } from '../../util/links'
 import { trafficLightPosition } from '../../window-chrome'
@@ -83,27 +82,12 @@ export const systemHandlers: SystemHandlers = {
   'settings:set': ({ key, value }) => {
     assertSettingWritable(key)
     // Fixed by the organization (org config `encryption.enforce`)
-    if (managedSettingKeys().includes(key)) throw new Error('Von deiner Organisation festgelegt')
+    if (managedSettingKeys().includes(key)) throw new UserError('Von deiner Organisation festgelegt')
     assertSettingValue(key, value)
     setSetting(key, value)
     // The native menu speaks the UI language
     if (key === 'ui.language') refreshAppMenu()
     return { ok: true }
-  },
-
-  'secrets:set': ({ key, value }) => {
-    assertSecretKey(key)
-    setSecret(key, value)
-    // Changed account credentials end needs-reauth (syncer re-reads)
-    void syncEngine
-      .credentialsChanged(key)
-      .catch((error) => console.warn('[sync] credentialsChanged:', error))
-    return { ok: true }
-  },
-
-  'secrets:exists': ({ key }) => {
-    assertSecretKey(key)
-    return { exists: hasSecret(key) }
   },
 
   'diagnostics:status': () => diagnostics.status(),
@@ -150,21 +134,7 @@ export const systemHandlers: SystemHandlers = {
   },
 
   'privacy:networkConnections': () => {
-    const accounts = (
-      getDb()
-        .prepare('SELECT email, credential_type, imap_host, smtp_host FROM accounts ORDER BY id')
-        .all() as Array<{
-        email: string
-        credential_type: string
-        imap_host: string
-        smtp_host: string
-      }>
-    ).map((a) => ({
-      email: a.email,
-      credentialType: a.credential_type,
-      imapHost: a.imap_host,
-      smtpHost: a.smtp_host
-    }))
+    const accounts = listAccountNetworkInfo(getDb())
     const localOnly = isLocalOnly()
     return {
       localOnly,

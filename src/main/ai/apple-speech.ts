@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { UserError } from '@shared/errors'
+import { appleHelperPath } from './apple-fm'
 
 /**
  * On-device dictation via macOS speech recognition (SpeechAnalyzer/SpeechTranscriber
@@ -16,9 +17,14 @@ import { app } from 'electron'
  */
 
 export type AppleSpeechErrorCode =
-  'unavailable' | 'assets-missing' | 'permission-denied' | 'failed' | 'timeout' | 'helper-missing'
+  | 'unavailable'
+  | 'assets-missing'
+  | 'permission-denied'
+  | 'failed'
+  | 'timeout'
+  | 'helper-missing'
 
-export class AppleSpeechError extends Error {
+export class AppleSpeechError extends UserError {
   constructor(
     readonly code: AppleSpeechErrorCode,
     message: string
@@ -31,17 +37,7 @@ const CHECK_TIMEOUT_MS = 15_000
 const TRANSCRIBE_TIMEOUT_MS = 180_000
 const INSTALL_TIMEOUT_MS = 600_000
 
-// Duplicated from apple-fm.ts (not exported there) — keep in sync when changing it.
-function helperPath(): string | null {
-  const candidates = [
-    join(process.resourcesPath ?? '', 'noctua-fm'),
-    join(app.getAppPath(), 'native', 'fm-helper', 'bin', 'noctua-fm')
-  ]
-  for (const candidate of candidates) {
-    if (candidate && existsSync(candidate)) return candidate
-  }
-  return null
-}
+const helperPath = appleHelperPath
 
 /** App language (`ui.language`: de/en/auto) → locale ID for recognition. */
 export function appleSpeechLocale(language: string | null | undefined): string {

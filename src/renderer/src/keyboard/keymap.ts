@@ -1,4 +1,5 @@
 import { usePaper } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 import { useUiStore } from '@renderer/stores/ui'
 import { useOwl } from '@renderer/stores/owl'
 import { useToast } from '@renderer/stores/toast'
@@ -20,6 +21,7 @@ function dispatch(
 export function installPaperKeymap(accountIds: () => readonly number[]): () => void {
   const onKey = (e: KeyboardEvent): void => {
     const paper = usePaper.getState()
+    const { comp } = useComposer.getState()
     const ui = useUiStore.getState()
     const target = e.target as HTMLElement | null
     const tag = target?.tagName ?? ''
@@ -72,7 +74,7 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
       }
     }
     if ((e.metaKey || e.ctrlKey) && (e.key === 'j' || e.key === 'J')) {
-      if (paper.view === 'inbox' && paper.mbox === 'inbox' && paper.comp.text.trim()) {
+      if (paper.view === 'inbox' && paper.mbox === 'inbox' && comp.text.trim()) {
         e.preventDefault()
         dispatch('mail', 'elaborate')
         return
@@ -146,7 +148,7 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
         dispatch('waiting', 'escape')
         return
       }
-      if (paper.comp.mode !== 'idle') {
+      if (comp.mode !== 'idle') {
         dispatch('mail', 'escape')
         return
       }
@@ -155,8 +157,8 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
       if (
         paper.view === 'inbox' &&
         !typing &&
-        paper.comp.threadKey !== null &&
-        !paper.comp.text.trim()
+        comp.threadKey !== null &&
+        !comp.text.trim()
       ) {
         dispatch('mail', 'escape')
       }
@@ -227,7 +229,7 @@ export function installPaperKeymap(accountIds: () => readonly number[]): () => v
         dispatch('owl', 'enter')
         return
       }
-      if (paper.comp.mode === 'listening') {
+      if (comp.mode === 'listening') {
         dispatch('mail', 'enter')
       }
       return

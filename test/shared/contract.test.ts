@@ -442,17 +442,6 @@ describe('ipc-contract', () => {
     }
   })
 
-  it('secrets:set/exists akzeptieren nur openrouter.apiKey', () => {
-    const set = invokeContract['secrets:set'].input
-    const exists = invokeContract['secrets:exists'].input
-    expect(() => set.parse({ key: 'openrouter.apiKey', value: 'k' })).not.toThrow()
-    expect(() => exists.parse({ key: 'openrouter.apiKey' })).not.toThrow()
-    for (const key of ['account:1:password', 'ms.tokenCache', 'google.refresh.a@b.de']) {
-      expect(() => set.parse({ key, value: 'k' })).toThrow()
-      expect(() => exists.parse({ key })).toThrow()
-    }
-  })
-
   it('begrenzt IDs und Thread-Keys', () => {
     const long = 'x'.repeat(513)
     expect(() => invokeContract['drafts:delete'].input.parse({ threadKey: long })).toThrow()

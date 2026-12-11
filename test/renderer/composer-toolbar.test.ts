@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MailComposerSurface } from '@renderer/features/composer/MailComposerSurface'
-import { useI18n } from '@renderer/lib/i18n'
+import { loadLocale, useI18n } from '@renderer/lib/i18n'
 
 type Props = Parameters<typeof MailComposerSurface>[0]
 const noop = (): void => {}
@@ -35,7 +35,10 @@ const render = (over: Partial<Props> = {}): string =>
 const count = (html: string, needle: string): number => html.split(needle).length - 1
 
 describe('composer toolbar (audit B4)', () => {
-  beforeAll(() => useI18n.setState({ lang: 'en' }))
+  beforeAll(async () => {
+    await loadLocale('en')
+    useI18n.setState({ lang: 'en' })
+  })
 
   it('has one primary Send and the owl as a labelled button in one toolbar', () => {
     const html = render({ onAddFiles: noop })

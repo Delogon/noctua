@@ -7,11 +7,13 @@ import {
   buildCancelIcs,
   buildOccurrenceCancelIcs,
   buildRequestIcs,
+  extractItipFields,
   inviteRecipients,
   normalizeSequence,
   organizerOf,
-  parseItip
+  type ParsedIcs
 } from './itip'
+import { parseCalendar } from './ics'
 import { inviteBody, itipSubject, sendItipMail, type MailLang, type WhenInfo } from './mailer'
 import type { CalAccountRow } from './repo'
 
@@ -72,8 +74,8 @@ export function isOrganizerMe(db: Database.Database, ics: string): boolean {
   return org !== null && myAddresses(db).has(org)
 }
 
-function whenOf(ics: string): { when: WhenInfo; summary: string | null; location: string | null } {
-  const p = parseItip(ics, 'PUBLISH')
+function whenOf(ics: ParsedIcs): { when: WhenInfo; summary: string | null; location: string | null } {
+  const p = extractItipFields(ics, 'PUBLISH')
   return {
     when: {
       startUtc: p?.startUtc ?? null,
@@ -97,7 +99,7 @@ function enqueueItip(
     ics: string
     recipients: string[]
     organizer: string
-    sourceIcs: string
+    sourceIcs: ParsedIcs
     update: boolean
   },
   now: number
@@ -167,9 +169,10 @@ export function queueForCreate(
   now = Date.now()
 ): void {
   if (opts.notifyAttendees === false || account.auto_schedule === 1) return
-  const organizer = organizerOf(ics)
+  const root = parseCalendar(ics)
+  const organizer = organizerOf(root)
   if (!organizer || !myAddresses(db).has(organizer)) return
-  const recipients = inviteRecipients(ics, organizer)
+  const recipients = inviteRecipients(root, organizer)
   if (recipients.length === 0) return
   enqueueItip(
     db,
@@ -177,10 +180,10 @@ export function queueForCreate(
     {
       uid,
       kind: 'request',
-      ics: buildRequestIcs(ics, now),
+      ics: buildRequestIcs(root, now),
       recipients,
       organizer,
-      sourceIcs: ics,
+      sourceIcs: root,
       update: false
     },
     now
@@ -200,20 +203,22 @@ export function planUpdate(
   opts: SchedulingOptions = {},
   now = Date.now()
 ): SchedulingPlan {
-  const organizer = organizerOf(newIcs)
+  const newRoot = parseCalendar(newIcs)
+  const organizer = organizerOf(newRoot)
   const mine = myAddresses(db)
-  const before = attendeeAddresses(oldIcs)
-  const after = attendeeAddresses(newIcs)
+  const oldRoot = parseCalendar(oldIcs)
+  const before = attendeeAddresses(oldRoot)
+  const after = attendeeAddresses(newRoot)
   if (!organizer || !mine.has(organizer) || (before.size === 0 && after.size === 0)) {
     return { ics: newIcs, significant: false }
   }
-  const normalized = normalizeSequence(oldIcs, newIcs, organizer)
+  const normalized = normalizeSequence(oldRoot, newRoot, organizer)
   if (opts.notifyAttendees === false || account.auto_schedule === 1) {
     return { ics: normalized.ics, significant: normalized.significant }
   }
   const added = [...after].filter((a) => !before.has(a) && a !== organizer)
   const removed = [...before].filter((a) => !after.has(a) && a !== organizer)
-  const all = inviteRecipients(normalized.ics, organizer)
+  const all = inviteRecipients(newRoot, organizer)
   const recipients = normalized.significant ? all : all.filter((a) => added.includes(a))
   if (recipients.length > 0) {
     enqueueItip(
@@ -222,10 +227,10 @@ export function planUpdate(
       {
         uid,
         kind: 'request',
-        ics: buildRequestIcs(normalized.ics, now),
+        ics: buildRequestIcs(newRoot, now),
         recipients,
         organizer,
-        sourceIcs: normalized.ics,
+        sourceIcs: newRoot,
         update: before.size > 0 && recipients.some((r) => before.has(r))
       },
       now
@@ -238,10 +243,10 @@ export function planUpdate(
       {
         uid,
         kind: 'cancel-removed',
-        ics: buildCancelIcs(oldIcs, now, new Set(removed)),
+        ics: buildCancelIcs(oldRoot, now, new Set(removed)),
         recipients: removed,
         organizer,
-        sourceIcs: oldIcs,
+        sourceIcs: oldRoot,
         update: false
       },
       now
@@ -261,14 +266,15 @@ export function queueForDelete(
   now = Date.now()
 ): void {
   if (opts.notifyAttendees === false || account.auto_schedule === 1) return
-  const organizer = organizerOf(oldIcs)
+  const root = parseCalendar(oldIcs)
+  const organizer = organizerOf(root)
   if (!organizer || !myAddresses(db).has(organizer)) return
-  const recipients = inviteRecipients(oldIcs, organizer)
+  const recipients = inviteRecipients(root, organizer)
   if (recipients.length === 0) return
   const ics =
     scope.range === 'all'
-      ? buildCancelIcs(oldIcs, now)
-      : buildOccurrenceCancelIcs(oldIcs, scope.recurrenceId, scope.range, now)
+      ? buildCancelIcs(root, now)
+      : buildOccurrenceCancelIcs(root, scope.recurrenceId, scope.range, now)
   enqueueItip(
     db,
     account,
@@ -278,7 +284,7 @@ export function queueForDelete(
       ics,
       recipients,
       organizer,
-      sourceIcs: oldIcs,
+      sourceIcs: root,
       update: false
     },
     now

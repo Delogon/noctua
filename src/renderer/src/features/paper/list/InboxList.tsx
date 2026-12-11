@@ -4,6 +4,7 @@ import { useFolders, useMboxCounts, useThreads } from '@renderer/queries/threads
 import { useDrafts } from '@renderer/queries/drafts'
 import { useAccounts } from '@renderer/queries/accounts'
 import { usePaper, type Mbox } from '@renderer/stores/paper'
+import { useComposer } from '@renderer/stores/composer'
 import { echoConfirmedBy, useSendState } from '@renderer/stores/send'
 import { useI18n, useT, rowTime } from '@renderer/lib/i18n'
 import { folderTargetKey, foregroundPerf } from '@renderer/lib/foreground-perf'
@@ -143,8 +144,8 @@ export function InboxList(): React.JSX.Element {
   const inboxFilters = usePaper((s) => s.inboxFilters)
   // Only a *change* of these two derived values can change a "DRAFT READY" chip,
   // so typing does not re-render the list at all after the first character.
-  const compThreadKey = usePaper((s) => s.comp.threadKey)
-  const compHasText = usePaper((s) => s.comp.text.trim().length > 0)
+  const compThreadKey = useComposer((s) => s.comp.threadKey)
+  const compHasText = useComposer((s) => s.comp.text.trim().length > 0)
 
   // Clicking a mail leaves the composer — it saves what was typed as a draft itself
   const openThread = useCallback((threadKey: string): void => {

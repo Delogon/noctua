@@ -17,6 +17,12 @@ import {
   wallToDateString
 } from './ics'
 
+export type ParsedIcs = string | ICAL.Component
+
+function resolveRoot(ics: ParsedIcs): ICAL.Component {
+  return typeof ics === 'string' ? parseCalendar(ics) : ics
+}
+
 /**
  * iTIP/iMIP (RFC 5546/6047): parse incoming invitations, create replies
  * (REPLY) and organizer messages (REQUEST/CANCEL), read
@@ -93,16 +99,15 @@ function icsTimeMs(
   return info ? info.utcMs : null
 }
 
-/**
- * Parses an iTIP object. `methodHint` = method parameter of the MIME part (only a
- * fallback if the ICS itself carries no METHOD). null if unusable
- * (no VEVENT, no UID, too large, broken).
- */
-export function parseItip(text: string, methodHint?: string | null): ItipMessage | null {
-  if (text.length > MAX_ICS_BYTES) return null
+export type ItipSummaryFields = Omit<ItipMessage, 'ics'>
+
+export function extractItipFields(
+  ics: ParsedIcs,
+  methodHint?: string | null
+): ItipSummaryFields | null {
   let root: ICAL.Component
   try {
-    root = parseCalendar(text)
+    root = resolveRoot(ics)
   } catch {
     return null
   }
@@ -145,12 +150,22 @@ export function parseItip(text: string, methodHint?: string | null): ItipMessage
       rrule: rrule instanceof ICAL.Recur ? rrule.toString().slice(0, 500) : null,
       recurrenceId: rid ? recurrenceIdOf(rid) : null,
       status: str(comp, 'status', 30)?.toUpperCase() ?? null,
-      attendees: readAttendees(comp).slice(0, MAX_ATTENDEES),
-      ics: text
+      attendees: readAttendees(comp).slice(0, MAX_ATTENDEES)
     }
   } catch {
     return null
   }
+}
+
+/**
+ * Parses an iTIP object. `methodHint` = method parameter of the MIME part (only a
+ * fallback if the ICS itself carries no METHOD). null if unusable
+ * (no VEVENT, no UID, too large, broken).
+ */
+export function parseItip(text: string, methodHint?: string | null): ItipMessage | null {
+  if (text.length > MAX_ICS_BYTES) return null
+  const fields = extractItipFields(text, methodHint)
+  return fields ? { ...fields, ics: text } : null
 }
 
 /** Positive if `a` is newer than `b` (higher SEQUENCE, on a tie the later DTSTAMP). */
@@ -428,8 +443,11 @@ function stripForSending(ev: ICAL.Component): void {
   for (const alarm of ev.getAllSubcomponents('valarm')) ev.removeSubcomponent(alarm)
 }
 
-function sendRoot(storedIcs: string, method: string): ICAL.Component {
-  const root = parseCalendar(storedIcs)
+function sendRoot(storedIcs: ParsedIcs, method: string): ICAL.Component {
+  const root =
+    typeof storedIcs === 'string'
+      ? parseCalendar(storedIcs)
+      : new ICAL.Component(storedIcs.toJSON())
   root.removeAllProperties('method')
   root.addPropertyWithValue('method', method)
   for (const sub of root.getAllSubcomponents()) {
@@ -439,7 +457,7 @@ function sendRoot(storedIcs: string, method: string): ICAL.Component {
 }
 
 /** METHOD:REQUEST from the stored resource (the organizer's alarms stay private). */
-export function buildRequestIcs(storedIcs: string, now: number): string {
+export function buildRequestIcs(storedIcs: ParsedIcs, now: number): string {
   const root = sendRoot(storedIcs, 'REQUEST')
   for (const ev of root.getAllSubcomponents('vevent')) {
     stripForSending(ev)
@@ -453,7 +471,11 @@ export function buildRequestIcs(storedIcs: string, now: number): string {
  * (removed attendees). SEQUENCE is incremented relative to the last state
  * (RFC 5546 §3.2.5).
  */
-export function buildCancelIcs(storedIcs: string, now: number, only?: ReadonlySet<string>): string {
+export function buildCancelIcs(
+  storedIcs: ParsedIcs,
+  now: number,
+  only?: ReadonlySet<string>
+): string {
   const root = sendRoot(storedIcs, 'CANCEL')
   for (const ev of root.getAllSubcomponents('vevent')) {
     stripForSending(ev)
@@ -472,12 +494,12 @@ export function buildCancelIcs(storedIcs: string, now: number, only?: ReadonlySe
 
 /** CANCEL for a single occurrence (or this and all following). */
 export function buildOccurrenceCancelIcs(
-  storedIcs: string,
+  storedIcs: ParsedIcs,
   recurrenceId: string,
   range: 'this' | 'following',
   now: number
 ): string {
-  const src = parseCalendar(storedIcs)
+  const src = resolveRoot(storedIcs)
   const vtz = vtimezonesOf(src)
   const { master } = splitComponents(src, 'vevent')
   const base = master ?? pickComponent(src)
@@ -570,12 +592,12 @@ export interface SequenceResult {
  * (`organizer`) is left untouched.
  */
 export function normalizeSequence(
-  oldIcs: string,
-  newIcs: string,
+  oldIcs: ParsedIcs,
+  newIcs: ParsedIcs,
   organizer: string | null
 ): SequenceResult {
-  const oldRoot = parseCalendar(oldIcs)
-  const newRoot = parseCalendar(newIcs)
+  const oldRoot = resolveRoot(oldIcs)
+  const newRoot = resolveRoot(newIcs)
   const oldVtz = vtimezonesOf(oldRoot)
   const newVtz = vtimezonesOf(newRoot)
   const oldByKey = new Map<string, ICAL.Component>()
@@ -617,8 +639,8 @@ export function normalizeSequence(
  * nothing there / deliberately suppressed) are left out. All components
  * (master + exceptions) count.
  */
-export function inviteRecipients(ics: string, organizer: string | null): string[] {
-  const root = parseCalendar(ics)
+export function inviteRecipients(ics: ParsedIcs, organizer: string | null): string[] {
+  const root = resolveRoot(ics)
   const out = new Set<string>()
   for (const ev of root.getAllSubcomponents('vevent')) {
     for (const p of ev.getAllProperties('attendee')) {
@@ -635,9 +657,9 @@ export function inviteRecipients(ics: string, organizer: string | null): string[
 }
 
 /** Organizer of the resource (lowercase) or null. */
-export function organizerOf(ics: string): string | null {
+export function organizerOf(ics: ParsedIcs): string | null {
   try {
-    const comp = pickComponent(parseCalendar(ics))
+    const comp = pickComponent(resolveRoot(ics))
     return comp ? mailtoAddress(comp.getFirstProperty('organizer')?.getFirstValue()) : null
   } catch {
     return null
@@ -645,10 +667,10 @@ export function organizerOf(ics: string): string | null {
 }
 
 /** All ATTENDEE addresses (lowercase) across all components. */
-export function attendeeAddresses(ics: string): Set<string> {
+export function attendeeAddresses(ics: ParsedIcs): Set<string> {
   const out = new Set<string>()
   try {
-    for (const ev of parseCalendar(ics).getAllSubcomponents('vevent')) {
+    for (const ev of resolveRoot(ics).getAllSubcomponents('vevent')) {
       for (const p of ev.getAllProperties('attendee')) {
         const e = mailtoAddress(p.getFirstValue())
         if (e) out.add(e)

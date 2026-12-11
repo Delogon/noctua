@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3-multiple-ciphers'
+import { mapConcurrent } from '../util/async'
 import {
   collectCollectionChanges,
   DavAuthError,
@@ -240,21 +241,24 @@ export async function syncAccount(
 ): Promise<void> {
   await pushPendingOps(ctx, account)
   const { rows, listChanged } = await refreshCalendarList(ctx, account)
-  const changedIds: number[] = []
-  let firstError: unknown = null
-  for (const { row, info } of rows) {
+  const results = await mapConcurrent(rows, 3, async ({ row, info }) => {
     try {
-      if (await syncCalendar(ctx, row, info, opts)) changedIds.push(row.id)
+      return { id: row.id, changed: await syncCalendar(ctx, row, info, opts), error: null as unknown }
     } catch (error) {
-      // Auth/network errors end the run; individual errors of one calendar don't
-      if (error instanceof DavAuthError || error instanceof DavTransportError) throw error
+      if (error instanceof DavAuthError || error instanceof DavTransportError) {
+        return { id: row.id, changed: false, error, fatal: true as const }
+      }
       console.warn(
         `[calendar] Sync von „${row.display_name}“ fehlgeschlagen:`,
         error instanceof Error ? error.message : error
       )
-      firstError ??= error
+      return { id: row.id, changed: false, error, fatal: false as const }
     }
-  }
+  })
+  const fatalError = results.find((r) => 'fatal' in r && r.fatal)?.error
+  if (fatalError) throw fatalError
+  const changedIds = results.filter((r) => r.changed).map((r) => r.id)
+  const firstError: unknown = results.find((r) => r.error !== null)?.error ?? null
   if (listChanged || changedIds.length > 0) {
     ctx.events.onChanged(account.id, listChanged ? [] : changedIds)
     if (listChanged && changedIds.length > 0) ctx.events.onChanged(account.id, changedIds)

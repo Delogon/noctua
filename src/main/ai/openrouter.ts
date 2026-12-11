@@ -29,23 +29,6 @@ export const OPENROUTER_DEFAULT_MODELS = {
   stt: 'openai/gpt-audio-mini'
 } as const
 
-export function getTriageModel(): string {
-  return getSetting('ai.triageModel') ?? OPENROUTER_DEFAULT_MODELS.triage
-}
-
-/** Who computes triage: OpenRouter (cloud) or Apple Intelligence (local). */
-export function getTriageProvider(): 'openrouter' | 'apple' {
-  return getSetting('ai.triageProvider') === 'apple' ? 'apple' : 'openrouter'
-}
-
-export function getDraftModel(): string {
-  return getSetting('ai.draftModel') ?? OPENROUTER_DEFAULT_MODELS.draft
-}
-
-export function getSttModel(): string {
-  return getSetting('ai.sttModel')?.trim() || OPENROUTER_DEFAULT_MODELS.stt
-}
-
 interface UsageLike {
   prompt_tokens?: number
   completion_tokens?: number
