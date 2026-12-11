@@ -21,6 +21,7 @@ const run = (cmd, argv, env = process.env) => {
 }
 
 if (!process.env.E2E_SKIP_BUILD) {
+  // The same build as a release: the tasks bring their own data through stub servers
   console.log('[e2e] building the app (electron-vite build)…')
   if (run('pnpm', ['exec', 'electron-vite', 'build']) !== 0) process.exit(1)
 }

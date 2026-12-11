@@ -25,12 +25,6 @@ import { createProfile, setProfileKey, setTaskAssignment } from '../ai/providers
  *   NOCTUA_DEMO_LOCAL_ONLY=1  additionally turn on "Local only" (off otherwise)
  *   NOCTUA_DEMO_LANG=de|en    UI language (default en)
  *   NOCTUA_DEMO_ONBOARDING=1  leave onboarding open (for the org profiles shot)
- *   NOCTUA_DEMO_SMTP=host:port  send the demo account's mail to this SMTP server
- *                               (the e2e suite's loopback stub) instead of a dead host
- *   NOCTUA_DEMO_AI=default|none|ollama|openrouter-nokey|custom
- *                             which AI setup to seed (default: OpenRouter key + Ollama
- *                             triage, as before); `ollama` and `custom` point at
- *                             NOCTUA_DEMO_AI_URL (an OpenAI-compatible base URL, …/v1)
  *
  * Uses the real paths where possible (parseMail → upsertEnvelope → storeBody →
  * storeInvitations, createEventIcs/updateIcs → upsertObject, profile registry),
@@ -192,9 +186,9 @@ const NEWSLETTER_HTML = `<!DOCTYPE html>
 const PHISH_HTML = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;line-height:1.5;">
 <p>Dear customer,</p>
 <p>we noticed an unusual sign-in to your account. Please confirm your details within 24 hours:</p>
-<p><a href="https://login-secure.verify-account.example.net/session?id=4412">https://www.sparkasse.de/konto/bestaetigen</a></p>
+<p><a href="https://login-secure.verify-account.example.net/session?id=4412">https://www.harbour-savings.example/account/confirm</a></p>
 <p>If you did not request this, you can safely ignore this message. For questions see our
-<a href="https://www.sparkasse.de/hilfe">help centre</a>.</p>
+<a href="https://www.harbour-savings.example/help">help centre</a>.</p>
 <p>Regards,<br>Customer Service</p></div>`
 
 const SHIPPING_HTML = `<div style="font-family:'Helvetica Neue',Arial,sans-serif;max-width:560px;margin:0 auto;color:#222;">
@@ -291,10 +285,10 @@ function demoMails(now: number): DemoMail[] {
     {
       folder: 'inbox',
       ageMin: 260,
-      from: ['Sparkasse Service', 'service@sparkasse-alerts.example'],
+      from: ['Harbour Savings Service', 'service@harbour-savings-alerts.example'],
       subject: 'Action required: confirm your account details',
-      messageId: 'alert-4412@sparkasse-alerts.example',
-      text: 'Please confirm your account details: https://www.sparkasse.de/konto/bestaetigen',
+      messageId: 'alert-4412@harbour-savings-alerts.example',
+      text: 'Please confirm your account details: https://www.harbour-savings.example/account/confirm',
       html: PHISH_HTML,
       ai: {
         category: 'notifications',
@@ -373,10 +367,10 @@ function demoMails(now: number): DemoMail[] {
     {
       folder: 'inbox',
       ageMin: 1700,
-      from: ['GitHub', 'notifications@github.example'],
+      from: ['CodeForge', 'notifications@codeforge.example'],
       subject: '[harbour/web] CI failed on main (build #4821)',
-      messageId: 'gh-4821@github.example',
-      text: 'The build for commit 3f9a1c2 on main failed. See the logs: https://github.example/harbour/web/actions/runs/4821',
+      messageId: 'cf-4821@codeforge.example',
+      text: 'The build for commit 3f9a1c2 on main failed. See the logs: https://codeforge.example/harbour/web/actions/runs/4821',
       seen: true,
       ai: { category: 'notifications', priority: 2, summary: 'CI build #4821 failed on main.' }
     }
@@ -404,7 +398,7 @@ function seedPerfSmokeInboxVolume(
   const senders = [
     ['Weekly Dispatch', 'news@perf-synthetic.example'],
     ['Marta Lindqvist', 'marta@perf-synthetic.example'],
-    ['GitHub', 'notifications@perf-synthetic.example'],
+    ['CodeForge', 'notifications@perf-synthetic.example'],
     ['ParcelHub', 'orders@perf-synthetic.example'],
     ['Jonas Weber', 'jonas@perf-synthetic.example'],
     ['Acme Billing', 'billing@perf-synthetic.example']
@@ -458,16 +452,15 @@ function seedPerfSmokeInboxVolume(
 
 async function seedMail(db: Database.Database, now: number): Promise<number> {
   const color = ACCOUNT_COLORS[0]
-  const smtp = demoSmtpTarget()
   const acc = Number(
     db
       .prepare(
         `INSERT INTO accounts (email, account_name, display_name, provider, credential_type,
            imap_host, imap_port, smtp_host, smtp_port, ai_enabled, color, created_at)
          VALUES (?, 'Work', 'Nora Brandt', 'imap', 'password', 'imap.acme-corp.example', 993,
-           ?, ?, 1, ?, ?)`
+           'smtp.acme-corp.example', 465, 1, ?, ?)`
       )
-      .run(DEMO_EMAIL, smtp.host, smtp.port, color, now).lastInsertRowid
+      .run(DEMO_EMAIL, color, now).lastInsertRowid
   )
   setSecret(accountSecretKey(acc), 'demo-password')
 
@@ -966,36 +959,9 @@ function seedContacts(db: Database.Database, now: number): void {
   })
 }
 
-/** SMTP target of the demo account: a dead host unless NOCTUA_DEMO_SMTP names a stub. */
-function demoSmtpTarget(): { host: string; port: number } {
-  const m = /^([\w.-]+):(\d+)$/.exec(process.env.NOCTUA_DEMO_SMTP ?? '')
-  return m ? { host: m[1], port: Number(m[2]) } : { host: 'smtp.acme-corp.example', port: 465 }
-}
-
 // --- AI profiles -----------------------------------------------------------------------------
 
 function seedAi(): void {
-  const mode = process.env.NOCTUA_DEMO_AI ?? 'default'
-  const url = process.env.NOCTUA_DEMO_AI_URL ?? 'http://localhost:11434/v1'
-  if (mode === 'none') return
-  if (mode === 'openrouter-nokey') {
-    setTaskAssignment('draft', 'openrouter', 'anthropic/claude-sonnet-4.6')
-    return
-  }
-  if (mode === 'ollama' || mode === 'custom') {
-    const local = mode === 'ollama'
-    const profile = createProfile({
-      name: local ? 'Ollama (local)' : 'Custom cloud',
-      baseUrl: url,
-      apiStyle: 'chat',
-      isLocal: local
-    })
-    if (!local) setProfileKey(profile.id, 'stub-cloud-key')
-    for (const task of ['triage', 'draft'] as const) {
-      setTaskAssignment(task, profile.id, 'stub-chat:8b')
-    }
-    return
-  }
   setProfileKey('openrouter', 'sk-or-demo-0000')
   const ollama = createProfile({
     name: 'Ollama (local)',

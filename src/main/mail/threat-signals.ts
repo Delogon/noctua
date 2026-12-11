@@ -149,7 +149,7 @@ export function isHomoglyphHost(host: string): boolean {
 }
 
 /** Brands that are often spoofed → their real (base) domains. */
-const BRANDS: Record<string, string[]> = {
+export const BRANDS: Record<string, string[]> = {
   paypal: ['paypal.com', 'paypal.de', 'paypal.me'],
   apple: ['apple.com', 'icloud.com', 'me.com'],
   icloud: ['icloud.com', 'apple.com'],

@@ -23,12 +23,32 @@ export interface DavRequest {
   auth: string | null
 }
 
+export interface CalDavStubOptions {
+  calendars?: Array<[slug: string, name: string]>
+  user?: string
+  password?: string
+  email?: string
+}
+
 export class CalDavStub {
   fake = new FakeCalDavServer({ components: ['VEVENT', 'VTODO'] })
   server!: Server
   port = 0
   requests: DavRequest[] = []
-  email = 'nora@noctua.test'
+  email: string
+  private readonly user: string
+  private readonly password: string
+  private readonly calendars: Array<[string, string]>
+
+  constructor(opts: CalDavStubOptions = {}) {
+    this.calendars = opts.calendars ?? [
+      ['work', 'Stub work'],
+      ['tasks', 'Stub tasks']
+    ]
+    this.user = opts.user ?? DAV_USER
+    this.password = opts.password ?? DAV_PASS
+    this.email = opts.email ?? 'nora@noctua.test'
+  }
 
   get origin(): string {
     return `http://127.0.0.1:${this.port}`
@@ -39,8 +59,7 @@ export class CalDavStub {
   }
 
   async start(): Promise<this> {
-    this.fake.addCalendar('work', 'Stub work')
-    this.fake.addCalendar('tasks', 'Stub tasks')
+    for (const [slug, name] of this.calendars) this.fake.addCalendar(slug, name)
     this.server = createServer((req, res) => {
       void this.handle(req).then(
         ({ status, headers, body }) => {
@@ -68,7 +87,7 @@ export class CalDavStub {
     const method = req.method ?? 'GET'
     this.requests.push({ method, path: url.pathname, auth: req.headers.authorization ?? null })
 
-    const expected = 'Basic ' + Buffer.from(`${DAV_USER}:${DAV_PASS}`).toString('base64')
+    const expected = 'Basic ' + Buffer.from(`${this.user}:${this.password}`).toString('base64')
     if (req.headers.authorization !== expected) {
       return { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="stub"' }, body: '' }
     }

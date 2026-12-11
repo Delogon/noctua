@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { SMTPServer } from 'smtp-server'
 import PostalMime, { type Email } from 'postal-mime'
 import { CERT_A, KEY_A } from '../../test/helpers/loopback-certs'
+import { OWNER, worldMails, type WorldMail } from '../fixtures/world'
 
 /**
  * Local IMAP + SMTP stub for the e2e suite.
@@ -29,8 +30,6 @@ const hoodiecrow = nodeRequire('hoodiecrow-imap') as (
 
 export const MAIL_USER = 'nora@noctua.test'
 export const MAIL_PASS = 'stub-password-1'
-/** The demo seed's account (src/main/dev/demo-seed.ts), for sends from the demo profile. */
-const DEMO_LOGIN = { user: 'nora.brandt@acme-corp.example', pass: 'demo-password' }
 
 export interface SentMail {
   envelope: { from: string; to: string[] }
@@ -43,6 +42,9 @@ export interface StubMessage {
   to?: string
   subject: string
   text: string
+  html?: string
+  /** A text/calendar REQUEST alternative (an invitation) */
+  calendar?: string
   date?: Date
   messageId?: string
   inReplyTo?: string
@@ -63,27 +65,34 @@ export function buildRaw(m: StubMessage): string {
     ...(m.extraHeaders ?? []),
     'MIME-Version: 1.0'
   ]
-  if (!m.attachment) {
-    return [...head, 'Content-Type: text/plain; charset=utf-8', '', m.text, ''].join('\r\n')
+  const part = (type: string, body: string): string =>
+    [`Content-Type: ${type}`, '', body].join('\r\n')
+  const alternatives = [
+    part('text/plain; charset=utf-8', m.text),
+    ...(m.html ? [part('text/html; charset=utf-8', m.html)] : []),
+    ...(m.calendar ? [part('text/calendar; charset=utf-8; method=REQUEST', m.calendar)] : [])
+  ]
+  const multipart = (subtype: string, boundary: string, parts: string[]): string =>
+    [
+      `Content-Type: multipart/${subtype}; boundary="${boundary}"`,
+      '',
+      ...parts.flatMap((p) => [`--${boundary}`, p]),
+      `--${boundary}--`,
+      ''
+    ].join('\r\n')
+  let body =
+    alternatives.length > 1 ? multipart('alternative', '=_alt', alternatives) : alternatives[0]
+  if (m.attachment) {
+    const file = [
+      `Content-Type: ${m.attachment.type}; name="${m.attachment.name}"`,
+      `Content-Disposition: attachment; filename="${m.attachment.name}"`,
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from(m.attachment.content).toString('base64')
+    ].join('\r\n')
+    body = multipart('mixed', '=_mix', [body, file])
   }
-  const b = '=_stub_boundary'
-  return [
-    ...head,
-    `Content-Type: multipart/mixed; boundary="${b}"`,
-    '',
-    `--${b}`,
-    'Content-Type: text/plain; charset=utf-8',
-    '',
-    m.text,
-    `--${b}`,
-    `Content-Type: ${m.attachment.type}; name="${m.attachment.name}"`,
-    `Content-Disposition: attachment; filename="${m.attachment.name}"`,
-    'Content-Transfer-Encoding: base64',
-    '',
-    Buffer.from(m.attachment.content).toString('base64'),
-    `--${b}--`,
-    ''
-  ].join('\r\n')
+  return [...head, body].join('\r\n')
 }
 
 /** A small, fixed mailbox that the sync tests can rely on. */
@@ -133,6 +142,40 @@ export function defaultMailbox(now = Date.now()): Record<string, unknown> {
   }
 }
 
+function worldRaw(m: WorldMail, date: Date): string {
+  return buildRaw({
+    ...m,
+    from: `"${m.from[0]}" <${m.from[1]}>`,
+    to: m.to ?? `${OWNER.name} <${OWNER.email}>`,
+    date
+  })
+}
+
+/** The world's mailbox (e2e/fixtures/world.ts) in Hoodiecrow's storage format. */
+export function worldMailbox(now = Date.now()): Record<string, unknown> {
+  const mails = worldMails(now)
+  const messages = (folder: WorldMail['folder']): Array<Record<string, unknown>> =>
+    mails
+      .filter((m) => m.folder === folder && !m.arrivesLater)
+      .map((m) => {
+        const date = new Date(now - m.ageMin * 60_000)
+        return { raw: worldRaw(m, date), flags: m.flags ?? [], internaldate: date }
+      })
+  return {
+    INBOX: { messages: messages('INBOX') },
+    '': {
+      separator: '/',
+      folders: {
+        Sent: { 'special-use': '\\Sent', messages: messages('Sent') },
+        Drafts: { 'special-use': '\\Drafts', messages: [] },
+        Trash: { 'special-use': '\\Trash', messages: [] },
+        Junk: { 'special-use': '\\Junk', messages: messages('Junk') },
+        Archive: { 'special-use': '\\Archive', messages: messages('Archive') }
+      }
+    }
+  }
+}
+
 export class MailStub {
   imap!: HoodiecrowServer
   smtp!: SMTPServer
@@ -140,7 +183,14 @@ export class MailStub {
   smtpPort = 0
   sent: SentMail[] = []
 
-  async start(storage = defaultMailbox()): Promise<this> {
+  /** Logins the stub accepts, for IMAP and SMTP */
+  users: Record<string, string> = { [MAIL_USER]: MAIL_PASS }
+
+  async start(
+    storage = defaultMailbox(),
+    users: Record<string, string> = { [MAIL_USER]: MAIL_PASS }
+  ): Promise<this> {
+    this.users = users
     this.imap = hoodiecrow({
       plugins: [
         'STARTTLS',
@@ -157,7 +207,9 @@ export class MailStub {
         'LITERALPLUS'
       ],
       credentials: { key: KEY_A, cert: CERT_A },
-      users: { [MAIL_USER]: { password: MAIL_PASS } },
+      users: Object.fromEntries(
+        Object.entries(users).map(([user, password]) => [user, { password }])
+      ),
       storage
     })
     await new Promise<void>((r) => this.imap.listen(0, '127.0.0.1', r))
@@ -169,10 +221,8 @@ export class MailStub {
       logger: false,
       authMethods: ['PLAIN', 'LOGIN'],
       onAuth: (auth, _session, done) => {
-        const ok =
-          (auth.username === MAIL_USER && auth.password === MAIL_PASS) ||
-          (auth.username === DEMO_LOGIN.user && auth.password === DEMO_LOGIN.pass)
-        if (ok) {
+        const user = auth.username ?? ''
+        if (Object.hasOwn(this.users, user) && this.users[user] === auth.password) {
           done(null, { user: auth.username })
         } else done(new Error('Invalid username or password'))
       },
@@ -205,6 +255,11 @@ export class MailStub {
     this.imap.appendMessage(mailbox, [], m.date ?? new Date(), buildRaw(m))
   }
 
+  /** Delivers a world mail that arrives after setup (see WorldMail.arrivesLater). */
+  deliverWorld(m: WorldMail): void {
+    this.imap.appendMessage(m.folder, m.flags ?? [], new Date(), worldRaw(m, new Date()))
+  }
+
   /** Subjects and flags of the messages in a mailbox on the server right now. */
   mailbox(path: string): Array<{ subject: string; flags: string[] }> {
     return (this.imap.getMailbox(path)?.messages ?? []).map((m) => ({
@@ -229,8 +284,17 @@ export class MailStub {
     )
   }
 
-  async stop(): Promise<void> {
+  /** Takes the IMAP server down (SMTP stays), as if the mail server became unreachable. */
+  async stopImap(): Promise<void> {
+    if (this.imapStopped) return
+    this.imapStopped = true
     await new Promise<void>((r) => this.imap.close(() => r()))
+  }
+
+  private imapStopped = false
+
+  async stop(): Promise<void> {
+    await this.stopImap()
     await new Promise<void>((r) => this.smtp.close(() => r()))
   }
 }

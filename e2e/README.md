@@ -23,28 +23,43 @@ On Linux without a display the runner wraps itself in `xvfb-run`, `dbus-run-sess
 `scripts/with-keyring.sh` (safeStorage needs a keyring). On macOS it uses the same dev app
 bundle as `pnpm dev`.
 
-## No real servers, no real data
+## No test data in the app, no real data in the tests
 
-Every server the app talks to is a local stub on 127.0.0.1 with synthetic data, started per test:
+The suite runs against the same build as a release (`electron-vite build`, no dev harness). The
+app contains no test data: every task generates its data in local stub servers on 127.0.0.1, and
+the app syncs it like a real account.
 
 | Stub        | File                   | What it is                                                                                                                       |
 | ----------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | IMAP + SMTP | `stubs/mail-server.ts` | `hoodiecrow-imap` (in-memory, STARTTLS with the test certificate) and `smtp-server`; sent mail is parsed and kept for assertions |
 | CalDAV      | `stubs/caldav.ts`      | `test/helpers/fake-caldav.ts` behind a real HTTP server with Basic auth and discovery                                            |
-| LLM         | `stubs/llm.ts`         | OpenAI-compatible and Ollama endpoints, streaming and JSON, with a canned reply                                                  |
+| LLM         | `stubs/llm.ts`         | OpenAI-compatible and Ollama endpoints, streaming and JSON; answers triage from the world, everything else with a canned reply   |
 
-Profiles (`support/app.ts`): `demo` uses the dev demo seed (`NOCTUA_DEMO_SEED=1`, offline
-mailbox, no sync), `onboarding` stops at step 2, `fresh` is an empty profile. The demo seed takes
-two dev-only switches for the suite: `NOCTUA_DEMO_SMTP=host:port` points the demo account at the
-SMTP stub, and `NOCTUA_DEMO_AI=default|none|ollama|openrouter-nokey|custom` (with
-`NOCTUA_DEMO_AI_URL`) sets up the AI providers. Each app gets its own temporary user data folder,
-which is deleted afterwards.
+`fixtures/world.ts` describes the synthetic world: one person's mailbox (newsletter, invitation,
+a mail with a PDF, a phishing sample, a thread, shipping and CI notices), calendars with events,
+a task list, and what the model answers about each mail. Mail marked `arrivesLater` is delivered
+after the account is set up, because the app only turns new mail into tasks.
+
+Profiles (`support/app.ts`):
+
+- `world` (default) starts the stub servers with the world, then sets the app up through its own
+  IPC the way a person would: AI provider (`ai`: `default`, `none`, `ollama`, `openrouter-nokey`,
+  `custom`), IMAP account, calendar account and task list. The test gets the servers as `world`
+  (`world.mail.sent`, `world.mail.mailbox('Sent')`, `world.caldav`, `world.llm`).
+- `fresh` is an empty profile that starts at onboarding step 1.
+
+Each app gets its own temporary user data folder, which is deleted afterwards.
+
+`test/dev/synthetic-data.test.ts` (part of `pnpm test`) fails if the world, the stubs or the dev
+demo data contain an address or link outside the reserved test domains (.example, .test, …) or a
+sender named after a real company.
 
 ## Writing a task
 
 - One test per user action, named after what the person does and what should happen.
 - Assert on what the person sees (role, label, text) and, where it matters, on what reached the
-  server: `mail.sent`, `mail.mailbox('Sent')`, `caldav.requests`, `llm.chats()`.
+  server: `world.mail.sent`, `world.mail.mailbox('Sent')`, `world.caldav.requests`,
+  `world.llm.chats()`.
 - Use `expectReachable` for anything the person must be able to click: it scrolls with the mouse
   wheel like a person, so a button inside a container that cannot scroll counts as unreachable.
 - A test that fails because the app is wrong stays failing until the app is fixed. Do not loosen

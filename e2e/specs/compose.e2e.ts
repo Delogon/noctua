@@ -17,8 +17,9 @@ import {
 const JONAS = 'jonas.weber@acme-corp.example'
 
 test.describe('new email', () => {
-  test('sends to, subject and body as typed', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('sends to, subject and body as typed', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await newEmail(page, { to: [JONAS], subject: 'E2E lunch', body: 'Lunch on Friday at 12?' })
     await btn(page, /^send email/i).click()
     await btn(page, /^send now/i).click()
@@ -28,8 +29,9 @@ test.describe('new email', () => {
     expect(sent.parsed.text).toContain('Lunch on Friday at 12?')
   })
 
-  test('undo brings the mail back and nothing is sent', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('undo brings the mail back and nothing is sent', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await newEmail(page, { to: [JONAS], subject: 'E2E undo me', body: 'Second thoughts' })
     await btn(page, /^send email/i).click()
     await btn(page, /^undo/i).click()
@@ -39,8 +41,9 @@ test.describe('new email', () => {
     expect(mail.sent).toHaveLength(0)
   })
 
-  test('keyboard only: ⌘N, Tab to subject and body, ⌘↵ sends', async ({ launchApp, mail }) => {
-    const { app, page } = await launchApp({ smtp: mail })
+  test('keyboard only: ⌘N, Tab to subject and body, ⌘↵ sends', async ({ launchApp }) => {
+    const { app, page, world } = await launchApp()
+    const mail = world.mail
     await menuShortcut(app, 'Cmd+N')
     await expect(page.getByPlaceholder(/name or address/i)).toBeFocused()
     await page.keyboard.type(JONAS)
@@ -66,11 +69,9 @@ test.describe('new email', () => {
     expect(sent.parsed.text).toContain('Typed without a mouse')
   })
 
-  test('CC and BCC reach the envelope, BCC stays out of the headers', async ({
-    launchApp,
-    mail
-  }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('CC and BCC reach the envelope, BCC stays out of the headers', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await newEmail(page, { to: [JONAS] })
     await btn(page, /^(\+ ?cc|add cc)/i).click()
     // The CC field takes focus when it opens
@@ -92,8 +93,9 @@ test.describe('new email', () => {
     expect(sent.raw).not.toMatch(/^bcc:/im)
   })
 
-  test('attached file arrives as an attachment', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('attached file arrives as an attachment', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await newEmail(page, { to: [JONAS], subject: 'E2E attachment', body: 'See attached' })
     await page.locator('.mail-composer input[type=file]').setInputFiles({
       name: 'agenda.txt',
@@ -109,8 +111,9 @@ test.describe('new email', () => {
     expect(Buffer.from(att!.content as ArrayBuffer).toString()).toContain('2. offsite')
   })
 
-  test('removing an attachment before sending drops it', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('removing an attachment before sending drops it', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await newEmail(page, { to: [JONAS], subject: 'E2E no attachment', body: 'Plain note' })
     await page.locator('.mail-composer input[type=file]').setInputFiles({
       name: 'drop-me.txt',
@@ -125,8 +128,9 @@ test.describe('new email', () => {
     expect(sent.parsed.attachments).toHaveLength(0)
   })
 
-  test('mentioning an attachment without one asks before sending', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('mentioning an attachment without one asks before sending', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await newEmail(page, {
       to: [JONAS],
       subject: 'E2E forgot',
@@ -139,8 +143,9 @@ test.describe('new email', () => {
     await mail.waitForSent((m) => m.parsed.subject === 'E2E forgot')
   })
 
-  test('an invalid recipient is flagged before sending', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('an invalid recipient is flagged before sending', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await newEmail(page, { to: ['not-an-address'], subject: 'E2E invalid', body: 'x' })
     const send = btn(page, /^send email/i)
     await expect(send).toBeDisabled()
@@ -151,8 +156,9 @@ test.describe('new email', () => {
     expect(mail.sent).toHaveLength(0)
   })
 
-  test('the formatting toolbar sends bold text as HTML', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('the formatting toolbar sends bold text as HTML', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await newEmail(page, { to: [JONAS], subject: 'E2E bold' })
     await editor(page).click()
     await page.keyboard.type('plain and important')
@@ -179,8 +185,9 @@ test.describe('new email', () => {
 })
 
 test.describe('reply and forward', () => {
-  test('reply goes to the sender with Re: and threading headers', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('reply goes to the sender with Re: and threading headers', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await openThread(page, 'Jonas Weber')
     await page.keyboard.press('r')
     await expect(editor(page)).toBeFocused()
@@ -193,8 +200,9 @@ test.describe('reply and forward', () => {
     expect(sent.parsed.text).toContain('review it by Thursday')
   })
 
-  test('reply all keeps everyone except me', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('reply all keeps everyone except me', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await openThread(page, 'Nora Brandt')
     const others = await page.evaluate(() => {
       const text = document.querySelector('.sheet-card')?.textContent ?? ''
@@ -210,8 +218,9 @@ test.describe('reply and forward', () => {
     for (const a of sent.envelope.to) expect(others).toContain(a)
   })
 
-  test('reply subject can be changed', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('reply subject can be changed', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await openThread(page, 'Jonas Weber')
     await page.keyboard.press('r')
     await page.keyboard.type('New topic')
@@ -248,8 +257,8 @@ test.describe('reply and forward', () => {
     expect(sent.parsed.text ?? '').toContain('photos from the offsite')
   })
 
-  test('forward from the demo inbox works offline or says why not', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('forward keeps the PDF of the original', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
     await openThread(page, 'Jonas Weber')
     await page.keyboard.press('f')
     const to = page.getByPlaceholder(/name or address/i)
@@ -257,8 +266,26 @@ test.describe('reply and forward', () => {
     await to.press('Enter')
     await btn(page, /^send email/i).click()
     await btn(page, /^send now/i).click()
-    const sent = await mail.waitForSent((m) => /^(Fwd|Fw|WG):/i.test(m.parsed.subject ?? ''))
+    const sent = await world.mail.waitForSent((m) => /^(Fwd|Fw|WG):/i.test(m.parsed.subject ?? ''))
     expect(sent.parsed.attachments.map((a) => a.filename)).toContain('Q4-budget-draft.pdf')
+  })
+
+  test('forward while the mail server is unreachable says why, in English', async ({
+    launchApp
+  }) => {
+    const { page, world } = await launchApp()
+    await openThread(page, 'Jonas Weber')
+    await world.mail.stopImap()
+    await page.keyboard.press('f')
+    const to = page.getByPlaceholder(/name or address/i)
+    await to.fill('lena.fischer@acme-corp.example')
+    await to.press('Enter')
+    await btn(page, /^send email/i).click()
+    const composer = page.locator('.mail-composer, .toast-host')
+    await expect(composer).toContainText(/offline|unreachable|could not|can't|cannot/i, {
+      timeout: 30_000
+    })
+    await expect(composer).not.toContainText(/nicht|abrufbar|Konto/)
   })
 
   test('discarding a reply closes the composer', async ({ launchApp }) => {

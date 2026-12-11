@@ -139,8 +139,9 @@ test.describe('accounts', () => {
 })
 
 test.describe('signature', () => {
-  test('the built signature is appended on send', async ({ launchApp, mail }) => {
-    const { page } = await launchApp({ smtp: mail })
+  test('the built signature is appended on send', async ({ launchApp }) => {
+    const { page, world } = await launchApp()
+    const mail = world.mail
     await openSettings(page, 'signature')
     await page.getByText(/^\+ Title$/).click()
     await expect(page.getByText(/^✓ Title$/)).toBeVisible()
@@ -184,7 +185,7 @@ test.describe('language', () => {
     await expect(page.getByRole('button', { name: /^Posteingang/ }).first()).toBeVisible()
   })
 
-  test('the German demo shows no English leftovers in the main views', async ({ launchApp }) => {
+  test('the German UI shows no English leftovers in the main views', async ({ launchApp }) => {
     const { page } = await launchApp({ lang: 'de' })
     await openThread(page, 'Jonas Weber')
     const text = await page.locator('header, .sheet-card .mail-actions').first().innerText()
